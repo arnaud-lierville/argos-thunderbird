@@ -20,6 +20,22 @@
       </div>
     </section>
 
+    <section aria-labelledby="t-annuaire">
+      <h2 id="t-annuaire">Annuaire</h2>
+      <p>Les adresses des mails rattachés alimentent l'annuaire. Pour une diffusion large (liste de diffusion, ou plus de destinataires que ce seuil), seul l'expéditeur est retenu.</p>
+      <div class="ligne-reglage">
+        <label for="seuil">Diffusion large au-delà de</label>
+        <input id="seuil" type="number" min="2" max="500" step="1" inputmode="numeric">
+        <span>destinataires</span>
+        <span id="statut-seuil" class="statut" aria-live="polite"></span>
+      </div>
+      <p class="aide-options">Un nouveau seuil s'applique aux mails suivis à partir de maintenant. Pour l'appliquer aussi aux mails déjà collectés :</p>
+      <div class="boutons">
+        <button id="recalculer" type="button" class="secondaire">Recalculer les protagonistes</button>
+        <span id="statut-recalcul" class="statut" aria-live="polite"></span>
+      </div>
+    </section>
+
     <section aria-labelledby="t-sauvegarde">
       <h2 id="t-sauvegarde">Sauvegarde</h2>
       <p>Toutes les données Argos (domaines, dossiers, conversations, rattachements, réglages) dans un fichier JSON. Il sert aussi à passer d'un ordinateur à l'autre. Les mails eux-mêmes ne sont pas dans le fichier.</p>

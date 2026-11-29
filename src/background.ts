@@ -8,6 +8,7 @@ import {
   getByIndex,
   newId,
   put,
+  remplacerStore,
   remove,
   toutLire,
   toutRemplacer,
@@ -17,8 +18,15 @@ import type {
   Avis,
   BilanImport,
   BilanSuppression,
+  DomaineModifie,
   DomaineSaisi,
   DomainesEtDossiers,
+  FicheEtablissement,
+  ListeEtablissements,
+  FicheContact,
+  LigneAnnuaire,
+  Protagoniste,
+  ProtagonistesDuDossier,
   FilConversation,
   Reglages,
   ResumeDossier,
@@ -29,8 +37,8 @@ import type {
   VueAujourdhui,
 } from "./messages";
 import { assurerDossierGeneral, preparerDonnees } from "./seed";
-import { DELAI_RELANCE_JOURS_DEFAUT } from "./types";
-import type { ChampPropre, Conversation, Domaine, Dossier, Rattachement } from "./types";
+import { DELAI_RELANCE_JOURS_DEFAUT, SEUIL_DIFFUSION_DEFAUT } from "./types";
+import type { ChampPropre, Contact, Conversation, Domaine, Dossier, Etablissement, Rattachement } from "./types";
 
 // Nom d'espace : lettres, chiffres et « _ » uniquement (sinon spaces.create échoue).
 const SPACE_NAME = "argos_dossiers";
@@ -44,6 +52,9 @@ async function demarrer(): Promise<void> {
   await preparerDonnees();
   await creerEspace();
   await enregistrerBandeau();
+  // Établissements : premier téléchargement, puis une fois par mois (sans bloquer le démarrage).
+  void etablissementsAJour().catch((e) => console.warn("Argos : établissements non mis à jour", e));
+  await nettoyerContactsEtablissements();
 }
 
 /** Bouton « Dossiers » dans la barre d'espaces, qui ouvre l'onglet « Mes dossiers ». */
@@ -126,7 +137,11 @@ function nettoyerId(id: string): string {
 
 /** Message-ID cités par un mail (In-Reply-To + References). */
 async function idsReferences(messageId: number): Promise<string[]> {
-  const full = await messenger.messages.getFull(messageId);
+  return idsDe(await messenger.messages.getFull(messageId));
+}
+
+/** Message-ID cités par un mail déjà lu en entier. */
+function idsDe(full: { headers?: Record<string, string[]> }): string[] {
   const h = full.headers ?? {};
   const brut = [...(h["references"] ?? []), ...(h["in-reply-to"] ?? [])].join(" ");
   return (brut.match(/<[^>]+>/g) ?? []).map(nettoyerId);
@@ -145,8 +160,9 @@ async function conversationDuMail(messageId: number): Promise<Conversation | und
 }
 
 async function creerOuCompleterConversation(messageId: number): Promise<Conversation> {
-  const header = await messenger.messages.get(messageId);
-  const refs = await idsReferences(messageId);
+  const header: EnteteMail = await messenger.messages.get(messageId);
+  const full = await messenger.messages.getFull(messageId);
+  const refs = idsDe(full);
   const existante = await conversationDuMail(messageId);
   const date = new Date(header.date).toISOString();
 
@@ -154,6 +170,8 @@ async function creerOuCompleterConversation(messageId: number): Promise<Conversa
     const ids = new Set([...existante.messageIds, header.headerMessageId, ...refs]);
     existante.messageIds = [...ids];
     if (date > existante.dernierMail) existante.dernierMail = date;
+    // Conversation antérieure à l'annuaire : ses autres mails seront collectés à la consultation.
+    if (existante.contactsVus) await collecterContacts(existante, header, full);
     await put("conversations", existante);
     return existante;
   }
@@ -165,7 +183,11 @@ async function creerOuCompleterConversation(messageId: number): Promise<Conversa
     sujet: header.subject,
     participants: [header.author, ...(header.recipients ?? [])],
     dernierMail: date,
+    contacts: [],
+    // Vide (et non absent) : les mails déjà présents du fil seront collectés à la consultation.
+    contactsVus: [],
   };
+  await collecterContacts(conv, header, full);
   await put("conversations", conv);
   return conv;
 }
@@ -253,6 +275,8 @@ interface EnteteMail {
   author: string;
   date: string | number;
   subject: string;
+  recipients?: string[];
+  ccList?: string[];
 }
 
 /**
@@ -482,7 +506,20 @@ async function traiter(req: Requete, sender: { tab?: { id: number } }): Promise<
     case "rattachementDuMailAffiche": {
       // Appelé par le bandeau : le mail est celui de l'onglet qui envoie la requête.
       const id = sender.tab ? await mailAffiche(sender.tab.id) : undefined;
-      return id ? { messageId: id, ...(await infoRattachement(id)) } : { rattachements: [] };
+      if (!id) return { rattachements: [] };
+      const info = await infoRattachement(id);
+      // L'expéditeur, s'il a une fiche renseignée dans l'annuaire.
+      const header: EnteteMail = await messenger.messages.get(id);
+      const adresse = analyserAdresse(header.author);
+      const fiche = adresse ? await get("contacts", adresse.email) : undefined;
+      const uai = adresse ? uaiDeAdresse(adresse.email) : undefined;
+      const etab = uai ? await get("etablissements", uai) : undefined;
+      // Adresse d'un établissement connu : c'est l'établissement qu'on montre (sa fiche), pas un contact.
+      if (etab) return { messageId: id, ...info, etablissementExpediteur: etab };
+      // Sinon, la fiche de l'expéditeur seulement si l'utilisateur l'a renseignée
+      // (le nom pré-rempli automatiquement ne compte pas).
+      const renseignee = fiche && !fiche.ignore && (fiche.roles.length > 0 || !!fiche.telephone || fiche.modifieLe !== fiche.creeLe);
+      return { messageId: id, ...info, expediteur: renseignee ? fiche : undefined };
     }
 
     case "rattachementDuMail":
@@ -537,7 +574,11 @@ async function traiter(req: Requete, sender: { tab?: { id: number } }): Promise<
       for (const ancien of dom.champs.filter((c) => !c.masque)) {
         const garde = saisi.champs.find((c) => c.id === ancien.id);
         if (!garde) throw new Error(`Le champ « ${ancien.label} » ne peut pas être retiré.`);
-        if (garde.type !== ancien.type) throw new Error(`Le type du champ « ${ancien.label} » ne peut pas changer.`);
+        // Seule exception : un champ texte peut devenir « Établissement » (conversion unique des valeurs).
+        const conversionPermise = ancien.type === "texte" && garde.type === "etablissement";
+        if (garde.type !== ancien.type && !conversionPermise) {
+          throw new Error(`Le type du champ « ${ancien.label} » ne peut pas changer.`);
+        }
       }
       // Un champ retiré est seulement masqué : ses valeurs restent dans les dossiers
       // (rien n'est effacé dans dossier.valeurs) et, remis avec le même libellé, il les retrouve.
@@ -552,7 +593,12 @@ async function traiter(req: Requete, sender: { tab?: { id: number } }): Promise<
         champs: [...visibles, ...masques],
       };
       await put("domaines", modifie);
-      return modifie;
+      const res: DomaineModifie = { domaine: modifie };
+      for (const ancien of dom.champs.filter((c) => !c.masque && c.type === "texte")) {
+        const nouveau = modifie.champs.find((c) => c.id === ancien.id);
+        if (nouveau?.type === "etablissement") res.conversion = await convertirEnEtablissement(dom.id, nouveau);
+      }
+      return res;
     }
 
     case "decrireDomaine": {
@@ -579,11 +625,109 @@ async function traiter(req: Requete, sender: { tab?: { id: number } }): Promise<
     case "lireReglages":
       return lireReglages();
 
+    case "listerEtablissements": {
+      const majLe = (await get("reglages", "etablissementsMajLe"))?.valeur;
+      const res: ListeEtablissements = {
+        etablissements: await getAll("etablissements"),
+        majLe: typeof majLe === "string" ? majLe : null,
+      };
+      return res;
+    }
+
+    case "mettreAJourEtablissements":
+      return telechargerEtablissements();
+
+    case "ficheEtablissement":
+      return ficheEtablissement(req.uai);
+
+    case "ouvrirEtablissement":
+      ficheDemandee = `etab:${req.uai.toUpperCase()}`;
+      await ouvrirOnglet();
+      await messenger.runtime.sendMessage({ type: "avis:ficheDemandee" } satisfies Avis).catch(() => {});
+      return null;
+
+    case "ouvrirDansNavigateur":
+      // Seulement des liens web (OpenStreetMap, site ou fiche ONISEP d'un établissement).
+      if (!/^https?:\/\//.test(req.url)) throw new Error("Lien refusé");
+      await messenger.windows.openDefaultBrowser(req.url);
+      return null;
+
+    case "protagonistesDuDossier":
+      return protagonistesDuDossier(req.dossierId);
+
+    case "annuaire":
+      return annuaire();
+
+    case "listerContacts":
+      return (await getAll("contacts")).filter((c) => !c.ignore);
+
+    case "ficheContact":
+      return ficheContact(req.email);
+
+    case "modifierContact": {
+      const c = await get("contacts", req.email);
+      if (!c) throw new Error("Contact introuvable");
+      const m = req.modifs;
+      if (m.nom !== undefined) c.nom = m.nom.trim();
+      if (m.prenom !== undefined) c.prenom = m.prenom.trim();
+      if (m.telephone !== undefined) c.telephone = m.telephone.trim();
+      if (m.roles !== undefined) {
+        c.roles = m.roles
+          .map((r) => ({
+            fonction: r.fonction.trim(),
+            lieu: r.lieu.trim(),
+            ...(typeof r.uai === "string" && r.uai ? { uai: r.uai.toUpperCase() } : {}),
+          }))
+          .filter((r) => r.fonction || r.lieu);
+      }
+      if (m.ignore !== undefined) c.ignore = m.ignore;
+      c.modifieLe = new Date().toISOString();
+      await put("contacts", c);
+      return c;
+    }
+
+    case "retirerDuDossier": {
+      const d = await get("dossiers", req.dossierId);
+      if (!d) throw new Error("Dossier introuvable");
+      d.adressesRetirees = [...new Set([...(d.adressesRetirees ?? []), req.email.toLowerCase()])];
+      await put("dossiers", d);
+      return null;
+    }
+
+    case "retablirAdresses": {
+      const d = await get("dossiers", req.dossierId);
+      if (!d) throw new Error("Dossier introuvable");
+      d.adressesRetirees = [];
+      await put("dossiers", d);
+      return null;
+    }
+
+    case "recalculerProtagonistes": {
+      // Après un changement de seuil : tout sera recollecté à la prochaine consultation.
+      for (const c of await getAll("conversations")) {
+        delete c.contacts;
+        delete c.contactsVus;
+        await put("conversations", c);
+      }
+      return null;
+    }
+
+    case "ouvrirContact":
+      ficheDemandee = `contact:${req.email.toLowerCase()}`;
+      await ouvrirOnglet();
+      await messenger.runtime.sendMessage({ type: "avis:ficheDemandee" } satisfies Avis).catch(() => {});
+      return null;
+
     case "modifierReglages": {
       const n = req.reglages.delaiRelanceJours;
       if (n !== undefined) {
         if (!Number.isInteger(n) || n < 1 || n > 90) throw new Error("Le délai de relance doit être entre 1 et 90 jours.");
         await put("reglages", { cle: "delaiRelanceJours", valeur: n });
+      }
+      const seuil = req.reglages.seuilDiffusion;
+      if (seuil !== undefined) {
+        if (!Number.isInteger(seuil) || seuil < 2 || seuil > 500) throw new Error("Le seuil de diffusion large doit être entre 2 et 500.");
+        await put("reglages", { cle: "seuilDiffusion", valeur: seuil });
       }
       return lireReglages();
     }
@@ -731,14 +875,401 @@ async function traiter(req: Requete, sender: { tab?: { id: number } }): Promise<
 }
 
 // ---------------------------------------------------------------------------
+// Annuaire : protagonistes repérés dans les mails, une fiche par adresse
+// ---------------------------------------------------------------------------
+
+/** Adresses automatiques, jamais des personnes. */
+const NE_PAS_REPONDRE =
+  /^(no-?reply|ne-?pas-?repondre|nepasrepondre|do-?not-?reply|mailer-daemon|postmaster|bounces?)([.+_-]|@)/i;
+
+/** « Marie DUPONT <m.dupont@ac-x.fr> » → { email, nom affiché } ; undefined si pas d'adresse. */
+function analyserAdresse(brut: string): { email: string; nomAffiche: string } | undefined {
+  const m = brut.match(/^\s*"?([^"<]*?)"?\s*<([^>]+)>\s*$/);
+  const email = (m ? m[2] : brut).trim().toLowerCase();
+  if (!/^[^@\s]+@[^@\s]+$/.test(email)) return undefined;
+  const nomAffiche = (m ? m[1] : "").trim();
+  return { email, nomAffiche: nomAffiche === email ? "" : nomAffiche };
+}
+
+/**
+ * Propose nom et prénom à partir du nom affiché : « Marie DUPONT » → Marie / Dupont,
+ * « DUPONT Marie » → Marie / Dupont, « Dupont, Marie » → Marie / Dupont, « Marie Dupont » → Marie / Dupont.
+ */
+function decouperNom(nomAffiche: string): { nom: string; prenom: string } {
+  const propre = (s: string) =>
+    s.toLowerCase().replace(/(^|[\s'-])(\p{L})/gu, (_, sep: string, l: string) => sep + l.toUpperCase());
+  const t = nomAffiche.trim();
+  if (!t) return { nom: "", prenom: "" };
+  if (t.includes(",")) {
+    const [nom, prenom] = t.split(",", 2).map((x) => x.trim());
+    return { nom: propre(nom), prenom: propre(prenom ?? "") };
+  }
+  const mots = t.split(/\s+/);
+  const majuscules = mots.filter((w) => w.length > 1 && w === w.toUpperCase() && /\p{L}/u.test(w));
+  if (majuscules.length && majuscules.length < mots.length) {
+    return {
+      nom: propre(majuscules.join(" ")),
+      prenom: mots.filter((w) => !majuscules.includes(w)).join(" "),
+    };
+  }
+  if (mots.length === 1) return { nom: propre(mots[0]), prenom: "" };
+  return { nom: propre(mots.slice(1).join(" ")), prenom: mots[0] };
+}
+
+/** Crée la fiche d'une adresse si elle n'existe pas encore (pré-remplie depuis le nom affiché). */
+async function assurerContact(email: string, nomAffiche: string): Promise<void> {
+  const existant = await get("contacts", email);
+  if (existant) {
+    if (!existant.nomAffiche && nomAffiche) await put("contacts", { ...existant, nomAffiche });
+    return;
+  }
+  const maintenant = new Date().toISOString();
+  // Adresse d'établissement (« Collège Pasteur ») : pas de nom ni prénom de personne.
+  const { nom, prenom } = uaiDeAdresse(email) ? { nom: "", prenom: "" } : decouperNom(nomAffiche);
+  const c: Contact = { email, nomAffiche, nom, prenom, telephone: "", roles: [], creeLe: maintenant, modifieLe: maintenant };
+  await put("contacts", c);
+}
+
+/**
+ * Ajoute à la conversation les adresses d'un mail (une seule fois par mail).
+ * Exclus : l'utilisateur, les adresses automatiques ; pour une diffusion large (en-têtes de
+ * liste, ou plus de N destinataires), seul l'expéditeur est gardé. Jamais les Cci.
+ * Ne sauvegarde pas la conversation : c'est à l'appelant de le faire.
+ */
+async function collecterContacts(
+  conv: Conversation,
+  header: EnteteMail,
+  full: { headers?: Record<string, string[]> },
+): Promise<void> {
+  conv.contactsVus ??= [];
+  if (conv.contactsVus.includes(header.headerMessageId)) return;
+  const moi = await adressesUtilisateur();
+  const { seuilDiffusion } = await lireReglages();
+  const h = full.headers ?? {};
+  const liste =
+    ["list-id", "list-unsubscribe", "list-post"].some((k) => (h[k] ?? []).length > 0) ||
+    /\b(bulk|list|junk)\b/i.test((h["precedence"] ?? []).join(" "));
+  const destinataires = [...(header.recipients ?? []), ...(header.ccList ?? [])];
+  const large = liste || destinataires.length > seuilDiffusion;
+
+  const vues = new Map<string, string>();
+  for (const brut of [header.author, ...(large ? [] : destinataires)]) {
+    const a = analyserAdresse(brut ?? "");
+    if (!a || moi.has(a.email) || NE_PAS_REPONDRE.test(a.email)) continue;
+    if (!vues.has(a.email)) vues.set(a.email, a.nomAffiche);
+  }
+  const date = new Date(header.date).toISOString();
+  conv.contacts ??= [];
+  for (const [email, nomAffiche] of vues) {
+    let c = conv.contacts.find((x) => x.email === email);
+    if (!c) conv.contacts.push((c = { email, mails: 0, dernier: date }));
+    c.mails++;
+    if (date > c.dernier) c.dernier = date;
+    await assurerContact(email, nomAffiche);
+  }
+  conv.contactsVus.push(header.headerMessageId);
+}
+
+/**
+ * Conversation dont tous les mails n'ont pas encore été collectés (antérieure à l'annuaire,
+ * ou après « Recalculer ») : on retrouve ses mails dans Thunderbird et on les collecte.
+ */
+async function completerContacts(conv: Conversation): Promise<Conversation> {
+  const dejaVus = new Set(conv.contactsVus ?? []);
+  const aVoir = conv.messageIds.filter((id) => !dejaVus.has(id));
+  if (conv.contactsVus && !aVoir.length) return conv;
+  for (const m of await chercherMails(aVoir)) {
+    if (!m) continue;
+    try {
+      await collecterContacts(conv, m, await messenger.messages.getFull(m.id));
+    } catch (e) {
+      console.debug("Argos : collecte des adresses impossible", m.headerMessageId, e);
+    }
+  }
+  // Les Message-ID introuvables (mails cités mais absents) ne seront pas recherchés à chaque fois.
+  conv.contactsVus = [...new Set([...(conv.contactsVus ?? []), ...aVoir])];
+  conv.contacts ??= [];
+  await put("conversations", conv);
+  return conv;
+}
+
+/** Additionne l'activité de plusieurs conversations, par adresse. */
+function cumuler(convs: Conversation[]): Map<string, { mails: number; dernier: string }> {
+  const total = new Map<string, { mails: number; dernier: string }>();
+  for (const conv of convs) {
+    for (const c of conv.contacts ?? []) {
+      const t = total.get(c.email) ?? { mails: 0, dernier: "" };
+      t.mails += c.mails;
+      if (c.dernier > t.dernier) t.dernier = c.dernier;
+      total.set(c.email, t);
+    }
+  }
+  return total;
+}
+
+/** Conversations d'un ensemble de rattachements, complétées si besoin. */
+async function conversationsCompletes(ratts: Rattachement[]): Promise<Conversation[]> {
+  const res: Conversation[] = [];
+  for (const id of new Set(ratts.map((r) => r.conversationId))) {
+    const conv = await get("conversations", id);
+    if (conv) res.push(await completerContacts(conv));
+  }
+  return res;
+}
+
+async function protagonistesDuDossier(dossierId: string): Promise<ProtagonistesDuDossier> {
+  const d = await get("dossiers", dossierId);
+  if (!d) throw new Error("Dossier introuvable");
+  const retirees = new Set(d.adressesRetirees ?? []);
+  const convs = await conversationsCompletes(await getByIndex("rattachements", "dossierId", dossierId));
+  const protagonistes: Protagoniste[] = [];
+  for (const [email, activite] of cumuler(convs)) {
+    if (retirees.has(email)) continue;
+    const contact = await get("contacts", email);
+    if (!contact || contact.ignore) continue;
+    protagonistes.push({ contact, ...activite });
+  }
+  protagonistes.sort((a, b) => b.mails - a.mails || b.dernier.localeCompare(a.dernier));
+  return { protagonistes, retirees: retirees.size };
+}
+
+/** Tout l'annuaire, avec pour chaque personne ses dossiers (où elle n'a pas été retirée). */
+async function annuaire(): Promise<LigneAnnuaire[]> {
+  const ratts = await getAll("rattachements");
+  const dossiers = new Map((await getAll("dossiers")).map((d) => [d.id, d]));
+  const generaux = new Set((await getAll("domaines")).map((d) => d.dossierGeneralId));
+  const convs = await conversationsCompletes(ratts);
+  const dossiersDeConv = new Map<string, string[]>();
+  for (const r of ratts) dossiersDeConv.set(r.conversationId, [...(dossiersDeConv.get(r.conversationId) ?? []), r.dossierId]);
+
+  const lignes = new Map<string, LigneAnnuaire>();
+  for (const contact of await getAll("contacts")) {
+    lignes.set(contact.email, { contact, mails: 0, dernier: "", dossiers: [], domaineIds: [] });
+  }
+  for (const conv of convs) {
+    for (const c of conv.contacts ?? []) {
+      const l = lignes.get(c.email);
+      if (!l) continue;
+      l.mails += c.mails;
+      if (c.dernier > l.dernier) l.dernier = c.dernier;
+      for (const dossierId of dossiersDeConv.get(conv.id) ?? []) {
+        const d = dossiers.get(dossierId);
+        if (!d || (d.adressesRetirees ?? []).includes(c.email)) continue;
+        if (!l.domaineIds.includes(d.domaineId)) l.domaineIds.push(d.domaineId);
+        if (generaux.has(d.id)) continue;
+        if (!l.dossiers.some((x) => x.id === d.id)) l.dossiers.push({ id: d.id, nom: d.nom, domaineId: d.domaineId });
+      }
+    }
+  }
+  return [...lignes.values()].sort((a, b) => nomTri(a.contact).localeCompare(nomTri(b.contact), "fr"));
+}
+
+function nomTri(c: Contact): string {
+  return `${c.nom} ${c.prenom} ${c.nomAffiche} ${c.email}`.trim().toLowerCase();
+}
+
+async function ficheContact(email: string): Promise<FicheContact> {
+  const tout = await annuaire();
+  const ligne = tout.find((l) => l.contact.email === email.toLowerCase());
+  if (!ligne) throw new Error("Contact introuvable");
+  const fonctions = new Set<string>();
+  const lieux = new Set<string>();
+  for (const l of tout) {
+    for (const r of l.contact.roles) {
+      if (r.fonction) fonctions.add(r.fonction);
+      if (r.lieu) lieux.add(r.lieu);
+    }
+  }
+  const tri = (s: Set<string>) => [...s].sort((a, b) => a.localeCompare(b, "fr"));
+  return { ...ligne, suggestions: { fonctions: tri(fonctions), lieux: tri(lieux) } };
+}
+
+// ---------------------------------------------------------------------------
+// Établissements de l'académie (Annuaire de l'éducation, données publiques)
+//
+// Exception à « aucun envoi vers un service externe » (décidée le 29/11/2026) : on télécharge
+// le jeu public « fr-en-annuaire-education » filtré sur l'académie. Rien de l'utilisateur
+// n'est envoyé ; la recherche se fait en local.
+// ---------------------------------------------------------------------------
+
+const URL_ANNUAIRE_EDUCATION =
+  "https://data.education.gouv.fr/api/explore/v2.1/catalog/datasets/fr-en-annuaire-education/exports/json";
+/** Périmètre : second degré et services (décision du 29/11/2026). */
+const TYPES_ETABLISSEMENTS = ["Collège", "Lycée", "EREA", "Service Administratif", "Information et orientation"];
+const CHAMPS_ANNUAIRE = [
+  "identifiant_de_l_etablissement", "nom_etablissement", "type_etablissement", "libelle_nature",
+  "statut_public_prive", "adresse_1", "adresse_2", "code_postal", "nom_commune", "libelle_departement",
+  "telephone", "web", "mail", "latitude", "longitude", "appartenance_education_prioritaire", "ulis", "segpa",
+  "voie_generale", "voie_technologique", "voie_professionnelle", "post_bac", "hebergement",
+  "section_europeenne", "section_internationale", "section_sport", "lycee_des_metiers",
+  "libelle_bassin_formation", "fiche_onisep",
+];
+const MOIS_MS = 30 * 24 * 60 * 60 * 1000;
+
+/** Adresse d'un établissement de l'académie (« ce.0450049X@ac-orleans-tours.fr ») → UAI. */
+function uaiDeAdresse(email: string): string | undefined {
+  const m = email.match(/^ce\.(\d{7}[a-z])@ac-orleans-tours\.fr$/i);
+  return m ? m[1].toUpperCase() : undefined;
+}
+
+/** Une ligne de l'annuaire de l'éducation → établissement Argos. */
+function versEtablissement(r: Record<string, unknown>): Etablissement | undefined {
+  const t = (k: string) => (r[k] == null ? "" : String(r[k]).trim());
+  const oui = (k: string) => r[k] === 1 || r[k] === "1";
+  const uai = t("identifiant_de_l_etablissement").toUpperCase();
+  if (!uai) return undefined;
+  const nature = t("libelle_nature");
+  const caracteristiques = [
+    oui("voie_generale") && "Voie générale",
+    oui("voie_technologique") && "Voie technologique",
+    oui("voie_professionnelle") && "Voie professionnelle",
+    oui("post_bac") && "Post-bac",
+    oui("lycee_des_metiers") && "Lycée des métiers",
+    oui("segpa") && "SEGPA",
+    oui("ulis") && "ULIS",
+    oui("section_europeenne") && "Section européenne",
+    oui("section_internationale") && "Section internationale",
+    oui("section_sport") && "Section sportive",
+    oui("hebergement") && "Internat",
+  ].filter((x): x is string => !!x);
+  const lat = typeof r.latitude === "number" ? r.latitude : undefined;
+  const lon = typeof r.longitude === "number" ? r.longitude : undefined;
+  return {
+    uai,
+    nom: t("nom_etablissement"),
+    type: t("type_etablissement"),
+    nature,
+    section: /^SECTION/i.test(nature),
+    statut: t("statut_public_prive"),
+    adresse: [t("adresse_1"), t("adresse_2")].filter(Boolean).join(", "),
+    codePostal: t("code_postal"),
+    commune: t("nom_commune"),
+    departement: t("libelle_departement"),
+    telephone: t("telephone"),
+    mail: t("mail").toLowerCase(),
+    web: t("web"),
+    lat,
+    lon,
+    educationPrioritaire: t("appartenance_education_prioritaire"),
+    caracteristiques,
+    bassin: t("libelle_bassin_formation"),
+    onisep: t("fiche_onisep"),
+  };
+}
+
+/** Télécharge les établissements de l'académie et remplace la liste locale. */
+async function telechargerEtablissements(): Promise<ListeEtablissements> {
+  const types = TYPES_ETABLISSEMENTS.map((x) => `"${x}"`).join(",");
+  const params = new URLSearchParams({
+    where: `libelle_academie="Orléans-Tours" and type_etablissement in (${types})`,
+    select: CHAMPS_ANNUAIRE.join(","),
+  });
+  const rep = await fetch(`${URL_ANNUAIRE_EDUCATION}?${params}`, { credentials: "omit" });
+  if (!rep.ok) throw new Error(`Annuaire de l'éducation indisponible (HTTP ${rep.status}).`);
+  const lignes: unknown = await rep.json();
+  if (!Array.isArray(lignes)) throw new Error("Réponse inattendue de l'annuaire de l'éducation.");
+  const etablissements = lignes.map((l) => versEtablissement(l as Record<string, unknown>)).filter((e) => e !== undefined);
+  // Garde-fou : une réponse vide ou tronquée ne doit pas effacer la liste existante.
+  if (etablissements.length < 100) throw new Error(`Réponse incomplète (${etablissements.length} établissements) : liste conservée.`);
+  await remplacerStore("etablissements", etablissements);
+  const majLe = new Date().toISOString();
+  await put("reglages", { cle: "etablissementsMajLe", valeur: majLe });
+  console.info(`Argos : ${etablissements.length} établissements téléchargés`);
+  return { etablissements, majLe };
+}
+
+/**
+ * Contacts créés avant le 29/11/2026 pour une adresse d'établissement (ce.UAI@…) : le nom
+ * affiché (« Collège Pasteur ») avait été découpé en prénom « Collège » / nom « Pasteur ».
+ * On efface ce découpage tant que l'utilisateur n'a pas modifié la fiche.
+ */
+async function nettoyerContactsEtablissements(): Promise<void> {
+  for (const c of await getAll("contacts")) {
+    if (uaiDeAdresse(c.email) && c.modifieLe === c.creeLe && (c.nom || c.prenom)) {
+      await put("contacts", { ...c, nom: "", prenom: "" });
+    }
+  }
+}
+
+/** Télécharge les établissements s'il n'y en a pas, ou si la liste a plus d'un mois. */
+async function etablissementsAJour(): Promise<void> {
+  const majLe = (await get("reglages", "etablissementsMajLe"))?.valeur;
+  const age = typeof majLe === "string" ? Date.now() - new Date(majLe).getTime() : Infinity;
+  if (age > MOIS_MS) await telechargerEtablissements();
+}
+
+async function ficheEtablissement(uai: string): Promise<FicheEtablissement> {
+  const etablissement = await get("etablissements", uai.toUpperCase());
+  if (!etablissement) throw new Error("Établissement introuvable (liste à mettre à jour ?)");
+  const contacts = (await getAll("contacts")).filter(
+    (c) => !c.ignore && (c.roles.some((r) => r.uai === etablissement.uai) || uaiDeAdresse(c.email) === etablissement.uai),
+  );
+  const domaines = await getAll("domaines");
+  const dossiers: FicheEtablissement["dossiers"] = [];
+  for (const d of await getAll("dossiers")) {
+    const dom = domaines.find((x) => x.id === d.domaineId);
+    const champs = (dom?.champs ?? []).filter((c) => c.type === "etablissement" && !c.masque);
+    if (champs.some((c) => d.valeurs[c.id] === etablissement.uai)) dossiers.push({ id: d.id, nom: d.nom, domaineId: d.domaineId });
+  }
+  return { etablissement, contacts, dossiers };
+}
+
+/** Texte comparable : sans accents, casse, ponctuation ni mots vides. */
+function normaliserNom(s: string): string {
+  return s
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, " ")
+    .replace(/\b(college|lycee|le|la|les|de|du|des|d|l|general|et|technologique|professionnel|polyvalent)\b/g, " ")
+    .replace(/\s+/g, " ")
+    .trim();
+}
+
+/**
+ * Conversion unique d'un champ texte en champ « Établissement » : chaque valeur est remplacée
+ * par l'UAI de l'établissement qu'elle désigne sans ambiguïté (UAI tapé, ou nom [+ commune]).
+ * Les autres valeurs restent en texte : la fiche les signale « à revoir ».
+ */
+async function convertirEnEtablissement(domaineId: string, champ: ChampPropre): Promise<DomaineModifie["conversion"]> {
+  const etabs = (await getAll("etablissements")).filter((e) => !e.section);
+  let reconnus = 0;
+  let aRevoir = 0;
+  for (const d of await getByIndex("dossiers", "domaineId", domaineId)) {
+    const brut = (d.valeurs[champ.id] ?? "").trim();
+    if (!brut) continue;
+    const uaiTape = brut.toUpperCase().match(/\b\d{7}[A-Z]\b/)?.[0];
+    let trouves = uaiTape ? etabs.filter((e) => e.uai === uaiTape) : [];
+    if (!trouves.length) {
+      const cible = normaliserNom(brut);
+      trouves = etabs.filter((e) => {
+        const nom = normaliserNom(e.nom);
+        return cible === nom || cible === normaliserNom(`${e.nom} ${e.commune}`) || cible === normaliserNom(`${e.commune} ${e.nom}`);
+      });
+    }
+    if (trouves.length === 1) {
+      d.valeurs[champ.id] = trouves[0].uai;
+      d.modifieLe = new Date().toISOString();
+      await put("dossiers", d);
+      reconnus++;
+    } else {
+      aRevoir++;
+    }
+  }
+  return { champ: champ.label, reconnus, aRevoir };
+}
+
+// ---------------------------------------------------------------------------
 // Domaines
 // ---------------------------------------------------------------------------
 
 /** Réglages, avec leurs valeurs par défaut. */
 async function lireReglages(): Promise<Reglages> {
   const delai = (await get("reglages", "delaiRelanceJours"))?.valeur;
+  const seuil = (await get("reglages", "seuilDiffusion"))?.valeur;
   return {
     delaiRelanceJours: typeof delai === "number" && delai >= 1 ? delai : DELAI_RELANCE_JOURS_DEFAUT,
+    seuilDiffusion: typeof seuil === "number" && seuil >= 2 ? seuil : SEUIL_DIFFUSION_DEFAUT,
   };
 }
 
@@ -767,6 +1298,8 @@ function verifierSauvegarde(contenu: unknown): Donnees {
   const conversations = tableau("conversations", d.conversations);
   const rattachements = tableau("rattachements", d.rattachements);
   const reglages = tableau("reglages", d.reglages ?? []);
+  // Sauvegardes antérieures à l'annuaire : pas de contacts.
+  const contacts = tableau("contacts", (d as { contacts?: unknown[] }).contacts ?? []);
 
   const ids = (liste: Record<string, unknown>[], nom: string, cle = "id") => {
     const vus = new Set<string>();
@@ -781,6 +1314,7 @@ function verifierSauvegarde(contenu: unknown): Donnees {
   const idsConv = ids(conversations, "conversations");
   ids(rattachements, "rattachements");
   ids(reglages, "reglages", "cle");
+  ids(contacts, "contacts", "email");
   for (const x of dossiers) {
     if (!idsDomaines.has(x.domaineId as string)) throw new Error(`Sauvegarde incohérente : le dossier « ${String(x.nom)} » n'a pas de domaine.`);
   }
@@ -792,7 +1326,7 @@ function verifierSauvegarde(contenu: unknown): Donnees {
     // Les anciens rattachements au domaine seul (sans dossier) sont admis : repris au démarrage.
     if (x.dossierId && !idsDossiers.has(x.dossierId as string)) throw new Error("Sauvegarde incohérente : un rattachement vise un dossier absent.");
   }
-  return { domaines, dossiers, conversations, rattachements, reglages } as unknown as Donnees;
+  return { domaines, dossiers, conversations, rattachements, reglages, contacts } as unknown as Donnees;
 }
 
 async function importer(contenu: unknown): Promise<BilanImport> {
@@ -870,7 +1404,7 @@ async function validerDomaine(d: DomaineSaisi, autres: Domaine[]): Promise<Domai
   }));
   for (const c of champs) {
     if (!c.label) throw new Error("Chaque champ doit avoir un libellé.");
-    if (!["texte", "date", "choix"].includes(c.type)) throw new Error(`Type de champ inconnu : ${c.type}`);
+    if (!["texte", "date", "choix", "etablissement"].includes(c.type)) throw new Error(`Type de champ inconnu : ${c.type}`);
     if (c.type === "choix" && !c.options?.length) throw new Error(`Le champ « ${c.label} » (liste) doit avoir au moins une option.`);
   }
   const libelles = champs.map((c) => c.label.toLowerCase());

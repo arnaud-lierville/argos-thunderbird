@@ -14,7 +14,8 @@ export const ETATS_RATTACHEMENT: { id: EtatRattachement; label: string }[] = [
 export interface ChampPropre {
   id: string;
   label: string;
-  type: "texte" | "date" | "choix";
+  /** « etablissement » : la valeur est l'UAI d'un établissement de l'annuaire de l'éducation. */
+  type: "texte" | "date" | "choix" | "etablissement";
   options?: string[];
   /** Champ retiré par l'utilisateur : plus affiché, mais ses valeurs restent dans les dossiers. */
   masque?: boolean;
@@ -42,6 +43,8 @@ export interface Dossier {
   etat: EtatDossier;
   valeurs: Record<string, string>;
   notes: string;
+  /** Adresses retirées de la liste des protagonistes de ce dossier (minuscules). */
+  adressesRetirees?: string[];
   creeLe: string;
   modifieLe: string;
 }
@@ -54,7 +57,80 @@ export interface Conversation {
   sujet: string;
   participants: string[];
   dernierMail: string;
+  /** Protagonistes repérés dans les mails de la conversation (hors diffusions larges). */
+  contacts?: ContactConversation[];
+  /**
+   * Message-ID dont les adresses ont déjà été comptées. Absent : conversation antérieure
+   * à l'annuaire, ses adresses seront collectées à la première consultation.
+   */
+  contactsVus?: string[];
 }
+
+/** Une adresse vue dans une conversation : combien de mails, et le dernier. */
+export interface ContactConversation {
+  email: string;
+  mails: number;
+  dernier: string;
+}
+
+/** Un rôle d'une personne : une fonction exercée dans un lieu. */
+export interface Role {
+  fonction: string;
+  lieu: string;
+  /** UAI de l'établissement, si le lieu a été choisi dans l'annuaire des établissements. */
+  uai?: string;
+}
+
+/** Fiche de l'annuaire Argos : une par adresse e-mail, valable dans tous les dossiers. */
+export interface Contact {
+  /** Adresse en minuscules (clé). */
+  email: string;
+  /** Nom tel qu'il apparaît dans les mails (« Marie DUPONT »). */
+  nomAffiche: string;
+  nom: string;
+  prenom: string;
+  telephone: string;
+  roles: Role[];
+  /** « Toujours ignorer » : n'apparaît plus dans les dossiers ni dans l'annuaire. */
+  ignore?: boolean;
+  creeLe: string;
+  modifieLe: string;
+}
+
+/**
+ * Établissement de l'académie (Annuaire de l'éducation, data.education.gouv.fr, Licence Ouverte).
+ * Données publiques téléchargées et gardées en local ; pas dans les sauvegardes (on les retélécharge).
+ */
+export interface Etablissement {
+  /** Identifiant (UAI), ex. « 0450049X ». */
+  uai: string;
+  nom: string;
+  /** Collège, Lycée, EREA, Service Administratif, Information et orientation. */
+  type: string;
+  /** Nature détaillée (« LYCEE POLYVALENT », « SECTION ENSEIGNT GEN. ET PROF. ADAPTE »…). */
+  nature: string;
+  /** Section rattachée à un collège ou un lycée (SEGPA, SEP, SGT) : masquée par défaut. */
+  section: boolean;
+  statut: string;
+  adresse: string;
+  codePostal: string;
+  commune: string;
+  departement: string;
+  telephone: string;
+  mail: string;
+  web: string;
+  lat?: number;
+  lon?: number;
+  /** « REP », « REP+ » ou "". */
+  educationPrioritaire: string;
+  /** Caractéristiques lisibles : « ULIS », « SEGPA », « Voie générale », « Internat »… */
+  caracteristiques: string[];
+  bassin: string;
+  onisep: string;
+}
+
+/** Au-delà de ce nombre de destinataires (À + Cc), un mail est une diffusion large. */
+export const SEUIL_DIFFUSION_DEFAUT = 15;
 
 /** Lien entre une conversation et un dossier. Toujours un dossier : pas de rattachement au domaine seul. */
 export interface Rattachement {

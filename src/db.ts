@@ -1,10 +1,10 @@
 // Stockage local (IndexedDB). Utilisé uniquement par le script d'arrière-plan :
 // les pages (popup, onglet, bandeau) passent par des messages (voir messages.ts).
 
-import type { Conversation, Domaine, Dossier, Rattachement } from "./types";
+import type { Contact, Conversation, Domaine, Dossier, Etablissement, Rattachement } from "./types";
 
 const DB_NAME = "argos";
-const DB_VERSION = 2;
+const DB_VERSION = 4;
 
 /** Réglages et marques internes (clé → valeur). */
 export interface Reglage {
@@ -18,6 +18,8 @@ type Stores = {
   conversations: Conversation;
   rattachements: Rattachement;
   reglages: Reglage;
+  contacts: Contact;
+  etablissements: Etablissement;
 };
 export type StoreName = keyof Stores;
 
@@ -42,6 +44,10 @@ function open(): Promise<IDBDatabase> {
       }
       // Version 2 (29/11/2026) : réglages (marque « premier lancement fait », délai de relance…).
       if (avant < 2) db.createObjectStore("reglages", { keyPath: "cle" });
+      // Version 3 (29/11/2026) : annuaire (une fiche par adresse e-mail).
+      if (avant < 3) db.createObjectStore("contacts", { keyPath: "email" });
+      // Version 4 (29/11/2026) : établissements de l'académie (données publiques, retéléchargeables).
+      if (avant < 4) db.createObjectStore("etablissements", { keyPath: "uai" });
     };
     req.onsuccess = () => resolve(req.result);
     req.onerror = () => reject(req.error);
@@ -85,15 +91,20 @@ export async function getByIndex<S extends StoreName>(
   return wrap(db.transaction(store).objectStore(store).index(index).getAll(key));
 }
 
-export const STORES: StoreName[] = ["domaines", "dossiers", "conversations", "rattachements", "reglages"];
+/**
+ * Stores des sauvegardes (export / import). Les établissements n'en font pas partie :
+ * ce sont des données publiques qu'on retélécharge, et l'import ne doit pas les effacer.
+ */
+export const STORES = ["domaines", "dossiers", "conversations", "rattachements", "reglages", "contacts"] as const;
+type StoreSauvegarde = (typeof STORES)[number];
 
-/** Toutes les données, store par store. */
-export type Donnees = { [S in StoreName]: Stores[S][] };
+/** Toutes les données sauvegardées, store par store. */
+export type Donnees = { [S in StoreSauvegarde]: Stores[S][] };
 
 /** Lit toutes les données en une transaction (instantané cohérent). */
 export async function toutLire(): Promise<Donnees> {
   const db = await open();
-  const tx = db.transaction(STORES);
+  const tx = db.transaction([...STORES]);
   const res = await Promise.all(STORES.map((s) => wrap(tx.objectStore(s).getAll())));
   return Object.fromEntries(STORES.map((s, i) => [s, res[i]])) as Donnees;
 }
@@ -104,7 +115,7 @@ export async function toutLire(): Promise<Donnees> {
  */
 export async function toutRemplacer(donnees: Donnees): Promise<void> {
   const db = await open();
-  const tx = db.transaction(STORES, "readwrite");
+  const tx = db.transaction([...STORES], "readwrite");
   const fin = new Promise<void>((resolve, reject) => {
     tx.oncomplete = () => resolve();
     tx.onerror = () => reject(tx.error);
@@ -114,12 +125,27 @@ export async function toutRemplacer(donnees: Donnees): Promise<void> {
     for (const s of STORES) {
       const store = tx.objectStore(s);
       store.clear();
-      for (const v of donnees[s]) store.put(v);
+      for (const v of donnees[s] as unknown[]) store.put(v);
     }
   } catch (e) {
     tx.abort();
     throw e;
   }
+  await fin;
+}
+
+/** Remplace tout le contenu d'un store en une transaction (ex. établissements retéléchargés). */
+export async function remplacerStore<S extends StoreName>(store: S, valeurs: Stores[S][]): Promise<void> {
+  const db = await open();
+  const tx = db.transaction(store, "readwrite");
+  const fin = new Promise<void>((resolve, reject) => {
+    tx.oncomplete = () => resolve();
+    tx.onerror = () => reject(tx.error);
+    tx.onabort = () => reject(tx.error ?? new Error("Écriture annulée"));
+  });
+  const os = tx.objectStore(store);
+  os.clear();
+  for (const v of valeurs) os.put(v);
   await fin;
 }
 

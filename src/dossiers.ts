@@ -6,17 +6,26 @@ import {
   type Avis,
   type DomaineSaisi,
   type DomainesEtDossiers,
+  type DomaineModifie,
+  type FicheContact,
+  type FicheEtablissement,
+  type ListeEtablissements,
+  type LigneAnnuaire,
+  type ProtagonistesDuDossier,
   type FilConversation,
   type LigneConversation,
   type ModifsDossier,
   type ResumeDossier,
   type VueAujourdhui,
 } from "./messages";
+import { nomHorodate, telecharger } from "./sauvegarde";
 import {
   ETATS_RATTACHEMENT,
   type ChampPropre,
+  type Contact,
   type Domaine,
   type Dossier,
+  type Etablissement,
   type EtatDossier,
   type EtatRattachement,
 } from "./types";
@@ -43,6 +52,24 @@ const clListe = document.getElementById("cl-liste") as HTMLUListElement;
 
 /** Préfixe des sélections « vue d'ensemble d'un domaine » (les autres sont des id de dossier ou « aujourdhui »). */
 const DOMAINE = "domaine:";
+/** Sélections de l'annuaire : la liste, ou la fiche d'une personne (« contact:adresse »). */
+const ANNUAIRE = "annuaire";
+const CONTACT = "contact:";
+
+/** Fiches de l'annuaire (hors ignorées), pour la recherche de l'arbre. */
+let contacts: Contact[] = [];
+
+/** Établissements de l'académie (données publiques gardées en local). */
+const ETABLISSEMENTS = "etablissements";
+const ETAB = "etab:";
+let etablissements: Etablissement[] = [];
+let etablissementsMajLe: string | null = null;
+let etabParUai = new Map<string, Etablissement>();
+/** Libellé de choix dans les listes → UAI. */
+let uaiParLibelle = new Map<string, string>();
+
+/** Carte affichée dans le contenu (une seule à la fois) : détruite à chaque changement de vue. */
+let carteActive: { detruire(): void } | null = null;
 
 /** Domaine dont ce dossier est le dossier Général (jamais affiché comme un dossier), s'il l'est. */
 function domaineDuGeneral(dossierId: string): Domaine | undefined {
@@ -326,9 +353,49 @@ function champSaisie(c: ChampPropre, valeur: string): HTMLInputElement | HTMLSel
   }
   const i = el("input");
   i.type = c.type === "date" ? "date" : "text";
-  i.value = valeur;
+  // Établissement : on affiche son libellé, on enregistre son UAI (voir valeurSaisie).
+  i.value = c.type === "etablissement" ? libelleUai(valeur) : valeur;
+  if (c.type === "etablissement") {
+    i.setAttribute("list", "dl-etablissements");
+    i.placeholder = "Nom, commune ou UAI…";
+  }
   i.autocomplete = "off";
   return i;
+}
+
+/** Valeur à enregistrer pour une saisie : l'UAI pour un établissement reconnu, sinon le texte. */
+function valeurSaisie(c: ChampPropre, saisie: HTMLInputElement | HTMLSelectElement): string {
+  if (c.type !== "etablissement") return saisie.value;
+  const t = saisie.value.trim();
+  return uaiParLibelle.get(t) ?? (etabParUai.has(t.toUpperCase()) ? t.toUpperCase() : t);
+}
+
+/** « Collège Pasteur — Orléans (0450049X) » pour un UAI connu, sinon la valeur telle quelle. */
+function libelleUai(valeur: string): string {
+  const e = etabParUai.get(valeur);
+  return e ? libelleEtablissement(e) : valeur;
+}
+
+function libelleEtablissement(e: Etablissement): string {
+  return `${e.nom} — ${e.commune} (${e.uai})`;
+}
+
+/** Adresse d'un établissement de l'académie (ce.UAI@ac-orleans-tours.fr) → UAI. */
+function uaiDeAdresse(email: string): string | undefined {
+  const m = email.match(/^ce\.(\d{7}[a-z])@ac-orleans-tours\.fr$/i);
+  return m ? m[1].toUpperCase() : undefined;
+}
+
+/** Liste de choix partagée par tous les champs « Établissement » et les lieux des rôles. */
+function majListeEtablissements(): void {
+  let dl = document.getElementById("dl-etablissements") as HTMLDataListElement | null;
+  if (!dl) {
+    dl = el("datalist");
+    dl.id = "dl-etablissements";
+    document.body.append(dl);
+  }
+  const choix = etablissements.filter((e) => !e.section).sort((a, b) => a.nom.localeCompare(b.nom, "fr"));
+  dl.replaceChildren(...choix.map((e) => new Option(libelleEtablissement(e))));
 }
 
 // ---------------------------------------------------------------------------
@@ -342,6 +409,36 @@ function afficherArbre(): void {
   const auj = el("button", selection === "aujourdhui" ? "noeud actif" : "noeud", "Aujourd'hui");
   auj.addEventListener("click", () => choisir("aujourdhui"));
   items.push(auj);
+
+  const dansAnnuaire = selection === ANNUAIRE || selection.startsWith(CONTACT);
+  const dansEtabs = selection === ETABLISSEMENTS || selection.startsWith(ETAB);
+  const etabsNoeud = el("button", dansEtabs ? "noeud actif" : "noeud", "Établissements");
+  etabsNoeud.addEventListener("click", () => choisir(ETABLISSEMENTS));
+  const ann = el("button", dansAnnuaire ? "noeud actif" : "noeud", "Annuaire");
+  ann.addEventListener("click", () => choisir(ANNUAIRE));
+  items.push(ann);
+  // Pendant une recherche : les personnes qui correspondent (8 au plus).
+  if (t) {
+    const trouves = contacts.filter((c) => texteContact(c).includes(t)).slice(0, 8);
+    for (const c of trouves) {
+      const b = el("button", selection === CONTACT + c.email ? "noeud dossier actif" : "noeud dossier", nomComplet(c));
+      b.title = c.email;
+      b.addEventListener("click", () => choisir(CONTACT + c.email));
+      items.push(b);
+    }
+  }
+
+  items.push(etabsNoeud);
+  // Pendant une recherche : les établissements qui correspondent (8 au plus, sections exclues).
+  if (t) {
+    const trouves = etablissements.filter((e) => !e.section && texteEtablissement(e).includes(t)).slice(0, 8);
+    for (const e of trouves) {
+      const b = el("button", selection === ETAB + e.uai ? "noeud dossier actif" : "noeud dossier", `${e.nom} (${e.commune})`);
+      b.title = e.uai;
+      b.addEventListener("click", () => choisir(ETAB + e.uai));
+      items.push(b);
+    }
+  }
 
   for (const dom of donnees.domaines) {
     const cle = DOMAINE + dom.id;
@@ -387,6 +484,31 @@ function afficherArbre(): void {
 
 async function afficherContenu(): Promise<void> {
   const monTour = ++tour;
+  carteActive?.detruire();
+  carteActive = null;
+  if (selection === ETABLISSEMENTS) {
+    afficherEtablissements();
+    return;
+  }
+  if (selection.startsWith(ETAB)) {
+    const fiche = await envoyer<FicheEtablissement>({ type: "ficheEtablissement", uai: selection.slice(ETAB.length) });
+    if (monTour !== tour) return;
+    afficherEtablissement(fiche);
+    return;
+  }
+  if (selection === ANNUAIRE) {
+    contenu.replaceChildren(el("h1", "", "Annuaire"), el("p", "vide", "Collecte des adresses…"));
+    const lignes = await envoyer<LigneAnnuaire[]>({ type: "annuaire" });
+    if (monTour !== tour) return;
+    afficherAnnuaire(lignes);
+    return;
+  }
+  if (selection.startsWith(CONTACT)) {
+    const fiche = await envoyer<FicheContact>({ type: "ficheContact", email: selection.slice(CONTACT.length) });
+    if (monTour !== tour) return;
+    afficherContact(fiche);
+    return;
+  }
   if (selection === "aujourdhui") {
     const vue = await envoyer<VueAujourdhui>({ type: "vueAujourdhui" });
     if (monTour !== tour) return;
@@ -499,10 +621,31 @@ function afficherDomaine(domaineId: string, resume: ResumeDossier[], aAttribuer:
     tableau = table;
   }
 
+  // Carte des dossiers du domaine qui ont un champ « Établissement » renseigné.
+  const champsEtab = dom.champs.filter((c) => c.type === "etablissement" && !c.masque);
+  const pointsDossiers: PointCarteLocal[] = [];
+  for (const r of resume) {
+    for (const c of champsEtab) {
+      const e = etabParUai.get(r.dossier.valeurs[c.id] ?? "");
+      if (e?.lat != null && e.lon != null) {
+        pointsDossiers.push({ id: r.dossier.id, nom: r.dossier.nom, detail: `${e.nom}, ${e.commune}`, lat: e.lat, lon: e.lon, couleur: dom.couleur });
+        break;
+      }
+    }
+  }
+  const blocCarte = el("div");
+  if (pointsDossiers.length) {
+    blocCarte.append(el("h2", "", `Carte des dossiers (${pointsDossiers.length})`));
+    const zone = el("div", "carte");
+    blocCarte.append(zone);
+    void monterCarte(zone, pointsDossiers, { regrouper: true, surClic: (id) => choisir(id) });
+  }
+
   contenu.replaceChildren(
     entete,
     el("h2", "", "Présentation"),
     presentation,
+    blocCarte,
     el("h2", "", `À attribuer à un dossier (${aAttribuer.length})`),
     listeConversations(aAttribuer, {
       dossier: false,
@@ -552,9 +695,31 @@ function afficherFiche(d: Dossier, convs: LigneConversation[]): void {
   for (const c of (dom?.champs ?? []).filter((x) => !x.masque)) {
     const bloc = el("label", "champ");
     const saisie = champSaisie(c, d.valeurs[c.id] ?? "");
-    const maj = () => enregistrerBientot(`${d.id}:${c.id}`, d.id, { valeurs: { [c.id]: saisie.value } });
+    const maj = () => enregistrerBientot(`${d.id}:${c.id}`, d.id, { valeurs: { [c.id]: valeurSaisie(c, saisie) } });
     saisie.addEventListener(c.type === "texte" ? "input" : "change", maj);
     bloc.append(el("span", "libelle", c.label), saisie);
+    if (c.type === "etablissement") {
+      // Lien vers la fiche si l'établissement est reconnu ; sinon, valeur à revoir.
+      const note = el("span", "aide");
+      const majNote = () => {
+        const v = valeurSaisie(c, saisie);
+        const e = etabParUai.get(v);
+        if (e) {
+          const lien = el("button", "lien", "Voir la fiche de l'établissement");
+          lien.type = "button";
+          lien.addEventListener("click", (ev) => {
+            ev.preventDefault();
+            choisir(ETAB + e.uai);
+          });
+          note.replaceChildren(lien);
+        } else {
+          note.textContent = v ? "Non reconnu : choisissez dans la liste" : "";
+        }
+      };
+      saisie.addEventListener("change", majNote);
+      majNote();
+      bloc.append(note);
+    }
     champs.append(bloc);
   }
 
@@ -570,12 +735,767 @@ function afficherFiche(d: Dossier, convs: LigneConversation[]): void {
     champs,
     el("h2", "", "Notes"),
     notes,
+    sectionProtagonistes(d),
     el("h2", "", `Conversations (${convs.length})`),
     listeConversations(convs, {
       dossier: false,
       vide: "Aucune conversation rattachée. Ouvrez un mail et cliquez sur « Rattacher à un dossier ».",
     }),
   );
+}
+
+// ---------------------------------------------------------------------------
+// Établissements de l'académie (annuaire de l'éducation) et carte
+// ---------------------------------------------------------------------------
+
+/** Mêmes champs que carte.PointCarte (le module carte est chargé à la demande). */
+interface PointCarteLocal {
+  id: string;
+  nom: string;
+  detail?: string;
+  lat: number;
+  lon: number;
+  couleur?: string;
+}
+
+function definirEtablissements(liste: ListeEtablissements): void {
+  etablissements = liste.etablissements;
+  etablissementsMajLe = liste.majLe;
+  etabParUai = new Map(etablissements.map((e) => [e.uai, e]));
+  uaiParLibelle = new Map(etablissements.map((e) => [libelleEtablissement(e), e.uai]));
+  majListeEtablissements();
+}
+
+/** Tout ce sur quoi la recherche porte, sans accents, en minuscules. */
+function texteEtablissement(e: Etablissement): string {
+  return sansAccents(`${e.nom} ${e.commune} ${e.uai} ${e.type} ${e.nature} ${e.codePostal} ${e.departement}`);
+}
+
+function sansAccents(s: string): string {
+  return s.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
+}
+
+/**
+ * Monte une carte dans `zone` (bibliothèque chargée à la demande). Si WebGL manque
+ * (accélération graphique coupée), un message remplace la carte : le reste de la page marche.
+ */
+async function monterCarte(
+  zone: HTMLElement,
+  points: PointCarteLocal[],
+  opts: { regrouper: boolean; surClic?: (id: string) => void; zoomMax?: number },
+): Promise<{ afficher(points: PointCarteLocal[], cadrer?: boolean): void } | null> {
+  const monTour = tour;
+  try {
+    const { creerCarte } = await import("./carte");
+    if (monTour !== tour || !zone.isConnected) return null;
+    const carte = creerCarte(zone, opts);
+    if (!carte) {
+      zone.replaceChildren(el("p", "vide", "Carte indisponible : l'accélération graphique (WebGL) est désactivée dans Thunderbird."));
+      zone.classList.add("sans-carte");
+      return null;
+    }
+    carteActive = carte;
+    carte.afficher(points);
+    return carte;
+  } catch (e) {
+    zone.replaceChildren(el("p", "conv-erreur", "Carte indisponible : voir la console."));
+    console.error(e);
+    return null;
+  }
+}
+
+/** Couleur d'un point selon le type d'établissement. */
+function couleurEtablissement(e: Etablissement): string {
+  if (e.type === "Collège") return "#1d6fd8";
+  if (e.type === "Lycée") return "#c2410c";
+  if (e.type === "EREA") return "#7c3aed";
+  return "#4b5563"; // services, CIO
+}
+
+/** Filtres de la page Établissements (gardés d'un affichage à l'autre). */
+const filtresEtabs = { texte: "", type: "", departement: "", statut: "", sections: false };
+
+/** Affichage de la page Établissements, retenu dans ce Thunderbird (préférence locale). */
+type VueEtabs = "les-deux" | "liste" | "carte";
+const CLE_VUE_ETABS = "argos.vueEtablissements";
+function lireVueEtabs(): VueEtabs {
+  try {
+    const v = localStorage.getItem(CLE_VUE_ETABS);
+    return v === "liste" || v === "carte" ? v : "les-deux";
+  } catch {
+    return "les-deux";
+  }
+}
+function ecrireVueEtabs(v: VueEtabs): void {
+  try {
+    localStorage.setItem(CLE_VUE_ETABS, v);
+  } catch {
+    /* préférence non retenue : sans gravité */
+  }
+}
+
+async function mettreAJourEtablissements(bouton: HTMLButtonElement): Promise<void> {
+  bouton.disabled = true;
+  bouton.textContent = "Téléchargement…";
+  try {
+    definirEtablissements(await envoyer<ListeEtablissements>({ type: "mettreAJourEtablissements" }));
+    await afficherContenu();
+  } catch (e) {
+    bouton.disabled = false;
+    bouton.textContent = "Réessayer";
+    alert(`Mise à jour impossible : ${e instanceof Error ? e.message : String(e)}`);
+  }
+}
+
+/** Page « Établissements » : recherche et filtres, liste et carte côte à côte. */
+function afficherEtablissements(): void {
+  const entete = el("div", "entete");
+  const ligneTitre = el("div", "ligne-titre");
+  const maj = el("button", "secondaire petit", etablissements.length ? "Mettre à jour" : "Télécharger la liste");
+  maj.addEventListener("click", () => void mettreAJourEtablissements(maj));
+  // Afficher la liste, la carte, ou les deux.
+  const vue = lireVueEtabs();
+  const choixVue = el("div", "segments");
+  choixVue.setAttribute("role", "group");
+  choixVue.setAttribute("aria-label", "Affichage");
+  for (const [id, libelle] of [
+    ["les-deux", "Liste et carte"],
+    ["liste", "Liste"],
+    ["carte", "Carte"],
+  ] as const) {
+    const b = el("button", id === vue ? "segment actif" : "segment", libelle);
+    b.setAttribute("aria-pressed", String(id === vue));
+    b.addEventListener("click", () => {
+      if (id === vue) return;
+      ecrireVueEtabs(id);
+      void afficherContenu().catch(erreur);
+    });
+    choixVue.append(b);
+  }
+  ligneTitre.append(el("h1", "", "Établissements"), choixVue, maj);
+  const source = el(
+    "p",
+    "aide",
+    `Académie d'Orléans-Tours, second degré et services — Annuaire de l'éducation (data.education.gouv.fr, Licence Ouverte)` +
+      (etablissementsMajLe ? `, liste du ${new Date(etablissementsMajLe).toLocaleDateString("fr-FR")}.` : "."),
+  );
+  entete.append(ligneTitre, source);
+
+  if (!etablissements.length) {
+    contenu.replaceChildren(
+      entete,
+      el("p", "vide", "La liste n'a pas encore été téléchargée (elle l'est au démarrage, si le réseau le permet)."),
+    );
+    return;
+  }
+
+  // Filtres
+  const filtres = el("div", "filtres");
+  const recherche = el("input");
+  recherche.type = "search";
+  recherche.placeholder = "Nom, commune, UAI…";
+  recherche.setAttribute("aria-label", "Rechercher un établissement");
+  recherche.value = filtresEtabs.texte;
+  const choixDe = (libelle: string, valeurs: string[], courant: string) => {
+    const s = el("select");
+    s.setAttribute("aria-label", libelle);
+    s.append(new Option(libelle, ""), ...valeurs.map((v) => new Option(v, v)));
+    s.value = courant;
+    return s;
+  };
+  const unique = (f: (e: Etablissement) => string) =>
+    [...new Set(etablissements.map(f).filter(Boolean))].sort((a, b) => a.localeCompare(b, "fr"));
+  const type = choixDe("Tous les types", unique((e) => e.type), filtresEtabs.type);
+  const departement = choixDe("Tous les départements", unique((e) => e.departement), filtresEtabs.departement);
+  const statut = choixDe("Public et privé", unique((e) => e.statut), filtresEtabs.statut);
+  const sections = el("input");
+  sections.type = "checkbox";
+  sections.checked = filtresEtabs.sections;
+  const labSections = el("label", "case");
+  labSections.title = "SEGPA, sections d'enseignement professionnel ou général rattachées à un collège ou un lycée";
+  labSections.append(sections, document.createTextNode(" Afficher les sections (SEGPA, SEP, SGT)"));
+  filtres.append(recherche, type, departement, statut, labSections);
+
+  const compteur = el("p", "aide");
+  const grille = el("div", `etabs-grille vue-${vue}`);
+  const zoneListe = el("div", "etabs-liste");
+  const zoneCarte = el("div", "carte grande");
+  if (vue !== "carte") grille.append(zoneListe);
+  if (vue !== "liste") grille.append(zoneCarte);
+
+  const visibles = (): Etablissement[] => {
+    const t = sansAccents(filtresEtabs.texte.trim());
+    return etablissements
+      .filter(
+        (e) =>
+          (filtresEtabs.sections || !e.section) &&
+          (!filtresEtabs.type || e.type === filtresEtabs.type) &&
+          (!filtresEtabs.departement || e.departement === filtresEtabs.departement) &&
+          (!filtresEtabs.statut || e.statut === filtresEtabs.statut) &&
+          (!t || texteEtablissement(e).includes(t)),
+      )
+      .sort((a, b) => a.commune.localeCompare(b.commune, "fr") || a.nom.localeCompare(b.nom, "fr"));
+  };
+  const points = (liste: Etablissement[]): PointCarteLocal[] =>
+    liste
+      .filter((e) => e.lat != null && e.lon != null)
+      .map((e) => ({ id: e.uai, nom: e.nom, detail: `${e.commune} — ${e.type}`, lat: e.lat!, lon: e.lon!, couleur: couleurEtablissement(e) }));
+
+  let carte: { afficher(points: PointCarteLocal[], cadrer?: boolean): void } | null = null;
+  const MAX_LIGNES = 200;
+  const remplir = () => {
+    const liste = visibles();
+    carte?.afficher(points(liste));
+    compteur.textContent =
+      liste.length > MAX_LIGNES && vue !== "carte"
+        ? `${liste.length} établissements (les ${MAX_LIGNES} premiers listés : affinez la recherche)`
+        : `${liste.length} établissement(s)`;
+    if (!liste.length) {
+      zoneListe.replaceChildren(el("p", "vide", "Aucun établissement ne correspond."));
+      return;
+    }
+    const table = el("table", "resume");
+    const tete = el("tr");
+    for (const t of ["Établissement", "Commune", "Type"]) tete.append(el("th", "", t));
+    table.append(el("thead"), el("tbody"));
+    table.tHead!.append(tete);
+    for (const e of liste.slice(0, MAX_LIGNES)) {
+      const tr = el("tr");
+      const nom = el("button", "lien", e.nom);
+      nom.title = e.uai;
+      nom.addEventListener("click", () => choisir(ETAB + e.uai));
+      const td = el("td");
+      td.append(nom);
+      if (e.educationPrioritaire) td.append(el("span", "noeud-etat", e.educationPrioritaire));
+      tr.append(td, el("td", "", e.commune), el("td", "", e.statut === "Privé" ? `${e.type} (privé)` : e.type));
+      table.tBodies[0].append(tr);
+    }
+    zoneListe.replaceChildren(table);
+  };
+
+  let minuteur: number | undefined;
+  recherche.addEventListener("input", () => {
+    filtresEtabs.texte = recherche.value;
+    clearTimeout(minuteur);
+    minuteur = window.setTimeout(remplir, 200);
+  });
+  for (const [s, cle] of [
+    [type, "type"],
+    [departement, "departement"],
+    [statut, "statut"],
+  ] as const) {
+    s.addEventListener("change", () => {
+      filtresEtabs[cle] = s.value;
+      remplir();
+    });
+  }
+  sections.addEventListener("change", () => {
+    filtresEtabs.sections = sections.checked;
+    remplir();
+  });
+
+  contenu.replaceChildren(entete, filtres, compteur, grille);
+  remplir();
+  // Carte masquée : on ne la crée pas (pas de tuiles chargées).
+  if (vue !== "liste") {
+    void monterCarte(zoneCarte, points(visibles()), { regrouper: true, surClic: (uai) => choisir(ETAB + uai) }).then((c) => {
+      carte = c;
+    });
+  }
+}
+
+/** Lien qui ouvre une adresse web dans le navigateur (OpenStreetMap, site, ONISEP). */
+function lienNavigateur(libelle: string, url: string): HTMLButtonElement {
+  const b = el("button", "secondaire petit", libelle);
+  b.addEventListener("click", () => void envoyer({ type: "ouvrirDansNavigateur", url }).catch(erreur));
+  return b;
+}
+
+/** Fiche d'un établissement : coordonnées, caractéristiques, carte, liens avec Argos. */
+function afficherEtablissement(f: FicheEtablissement): void {
+  const e = f.etablissement;
+  const entete = el("div", "entete");
+  const retour = el("button", "lien", "← Établissements");
+  retour.addEventListener("click", () => choisir(ETABLISSEMENTS));
+  const sur = el("div", "surtitre", `${e.type}${e.statut ? ` ${e.statut.toLowerCase()}` : ""} — ${e.nature.toLowerCase()}`);
+  sur.style.color = couleurEtablissement(e);
+  entete.append(retour, sur, el("h1", "", e.nom), el("p", "aide", `UAI ${e.uai}`));
+
+  const infos = el("div", "champs");
+  const info = (libelle: string, valeur: string | HTMLElement) => {
+    const bloc = el("div", "champ");
+    const v = el("div", "valeur");
+    if (typeof valeur === "string") v.textContent = valeur || "—";
+    else v.append(valeur);
+    bloc.append(el("div", "libelle", libelle), v);
+    infos.append(bloc);
+  };
+  info("Adresse", [e.adresse, `${e.codePostal} ${e.commune}`].filter((x) => x.trim()).join(", "));
+  info("Département", e.departement);
+  if (e.mail) {
+    const a = el("a", "", e.mail);
+    a.href = `mailto:${e.mail}`;
+    info("Mail", a);
+  } else {
+    info("Mail", "");
+  }
+  info("Téléphone", e.telephone.replace(/(\d{2})(?=\d)/g, "$1 "));
+  info("Bassin", e.bassin);
+  info("Éducation prioritaire", e.educationPrioritaire || "Non");
+  if (e.caracteristiques.length) info("Caractéristiques", e.caracteristiques.join(", "));
+
+  const liens = el("div", "boutons");
+  if (e.lat != null && e.lon != null) {
+    liens.append(lienNavigateur("Voir sur OpenStreetMap", `https://www.openstreetmap.org/?mlat=${e.lat}&mlon=${e.lon}#map=17/${e.lat}/${e.lon}`));
+  }
+  if (e.web) liens.append(lienNavigateur("Site web", /^https?:\/\//i.test(e.web) ? e.web : `https://${e.web}`));
+  if (/^https?:\/\//i.test(e.onisep)) liens.append(lienNavigateur("Fiche ONISEP", e.onisep));
+
+  const zoneCarte = el("div", "carte");
+  if (e.lat != null && e.lon != null) {
+    void monterCarte(zoneCarte, [{ id: e.uai, nom: e.nom, detail: e.commune, lat: e.lat, lon: e.lon, couleur: couleurEtablissement(e) }], {
+      regrouper: false,
+      zoomMax: 14,
+    });
+  } else {
+    zoneCarte.replaceChildren(el("p", "vide", "Position inconnue dans l'annuaire."));
+    zoneCarte.classList.add("sans-carte");
+  }
+
+  // Liens avec Argos
+  const personnes = el("ul", "liste-dossiers");
+  for (const c of f.contacts) {
+    const li = el("li");
+    li.append(lienContact(c));
+    const roles = c.roles.filter((r) => r.uai === e.uai).map((r) => r.fonction).filter(Boolean).join(", ");
+    li.append(el("span", "aide", roles || (uaiDeAdresse(c.email) === e.uai ? "adresse de l'établissement" : "")));
+    personnes.append(li);
+  }
+  const dossiers = el("ul", "liste-dossiers");
+  for (const d of f.dossiers) {
+    const dom = donnees.domaines.find((x) => x.id === d.domaineId);
+    const li = el("li");
+    const p = el("span", "pastille");
+    if (dom) p.style.background = dom.couleur;
+    const b = el("button", "lien", d.nom);
+    b.addEventListener("click", () => choisir(d.id));
+    li.append(p, b, el("span", "aide", dom ? ` ${dom.nom}` : ""));
+    dossiers.append(li);
+  }
+
+  contenu.replaceChildren(
+    entete,
+    infos,
+    liens,
+    zoneCarte,
+    el("h2", "", `Dossiers Argos (${f.dossiers.length})`),
+    f.dossiers.length ? dossiers : el("p", "vide", "Aucun dossier ne désigne cet établissement (champ « Établissement » des dossiers)."),
+    el("h2", "", `Personnes (${f.contacts.length})`),
+    f.contacts.length ? personnes : el("p", "vide", "Aucune personne de l'annuaire n'y a de rôle."),
+  );
+}
+
+// ---------------------------------------------------------------------------
+// Annuaire
+// ---------------------------------------------------------------------------
+
+function nomComplet(c: Contact): string {
+  const personne = [c.prenom, c.nom].filter(Boolean).join(" ");
+  if (personne) return personne;
+  // Adresse d'un établissement de l'académie : son nom officiel.
+  const uai = uaiDeAdresse(c.email);
+  const e = uai ? etabParUai.get(uai) : undefined;
+  return e ? `${e.nom} (${e.commune})` : c.nomAffiche || c.email;
+}
+
+function texteRoles(c: Contact): string {
+  return c.roles.map((r) => [r.fonction, r.lieu].filter(Boolean).join(", ")).join(" · ");
+}
+
+/** Tout ce sur quoi la recherche porte, en minuscules. */
+function texteContact(c: Contact): string {
+  return `${nomComplet(c)} ${c.nomAffiche} ${c.email} ${texteRoles(c)} ${c.telephone}`.toLowerCase();
+}
+
+/** Lien vers la fiche d'une personne. */
+function lienContact(c: Contact): HTMLButtonElement {
+  const b = el("button", "lien", nomComplet(c));
+  b.title = c.email;
+  b.addEventListener("click", () => choisir(CONTACT + c.email));
+  return b;
+}
+
+/** Section « Protagonistes » de la fiche d'un dossier, remplie dès que la collecte est faite. */
+function sectionProtagonistes(d: Dossier): HTMLElement {
+  const bloc = el("section", "protagonistes");
+  const monTour = tour;
+  bloc.append(el("h2", "", "Protagonistes"), el("p", "vide", "Recherche des adresses dans les mails…"));
+  void envoyer<ProtagonistesDuDossier>({ type: "protagonistesDuDossier", dossierId: d.id })
+    .then((res) => {
+      if (monTour !== tour) return;
+      const elements: HTMLElement[] = [el("h2", "", `Protagonistes (${res.protagonistes.length})`)];
+      if (!res.protagonistes.length) {
+        elements.push(el("p", "vide", "Aucune adresse repérée (les diffusions larges et vos propres adresses ne comptent pas)."));
+      } else {
+        const table = el("table", "resume");
+        const tete = el("tr");
+        for (const t of ["Personne", "Rôles", "E-mail", "Téléphone", "Mails", "Dernier", ""]) tete.append(el("th", "", t));
+        table.append(el("thead"), el("tbody"));
+        table.tHead!.append(tete);
+        for (const p of res.protagonistes) {
+          const tr = el("tr");
+          const tdNom = el("td");
+          tdNom.append(lienContact(p.contact));
+          const retirer = el("button", "retirer", "×");
+          retirer.title = "Retirer cette adresse de ce dossier (elle reste dans l'annuaire)";
+          retirer.setAttribute("aria-label", `Retirer ${p.contact.email} de ce dossier`);
+          retirer.addEventListener("click", async () => {
+            await envoyer({ type: "retirerDuDossier", dossierId: d.id, email: p.contact.email });
+            await afficherContenu();
+          });
+          const tdRetirer = el("td");
+          tdRetirer.append(retirer);
+          tr.append(
+            tdNom,
+            el("td", "", texteRoles(p.contact) || "—"),
+            el("td", "", p.contact.email),
+            el("td", "", p.contact.telephone || "—"),
+            el("td", "nombre", String(p.mails)),
+            el("td", "", dateCourte(p.dernier)),
+            tdRetirer,
+          );
+          table.tBodies[0].append(tr);
+        }
+        elements.push(table);
+      }
+      if (res.retirees) {
+        const retablir = el("button", "lien", `Rétablir les ${res.retirees} adresse(s) retirée(s) de ce dossier`);
+        retablir.addEventListener("click", async () => {
+          await envoyer({ type: "retablirAdresses", dossierId: d.id });
+          await afficherContenu();
+        });
+        const p = el("p", "aide");
+        p.append(retablir);
+        elements.push(p);
+      }
+      bloc.replaceChildren(...elements);
+    })
+    .catch((e) => {
+      bloc.replaceChildren(el("h2", "", "Protagonistes"), el("p", "conv-erreur", "Impossible de lire les adresses : voir la console."));
+      console.error(e);
+    });
+  return bloc;
+}
+
+/** Filtres de la page Annuaire (gardés d'un affichage à l'autre). */
+const filtresAnnuaire = { texte: "", domaineId: "", ignorees: false };
+
+function afficherAnnuaire(lignes: LigneAnnuaire[]): void {
+  const entete = el("div", "entete");
+  const ligneTitre = el("div", "ligne-titre");
+  const csv = el("button", "secondaire petit", "Exporter (CSV)…");
+  const vcf = el("button", "secondaire petit", "Exporter (vCard)…");
+  ligneTitre.append(el("h1", "", "Annuaire"), csv, vcf);
+  entete.append(ligneTitre);
+
+  const filtres = el("div", "filtres");
+  const recherche = el("input");
+  recherche.type = "search";
+  recherche.placeholder = "Nom, fonction, lieu, adresse…";
+  recherche.setAttribute("aria-label", "Rechercher dans l'annuaire");
+  recherche.value = filtresAnnuaire.texte;
+  const domaine = el("select");
+  domaine.setAttribute("aria-label", "Domaine");
+  domaine.append(new Option("Tous les domaines", ""), ...donnees.domaines.map((d) => new Option(d.nom, d.id)));
+  domaine.value = filtresAnnuaire.domaineId;
+  const ignorees = el("input");
+  ignorees.type = "checkbox";
+  ignorees.checked = filtresAnnuaire.ignorees;
+  const labIgnorees = el("label", "case");
+  labIgnorees.append(ignorees, document.createTextNode(" Afficher les adresses ignorées"));
+  filtres.append(recherche, domaine, labIgnorees);
+
+  const zone = el("div");
+  const visibles = (): LigneAnnuaire[] => {
+    const t = filtresAnnuaire.texte.trim().toLowerCase();
+    return lignes.filter(
+      (l) =>
+        (filtresAnnuaire.ignorees || !l.contact.ignore) &&
+        (!filtresAnnuaire.domaineId || l.domaineIds.includes(filtresAnnuaire.domaineId)) &&
+        (!t || texteContact(l.contact).includes(t) || l.dossiers.some((d) => d.nom.toLowerCase().includes(t))),
+    );
+  };
+  const remplir = () => {
+    const liste = visibles();
+    if (!liste.length) {
+      zone.replaceChildren(el("p", "vide", lignes.length ? "Personne ne correspond." : "L'annuaire est vide : les adresses sont collectées dans les mails des dossiers."));
+      return;
+    }
+    const table = el("table", "resume");
+    const tete = el("tr");
+    for (const t of ["Personne", "Rôles", "E-mail", "Téléphone", "Dossiers", "Mails"]) tete.append(el("th", "", t));
+    table.append(el("thead"), el("tbody"));
+    table.tHead!.append(tete);
+    for (const l of liste) {
+      const tr = el("tr", l.contact.ignore ? "clos" : "");
+      const tdNom = el("td");
+      tdNom.append(lienContact(l.contact));
+      if (l.contact.ignore) tdNom.append(el("span", "noeud-etat", "ignorée"));
+      const tdDossiers = el("td");
+      tdDossiers.append(...l.dossiers.flatMap((d, i) => {
+        const b = el("button", "lien", d.nom);
+        b.addEventListener("click", () => choisir(d.id));
+        return i ? [document.createTextNode(", "), b] : [b];
+      }));
+      if (!l.dossiers.length) tdDossiers.textContent = "—";
+      tr.append(
+        tdNom,
+        el("td", "", texteRoles(l.contact) || "—"),
+        el("td", "", l.contact.email),
+        el("td", "", l.contact.telephone || "—"),
+        tdDossiers,
+        el("td", "nombre", String(l.mails)),
+      );
+      table.tBodies[0].append(tr);
+    }
+    zone.replaceChildren(el("p", "aide", `${liste.length} personne(s)`), table);
+  };
+  recherche.addEventListener("input", () => {
+    filtresAnnuaire.texte = recherche.value;
+    remplir();
+  });
+  domaine.addEventListener("change", () => {
+    filtresAnnuaire.domaineId = domaine.value;
+    remplir();
+  });
+  ignorees.addEventListener("change", () => {
+    filtresAnnuaire.ignorees = ignorees.checked;
+    remplir();
+  });
+  csv.addEventListener("click", () => telecharger(`${nomHorodate("argos-annuaire")}.csv`, versCsv(visibles()), "text/csv;charset=utf-8"));
+  vcf.addEventListener("click", () => telecharger(`${nomHorodate("argos-annuaire")}.vcf`, versVcard(visibles()), "text/vcard;charset=utf-8"));
+
+  remplir();
+  contenu.replaceChildren(entete, filtres, zone);
+}
+
+/** CSV pour un tableur français : séparateur « ; », BOM UTF-8 pour les accents dans Excel. */
+function versCsv(lignes: LigneAnnuaire[]): string {
+  const champ = (v: string) => (/[";\n\r]/.test(v) ? `"${v.replace(/"/g, '""')}"` : v);
+  const entetes = ["Nom", "Prénom", "E-mail", "Téléphone", "Fonctions", "Lieux", "Rôles", "Dossiers"];
+  const corps = lignes.map((l) => {
+    const c = l.contact;
+    return [
+      c.nom,
+      c.prenom,
+      c.email,
+      c.telephone,
+      c.roles.map((r) => r.fonction).filter(Boolean).join(" | "),
+      c.roles.map((r) => r.lieu).filter(Boolean).join(" | "),
+      texteRoles(c),
+      l.dossiers.map((d) => d.nom).join(" | "),
+    ]
+      .map(champ)
+      .join(";");
+  });
+  return "\ufeff" + [entetes.join(";"), ...corps].join("\r\n") + "\r\n";
+}
+
+/** vCard 3.0 (carnets d'adresses de Thunderbird, Outlook, téléphones). */
+function versVcard(lignes: LigneAnnuaire[]): string {
+  const ech = (v: string) => v.replace(/\\/g, "\\\\").replace(/[,;]/g, (m) => `\\${m}`).replace(/\r?\n/g, "\\n");
+  return lignes
+    .map(({ contact: c }) => {
+      const r0 = c.roles[0];
+      return [
+        "BEGIN:VCARD",
+        "VERSION:3.0",
+        `N:${ech(c.nom)};${ech(c.prenom)};;;`,
+        `FN:${ech(nomComplet(c))}`,
+        `EMAIL;TYPE=INTERNET:${c.email}`,
+        c.telephone ? `TEL:${ech(c.telephone)}` : "",
+        r0?.fonction ? `TITLE:${ech(r0.fonction)}` : "",
+        r0?.lieu ? `ORG:${ech(r0.lieu)}` : "",
+        c.roles.length > 1 ? `NOTE:${ech(texteRoles(c))}` : "",
+        "END:VCARD",
+      ]
+        .filter(Boolean)
+        .join("\r\n");
+    })
+    .join("\r\n") + "\r\n";
+}
+
+/** Fiche d'une personne : identité, rôles, dossiers ; enregistrée au fil de la saisie. */
+function afficherContact(f: FicheContact): void {
+  const c = f.contact;
+  const entete = el("div", "entete");
+  const retour = el("button", "lien", "← Annuaire");
+  retour.addEventListener("click", () => choisir(ANNUAIRE));
+  const statut = el("span", "statut");
+  statut.id = "statut";
+  statut.setAttribute("aria-live", "polite");
+  const titre = el("h1", "", nomComplet(c));
+  const ligneTitre = el("div", "ligne-titre");
+  ligneTitre.append(titre, statut);
+  entete.append(retour, ligneTitre, el("p", "aide", c.email + (c.nomAffiche ? ` — « ${c.nomAffiche} » dans les mails` : "")));
+  // Adresse d'établissement (ce.UAI@ac-orleans-tours.fr) : lien vers sa fiche.
+  const uaiAdresse = uaiDeAdresse(c.email);
+  const etabAdresse = uaiAdresse ? etabParUai.get(uaiAdresse) : undefined;
+  if (etabAdresse) {
+    const p = el("p", "aide", "Adresse de l'établissement : ");
+    const b = el("button", "lien", libelleEtablissement(etabAdresse));
+    b.addEventListener("click", () => choisir(ETAB + etabAdresse.uai));
+    p.append(b);
+    entete.append(p);
+  }
+
+  const enregistrer = (modifs: Parameters<typeof envoyerModifs>[1]) =>
+    planifier(`contact:${c.email}:${Object.keys(modifs).join(",")}`, () => envoyerModifs(c, modifs));
+
+  // Identité
+  const identite = el("div", "champs");
+  const champ = (libelle: string, valeur: string, type: string, maj: (v: string) => void) => {
+    const bloc = el("label", "champ");
+    const i = el("input");
+    i.type = type;
+    i.value = valeur;
+    i.autocomplete = "off";
+    i.addEventListener("input", () => maj(i.value));
+    bloc.append(el("span", "libelle", libelle), i);
+    return bloc;
+  };
+  identite.append(
+    champ("Prénom", c.prenom, "text", (v) => {
+      c.prenom = v;
+      titre.textContent = nomComplet(c);
+      enregistrer({ prenom: v });
+    }),
+    champ("Nom", c.nom, "text", (v) => {
+      c.nom = v;
+      titre.textContent = nomComplet(c);
+      enregistrer({ nom: v });
+    }),
+    champ("Téléphone", c.telephone, "tel", (v) => enregistrer({ telephone: v })),
+  );
+
+  // Rôles (fonction + lieu), avec suggestions tirées de l'annuaire
+  const dlFonctions = el("datalist");
+  dlFonctions.id = "dl-fonctions";
+  dlFonctions.append(...f.suggestions.fonctions.map((x) => new Option(x)));
+  const dlLieux = el("datalist");
+  dlLieux.id = "dl-lieux";
+  // Lieux déjà saisis, puis établissements de l'académie.
+  dlLieux.id = "dl-lieux-etabs";
+  dlLieux.append(
+    ...f.suggestions.lieux.map((x) => new Option(x)),
+    ...etablissements.filter((e) => !e.section).map((e) => new Option(libelleEtablissement(e))),
+  );
+  const roles = c.roles.map((r) => ({ ...r }));
+  const listeRoles = el("ol", "champs-edit");
+  const majRoles = () => enregistrer({ roles: roles.map((r) => ({ ...r })) });
+  const dessinerRoles = () => {
+    if (!roles.length) {
+      listeRoles.replaceChildren(el("li", "vide", "Aucun rôle renseigné."));
+      return;
+    }
+    listeRoles.replaceChildren(
+      ...roles.map((r, i) => {
+        const li = el("li", "champ-edit-ligne");
+        const fonction = el("input");
+        fonction.value = r.fonction;
+        fonction.placeholder = "Fonction (ex. Principale)";
+        fonction.setAttribute("list", "dl-fonctions");
+        fonction.setAttribute("aria-label", "Fonction");
+        fonction.addEventListener("input", () => {
+          r.fonction = fonction.value;
+          majRoles();
+        });
+        const lieu = el("input");
+        lieu.value = r.lieu;
+        lieu.placeholder = "Lieu (ex. Collège Pasteur)";
+        lieu.setAttribute("list", "dl-lieux-etabs");
+        lieu.setAttribute("aria-label", "Lieu");
+        lieu.addEventListener("input", () => {
+          // Lieu choisi dans la liste des établissements : on garde son UAI (lien vers la fiche).
+          const uai = uaiParLibelle.get(lieu.value.trim());
+          const e = uai ? etabParUai.get(uai) : undefined;
+          if (e) {
+            r.lieu = `${e.nom}, ${e.commune}`;
+            r.uai = e.uai;
+            lieu.value = r.lieu;
+          } else {
+            r.lieu = lieu.value;
+            if (r.uai && etabParUai.get(r.uai) && r.lieu !== `${etabParUai.get(r.uai)!.nom}, ${etabParUai.get(r.uai)!.commune}`) delete r.uai;
+          }
+          lienLieu.hidden = !r.uai;
+          majRoles();
+        });
+        const lienLieu = el("button", "lien petit-lien", "fiche");
+        lienLieu.type = "button";
+        lienLieu.title = "Voir la fiche de l'établissement";
+        lienLieu.hidden = !r.uai;
+        lienLieu.addEventListener("click", () => r.uai && choisir(ETAB + r.uai));
+        const retirer = el("button", "retirer", "×");
+        retirer.type = "button";
+        retirer.setAttribute("aria-label", "Retirer ce rôle");
+        retirer.addEventListener("click", () => {
+          roles.splice(i, 1);
+          dessinerRoles();
+          majRoles();
+        });
+        li.append(fonction, lieu, lienLieu, retirer);
+        return li;
+      }),
+    );
+  };
+  dessinerRoles();
+  const ajouterRole = el("button", "secondaire petit", "+ Ajouter un rôle");
+  ajouterRole.addEventListener("click", () => {
+    roles.push({ fonction: "", lieu: "" });
+    dessinerRoles();
+    (listeRoles.lastElementChild?.querySelector("input") as HTMLInputElement | null)?.focus();
+  });
+
+  // Dossiers et activité
+  const dossiers = el("ul", "liste-dossiers");
+  for (const d of f.dossiers) {
+    const dom = donnees.domaines.find((x) => x.id === d.domaineId);
+    const li = el("li");
+    const p = el("span", "pastille");
+    if (dom) p.style.background = dom.couleur;
+    const b = el("button", "lien", d.nom);
+    b.addEventListener("click", () => choisir(d.id));
+    li.append(p, b, el("span", "aide", dom ? ` ${dom.nom}` : ""));
+    dossiers.append(li);
+  }
+
+  const ignorer = el("button", c.ignore ? "secondaire petit" : "danger petit", c.ignore ? "Ne plus ignorer cette adresse" : "Toujours ignorer cette adresse");
+  ignorer.title = "Une adresse ignorée n'apparaît plus dans les dossiers ni dans l'annuaire (listes, secrétariats…)";
+  ignorer.addEventListener("click", async () => {
+    await envoyerModifs(c, { ignore: !c.ignore });
+    await charger();
+  });
+
+  contenu.replaceChildren(
+    entete,
+    identite,
+    el("h2", "", "Rôles"),
+    listeRoles,
+    ajouterRole,
+    dlFonctions,
+    dlLieux,
+    el("h2", "", `Dossiers (${f.dossiers.length})`),
+    f.dossiers.length ? dossiers : el("p", "vide", "Dans aucun dossier (seulement dans des conversations à attribuer, ou retirée)."),
+    el("p", "aide", f.mails ? `${f.mails} mail(s) dans les dossiers suivis, le dernier le ${dateCourte(f.dernier)}.` : ""),
+    el("h2", "", "Adresse"),
+    ignorer,
+  );
+}
+
+async function envoyerModifs(c: Contact, modifs: Partial<Pick<Contact, "nom" | "prenom" | "telephone" | "roles" | "ignore">>): Promise<void> {
+  const maj = await envoyer<Contact>({ type: "modifierContact", email: c.email, modifs });
+  Object.assign(c, maj);
+  contacts = contacts.map((x) => (x.email === maj.email ? maj : x));
 }
 
 function choisir(id: string): void {
@@ -596,7 +1516,13 @@ function erreur(e: unknown): void {
 
 async function charger(): Promise<void> {
   await viderEnAttente();
-  donnees = await envoyer<DomainesEtDossiers>({ type: "listerDomainesEtDossiers" });
+  let liste: ListeEtablissements;
+  [donnees, contacts, liste] = await Promise.all([
+    envoyer<DomainesEtDossiers>({ type: "listerDomainesEtDossiers" }),
+    envoyer<Contact[]>({ type: "listerContacts" }),
+    envoyer<ListeEtablissements>({ type: "listerEtablissements" }),
+  ]);
+  definirEtablissements(liste);
   afficherArbre();
   await afficherContenu();
 }
@@ -666,7 +1592,10 @@ formNouveau.addEventListener("submit", async (ev) => {
     return;
   }
   const valeurs: Record<string, string> = {};
-  for (const { champ, saisie } of nvSaisies) if (saisie.value) valeurs[champ.id] = saisie.value;
+  for (const { champ, saisie } of nvSaisies) {
+    const v = valeurSaisie(champ, saisie);
+    if (v) valeurs[champ.id] = v;
+  }
   try {
     const d = await envoyer<Dossier>({ type: "creerDossier", domaineId: nvDomaine.value, nom, valeurs });
     if (apresCreation) await apresCreation(d);
@@ -771,6 +1700,7 @@ const TYPES_CHAMP: { id: ChampPropre["type"]; label: string }[] = [
   { id: "texte", label: "Texte" },
   { id: "date", label: "Date" },
   { id: "choix", label: "Liste" },
+  { id: "etablissement", label: "Établissement" },
 ];
 
 /** Un champ en cours d'édition ; `options` : une par ligne. */
@@ -778,6 +1708,8 @@ interface ChampEdite {
   id?: string;
   label: string;
   type: ChampPropre["type"];
+  /** Type enregistré (champ existant) : seul « texte » peut encore devenir « établissement ». */
+  typeOrigine?: ChampPropre["type"];
   options: string;
 }
 
@@ -803,7 +1735,7 @@ function ouvrirDomaine(dom?: Domaine): void {
   dmCouleur = dom?.couleur.toLowerCase() ?? (PALETTE.find((p) => !prises.has(p.couleur)) ?? PALETTE[0]).couleur;
   dmChamps = (dom?.champs ?? [])
     .filter((c) => !c.masque)
-    .map((c) => ({ id: c.id, label: c.label, type: c.type, options: (c.options ?? []).join("\n") }));
+    .map((c) => ({ id: c.id, label: c.label, type: c.type, typeOrigine: c.type, options: (c.options ?? []).join("\n") }));
   dmErreur.hidden = true;
   afficherPalette();
   afficherChampsDomaine();
@@ -862,11 +1794,18 @@ function afficherChampsDomaine(): void {
 
       // Règle : un champ déjà enregistré garde son type et ne se retire pas.
       const existant = !!dmDomaine && !!c.id;
+      // Exception : un champ texte existant peut devenir « Établissement » (conversion des valeurs).
+      const convertible = existant && c.typeOrigine === "texte";
       const type = el("select");
-      type.disabled = existant;
-      if (existant) type.title = "Le type d'un champ existant ne change pas";
+      type.disabled = existant && !convertible;
+      if (existant) {
+        type.title = convertible
+          ? "Un champ texte peut devenir « Établissement » : les valeurs reconnues sont converties"
+          : "Le type d'un champ existant ne change pas";
+      }
       type.setAttribute("aria-label", "Type du champ");
-      for (const t of TYPES_CHAMP) type.append(new Option(t.label, t.id, false, t.id === c.type));
+      const typesPossibles = convertible ? TYPES_CHAMP.filter((t) => t.id === "texte" || t.id === "etablissement") : TYPES_CHAMP;
+      for (const t of typesPossibles) type.append(new Option(t.label, t.id, false, t.id === c.type));
       type.addEventListener("change", () => {
         c.type = type.value as ChampPropre["type"];
         afficherChampsDomaine();
@@ -932,15 +1871,34 @@ document.getElementById("dm-annuler")?.addEventListener("click", () => dlgDomain
         ...(c.type === "choix" ? { options: c.options.split("\n") } : {}),
       })),
   };
+  const conversions = dmChamps.filter((c) => c.typeOrigine === "texte" && c.type === "etablissement");
+  if (
+    conversions.length &&
+    !confirm(
+      `Convertir ${conversions.map((c) => `« ${c.label} »`).join(", ")} en champ Établissement ?\n\n` +
+        "Les valeurs qui désignent sans ambiguïté un établissement (nom, nom et commune, ou UAI) seront remplacées par cet établissement. " +
+        "Les autres resteront en texte, signalées « à revoir » dans les fiches. Cette conversion est définitive.",
+    )
+  ) {
+    return;
+  }
   try {
-    const dom = await envoyer<Domaine>(
-      dmDomaine
-        ? { type: "modifierDomaine", domaineId: dmDomaine.id, domaine: saisi }
-        : { type: "creerDomaine", domaine: saisi },
-    );
+    let domaineId: string;
+    if (dmDomaine) {
+      const res = await envoyer<DomaineModifie>({ type: "modifierDomaine", domaineId: dmDomaine.id, domaine: saisi });
+      domaineId = res.domaine.id;
+      if (res.conversion) {
+        alert(
+          `Conversion de « ${res.conversion.champ} » : ${res.conversion.reconnus} valeur(s) reconnue(s), ` +
+            `${res.conversion.aRevoir} à revoir dans les fiches.`,
+        );
+      }
+    } else {
+      domaineId = (await envoyer<Domaine>({ type: "creerDomaine", domaine: saisi })).id;
+    }
     dlgDomaine.close();
     await charger();
-    choisir(DOMAINE + dom.id);
+    choisir(DOMAINE + domaineId);
   } catch (e) {
     // Les erreurs de validation de l'arrière-plan sont rédigées pour l'utilisateur.
     dmErreur.textContent = e instanceof Error ? e.message : "Enregistrement impossible : voir la console.";
@@ -1024,7 +1982,7 @@ document.getElementById("options")?.addEventListener("click", () => void messeng
 async function afficherFicheDemandee(): Promise<void> {
   const id = await envoyer<string | null>({ type: "prendreFicheDemandee" });
   if (!id) return;
-  if (!donnees.dossiers.some((d) => d.id === id)) await charger();
+  if (!id.startsWith(CONTACT) && !id.startsWith(ETAB) && !donnees.dossiers.some((d) => d.id === id)) await charger();
   choisir(id);
 }
 

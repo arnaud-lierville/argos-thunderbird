@@ -1,7 +1,17 @@
 // Protocole de messages entre les pages et le script d'arrière-plan.
 // Le script d'arrière-plan est le seul à accéder au stockage.
 
-import type { ChampPropre, Conversation, Domaine, Dossier, EtatRattachement, Rattachement } from "./types";
+import type {
+  ChampPropre,
+  Contact,
+  Etablissement,
+  Conversation,
+  Domaine,
+  Dossier,
+  EtatRattachement,
+  Rattachement,
+  Role,
+} from "./types";
 
 /**
  * Domaine tel que saisi dans le formulaire. Un champ sans id est nouveau ; un champ existant
@@ -30,6 +40,20 @@ export type Requete =
   | { type: "supprimerDomaine"; domaineId: string }
   | { type: "exporter" }
   | { type: "lireReglages" }
+  | { type: "protagonistesDuDossier"; dossierId: string }
+  | { type: "annuaire" }
+  | { type: "listerContacts" }
+  | { type: "ficheContact"; email: string }
+  | { type: "modifierContact"; email: string; modifs: ModifsContact }
+  | { type: "retirerDuDossier"; dossierId: string; email: string }
+  | { type: "retablirAdresses"; dossierId: string }
+  | { type: "recalculerProtagonistes" }
+  | { type: "ouvrirContact"; email: string }
+  | { type: "listerEtablissements" }
+  | { type: "mettreAJourEtablissements" }
+  | { type: "ficheEtablissement"; uai: string }
+  | { type: "ouvrirEtablissement"; uai: string }
+  | { type: "ouvrirDansNavigateur"; url: string }
   | { type: "modifierReglages"; reglages: Partial<Reglages> }
   | { type: "importer"; contenu: unknown }
   | { type: "creerDossier"; domaineId: string; nom: string; valeurs?: Record<string, string> }
@@ -55,6 +79,10 @@ export interface DomainesEtDossiers {
 
 export interface InfoRattachement {
   rattachements: (Rattachement & { domaine?: Domaine; dossier?: Dossier })[];
+  /** Fiche de l'expéditeur dans l'annuaire, si elle est renseignée. */
+  expediteur?: Contact;
+  /** Établissement de l'expéditeur, si son adresse est celle d'un établissement (ce.UAI@…). */
+  etablissementExpediteur?: Etablissement;
 }
 
 /** Un rattachement avec tout ce qu'il faut pour l'afficher (vue Aujourd'hui, fiche). */
@@ -79,6 +107,58 @@ export interface MailDuFil {
 /** Réglages modifiables dans la page Options. */
 export interface Reglages {
   delaiRelanceJours: number;
+  /** Au-delà de ce nombre de destinataires, les destinataires d'un mail ne sont pas collectés. */
+  seuilDiffusion: number;
+}
+
+export type ModifsContact = Partial<Pick<Contact, "nom" | "prenom" | "telephone" | "roles" | "ignore">>;
+
+/** Un protagoniste d'un dossier : la fiche de la personne et son activité dans le dossier. */
+export interface Protagoniste {
+  contact: Contact;
+  mails: number;
+  dernier: string;
+}
+
+export interface ProtagonistesDuDossier {
+  protagonistes: Protagoniste[];
+  /** Nombre d'adresses retirées à la main de ce dossier. */
+  retirees: number;
+}
+
+/** Une ligne de l'annuaire : la personne, ses dossiers, son activité. */
+export interface LigneAnnuaire extends Protagoniste {
+  /** Dossiers où la personne apparaît (hors dossiers Général). */
+  dossiers: { id: string; nom: string; domaineId: string }[];
+  /** Domaines où la personne apparaît, conversations à attribuer comprises. */
+  domaineIds: string[];
+}
+
+export interface FicheContact extends LigneAnnuaire {
+  /** Fonctions et lieux déjà saisis dans l'annuaire, pour les suggestions. */
+  suggestions: { fonctions: string[]; lieux: string[] };
+}
+
+export type { Role };
+
+export interface ListeEtablissements {
+  etablissements: Etablissement[];
+  /** Date du dernier téléchargement, ou null si jamais téléchargés. */
+  majLe: string | null;
+}
+
+export interface FicheEtablissement {
+  etablissement: Etablissement;
+  /** Personnes dont un rôle est dans cet établissement, ou dont l'adresse est celle de l'établissement. */
+  contacts: Contact[];
+  /** Dossiers dont un champ « Établissement » désigne cet établissement. */
+  dossiers: { id: string; nom: string; domaineId: string }[];
+}
+
+/** Résultat d'une modification de domaine (avec la conversion texte → établissement, s'il y en a eu une). */
+export interface DomaineModifie {
+  domaine: Domaine;
+  conversion?: { champ: string; reconnus: number; aRevoir: number };
 }
 
 /** Fichier de sauvegarde Argos (export / import JSON). */
@@ -92,6 +172,8 @@ export interface Sauvegarde {
     conversations: unknown[];
     rattachements: unknown[];
     reglages: unknown[];
+    /** Absent des sauvegardes antérieures à l'annuaire. */
+    contacts?: unknown[];
   };
 }
 

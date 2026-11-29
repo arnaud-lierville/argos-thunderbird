@@ -180,3 +180,38 @@ button { font: inherit; cursor: pointer; }
 .ligne-reglage { display: flex; align-items: center; gap: 8px; }
 .ligne-reglage input { width: 80px; font: inherit; padding: 6px 8px; border: 1px solid var(--bord); border-radius: 6px; }
 .boutons { display: flex; gap: 8px; flex-wrap: wrap; }
+
+/* Annuaire */
+.filtres { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; margin: 12px 0; }
+.filtres input[type="search"] { flex: 1; min-width: 220px; font: inherit; padding: 6px 10px; border: 1px solid var(--bord); border-radius: 6px; }
+.filtres select { font: inherit; padding: 6px 8px; border: 1px solid var(--bord); border-radius: 6px; background: #fff; }
+.case { display: inline-flex; align-items: center; gap: 4px; color: var(--gris); font-size: 13px; }
+.liste-dossiers { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
+.liste-dossiers li { display: flex; align-items: center; gap: 8px; }
+.protagonistes .resume td { vertical-align: top; }
+.contenu .aide { font-size: 13px; color: var(--gris); margin: 6px 0; }
+.aide-options { font-size: 13px; margin: 10px 0 6px !important; }
+
+/* Établissements et cartes */
+.etabs-grille { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.2fr); gap: 16px; align-items: start; }
+.etabs-liste { max-height: 600px; overflow-y: auto; }
+.carte { position: relative; height: 320px; margin-top: 12px; border: 1px solid var(--ligne); border-radius: 10px; overflow: hidden; background: #eef1f4; }
+.carte.grande { height: 600px; margin-top: 0; position: sticky; top: 12px; }
+.carte.sans-carte { height: auto; padding: 12px; background: #fff; }
+.carte .maplibregl-popup-content { font: 13px/1.3 system-ui, -apple-system, "Segoe UI", sans-serif; padding: 6px 10px; }
+.petit-lien { font-size: 12px; font-weight: 400; flex: none; }
+.contenu .boutons { margin-top: 12px; }
+@media (max-width: 1000px) {
+  .etabs-grille { grid-template-columns: 1fr; }
+  .carte.grande { position: relative; top: auto; height: 420px; }
+}
+
+/* Choix d'affichage (segments) */
+.segments { display: inline-flex; border: 1px solid var(--bord); border-radius: 8px; overflow: hidden; }
+.segment { border: 0; background: #fff; padding: 4px 12px; font-size: 13px; color: var(--texte); }
+.segment + .segment { border-left: 1px solid var(--bord); }
+.segment.actif { background: var(--accent-fond); color: var(--accent); font-weight: 600; }
+.etabs-grille.vue-liste, .etabs-grille.vue-carte { grid-template-columns: 1fr; }
+.etabs-grille.vue-liste .etabs-liste { max-height: none; }
+/* Jamais « position: static » sur une carte : MapLibre y place sa toile et ses boutons en absolu. */
+.etabs-grille.vue-carte .carte.grande { height: calc(100vh - 230px); min-height: 420px; position: relative; top: auto; }

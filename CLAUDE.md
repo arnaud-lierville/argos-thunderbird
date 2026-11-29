@@ -6,6 +6,10 @@ Contexte pour Claude. La spec complète est dans le doc Claude « Argos — spé
 
 Rattacher les conversations de la messagerie académique à des **dossiers** et voir ce qui reste à traiter. Les mails ne sont jamais déplacés ni modifiés : l'extension les relie aux dossiers et y renvoie d'un clic. Tout reste local (IndexedDB dans Thunderbird) ; aucun envoi vers un service externe.
 
+**Seule exception** (décidée le 29/11/2026), en lecture de données publiques, sans rien envoyer de l'utilisateur :
+- téléchargement de l'**Annuaire de l'éducation** (data.education.gouv.fr, jeu `fr-en-annuaire-education`, Licence Ouverte), filtré sur l'académie d'Orléans-Tours ; la recherche se fait en local ;
+- **fonds de carte** OpenFreeMap (style Positron, données © OpenStreetMap) : les tuiles chargées révèlent la zone affichée et l'adresse IP, rien d'autre.
+
 ## Concepts
 
 - **Domaine** (RPDM2, Labomaths, PPCR) → contient des **dossiers**. Chaque domaine définit ses **champs propres** (voir `src/seed.ts`).
@@ -17,6 +21,9 @@ Rattacher les conversations de la messagerie académique à des **dossiers** et 
 - **Champs propres** : fixés à la création du domaine. Ensuite on peut en ajouter, les renommer, les réordonner ; pas en retirer ni changer leur type (vérifié dans `modifierDomaine`). Les anciens champs retirés avant cette règle restent masqués (`ChampPropre.masque`), valeurs conservées.
 - **Suppressions** (les mails ne sont jamais touchés) : supprimer un dossier fait passer ses conversations dans le Général du domaine (champs et notes perdus) ; supprimer un domaine supprime ses dossiers et leurs rattachements, et une conversation qui n'est plus dans aucun dossier n'est plus suivie (confirmation : retaper le nom du domaine). Les domaines initiaux ne sont créés qu'au premier lancement (réglage `initialise`, store `reglages`, base en version 2).
 - **États d'un dossier** : actif, en veille, clos.
+- **Annuaire** (29/11/2026) : une fiche par adresse e-mail (`Contact`, store `contacts`, base v3), **globale** (valable dans tous les dossiers) : nom, prénom, téléphone, et **plusieurs rôles** (fonction + lieu). Les adresses sont collectées dans les mails suivis (`collecterContacts`, appelé par `creerOuCompleterConversation`) : expéditeur, À, Cc — jamais Cci. Exclus : les identités de l'utilisateur, les adresses automatiques (`NE_PAS_REPONDRE`) ; **diffusion large** (en-têtes `List-*` / `Precedence: bulk`, ou plus de 15 destinataires, réglable) : seul l'expéditeur est gardé. Les conversations antérieures sont collectées à la première consultation (`completerContacts`, via `contactsVus`). Le lien personne ↔ dossier est **déduit** des conversations (jamais saisi) ; une adresse peut être retirée d'un dossier (`Dossier.adressesRetirees`) ou ignorée partout (`Contact.ignore`). Visible : section « Protagonistes » de la fiche, entrée « Annuaire » de l'arbre (recherche, filtre par domaine, export CSV / vCard), fiche d'une personne, expéditeur dans le bandeau. Carnet d'adresses Thunderbird (permission `addressBooks` en écriture) : plus tard.
+- **Établissements** (29/11/2026) : annuaire des établissements de l'académie d'Orléans-Tours, **second degré et services** (Collège, Lycée, EREA, Service Administratif, CIO : ~678). Store `etablissements` (base v4, clé = UAI), **hors sauvegardes** (retéléchargé : au premier lancement puis tous les 30 jours, ou bouton « Mettre à jour »). Les sections (SEGPA, SEP, SGT) sont gardées mais masquées par défaut. Ponts : (a) une adresse `ce.<UAI>@ac-orleans-tours.fr` est reconnue comme l'établissement (bandeau, fiche du contact) ; (b) un rôle peut désigner un établissement (`Role.uai`) ; (c) type de champ propre « Établissement » (valeur = UAI). Exception à la règle des champs : un champ **texte** existant peut devenir « Établissement » (conversion unique, `convertirEnEtablissement` : valeurs reconnues sans ambiguïté → UAI, les autres restent « à revoir »).
+- **Carte** : MapLibre GL JS **4.7.1** (comme grist-labomath-app), variante CSP + worker local (`src/carte.ts`, chargé à la demande) ; points regroupés en pastilles numérotées selon le zoom (cluster natif) ; positions identiques écartées en cercle. Sans WebGL, la page reste utilisable (message à la place de la carte).
 - **Relance** : une conversation « En attente » sans réponse depuis 7 jours (réglable) remonte dans la vue Aujourd'hui.
 - **Suivi automatique** (`suivreMail` dans background.ts) : un mail reçu dans une conversation suivie la repasse « À traiter », quel que soit son état. Un mail envoyé par l'utilisateur (repéré dans les dossiers Envoyés via `folders.onFolderInfoChanged`, ou un mail reçu dont l'auteur est une de ses identités) passe « À traiter » et « Pour info » en « En attente » ; « Fait » ne bouge pas. Un état choisi après la date du mail est respecté (rejouer un mail ne change rien). Pas de permission `compose`.
 
@@ -38,6 +45,7 @@ Rattacher les conversations de la messagerie académique à des **dossiers** et 
 | `popup.html` + `src/popup.ts` | Rattachement : recherche clavier, choix de l'état, création de dossier |
 | `dossiers.html` + `src/dossiers.ts` | Onglet « Mes dossiers » : arbre domaines → dossiers, fiche |
 | `options.html` + `src/options.ts` | Page Options (`options_ui`) : délai de relance (réglage `delaiRelanceJours`), sauvegarde |
+| `src/carte.ts` | Carte MapLibre (fond OpenFreeMap, regroupement des points), importée dynamiquement |
 | `src/sauvegarde.ts` | Export / import JSON côté page (téléchargement, confirmation, sauvegarde avant import) |
 
 Règles :

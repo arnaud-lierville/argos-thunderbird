@@ -4,7 +4,7 @@
 // Styles en ligne : le bandeau vit dans le document du mail, sans notre feuille de style.
 
 import type { Avis, InfoRattachement, Requete } from "./messages";
-import { ETATS_RATTACHEMENT, type EtatRattachement } from "./types";
+import { ETATS_RATTACHEMENT, type Contact, type EtatRattachement } from "./types";
 
 const ID = "argos-bandeau";
 
@@ -40,6 +40,21 @@ async function afficher(): Promise<void> {
     // TODO V2 : afficher ici le dossier suggéré par les règles.
   } else {
     for (const r of info.rattachements) bandeau.append(rattachement(r));
+  }
+
+  // L'expéditeur, tel que renseigné dans l'annuaire Argos.
+  if (info.expediteur) bandeau.append(expediteur(info.expediteur));
+  // Sinon, si l'adresse est celle d'un établissement de l'académie (ce.UAI@…) : l'établissement.
+  else if (info.etablissementExpediteur) {
+    const e = info.etablissementExpediteur;
+    const bloc = document.createElement("span");
+    bloc.style.cssText = "display:inline-flex;align-items:center;gap:6px;color:#57606A";
+    const lien = bouton(`${e.nom} (${e.commune})`, "Ouvrir la fiche de l'établissement", () =>
+      envoyer({ type: "ouvrirEtablissement", uai: e.uai }),
+    );
+    lien.style.cssText = "padding:0;border:0;background:none;color:#0B5CC2;font:inherit;font-weight:600;cursor:pointer;text-decoration:underline";
+    bloc.append(texte("De :"), lien);
+    bandeau.append(bloc);
   }
 
   const actions = document.createElement("span");
@@ -115,6 +130,19 @@ function rattachement(r: InfoRattachement["rattachements"][number]): HTMLElement
   retirer.setAttribute("aria-label", `Retirer de ${nom}`);
   retirer.style.cssText = "padding:0 4px;border:0;background:none;color:#57606A;font:inherit;font-size:16px;line-height:1;cursor:pointer";
   bloc.append(retirer);
+  return bloc;
+}
+
+/** « De : Marie Dupont — Principale, Collège Pasteur » ; un clic ouvre sa fiche dans l'annuaire. */
+function expediteur(c: Contact): HTMLElement {
+  const nom = [c.prenom, c.nom].filter(Boolean).join(" ") || c.nomAffiche || c.email;
+  const roles = c.roles.map((r) => [r.fonction, r.lieu].filter(Boolean).join(", ")).join(" · ");
+  const bloc = document.createElement("span");
+  bloc.style.cssText = "display:inline-flex;align-items:center;gap:6px;color:#57606A";
+  const lien = bouton(nom, "Ouvrir la fiche dans l'annuaire Argos", () => envoyer({ type: "ouvrirContact", email: c.email }));
+  lien.style.cssText = "padding:0;border:0;background:none;color:#0B5CC2;font:inherit;font-weight:600;cursor:pointer;text-decoration:underline";
+  bloc.append(texte("De :"), lien);
+  if (roles) bloc.append(texte(`— ${roles}`));
   return bloc;
 }
 

@@ -3,20 +3,29 @@
 
 import { envoyer, type BilanImport } from "./messages";
 
-/** Télécharge toutes les données Argos dans un fichier JSON. */
-export async function exporter(prefixe = "argos-sauvegarde"): Promise<void> {
-  const sauvegarde = await envoyer<unknown>({ type: "exporter" });
-  const blob = new Blob([JSON.stringify(sauvegarde, null, 2)], { type: "application/json" });
-  const url = URL.createObjectURL(blob);
-  const a = document.createElement("a");
+/** « argos-sauvegarde » → « argos-sauvegarde-2026-11-29-1432 » (horodatage local). */
+export function nomHorodate(prefixe: string): string {
   const d = new Date();
   const deux = (n: number) => String(n).padStart(2, "0");
+  return `${prefixe}-${d.getFullYear()}-${deux(d.getMonth() + 1)}-${deux(d.getDate())}-${deux(d.getHours())}${deux(d.getMinutes())}`;
+}
+
+/** Fait télécharger un fichier généré dans la page. */
+export function telecharger(nomFichier: string, contenu: string, type: string): void {
+  const url = URL.createObjectURL(new Blob([contenu], { type }));
+  const a = document.createElement("a");
   a.href = url;
-  a.download = `${prefixe}-${d.getFullYear()}-${deux(d.getMonth() + 1)}-${deux(d.getDate())}-${deux(d.getHours())}${deux(d.getMinutes())}.json`;
+  a.download = nomFichier;
   document.body.append(a);
   a.click();
   a.remove();
   setTimeout(() => URL.revokeObjectURL(url), 10_000);
+}
+
+/** Télécharge toutes les données Argos dans un fichier JSON. */
+export async function exporter(prefixe = "argos-sauvegarde"): Promise<void> {
+  const sauvegarde = await envoyer<unknown>({ type: "exporter" });
+  telecharger(`${nomHorodate(prefixe)}.json`, JSON.stringify(sauvegarde, null, 2), "application/json");
 }
 
 /**

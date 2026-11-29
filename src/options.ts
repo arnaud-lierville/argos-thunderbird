@@ -5,32 +5,60 @@ import { exporter, importerFichier } from "./sauvegarde";
 
 const delai = document.getElementById("delai") as HTMLInputElement;
 const statut = document.getElementById("statut-delai") as HTMLElement;
+const seuil = document.getElementById("seuil") as HTMLInputElement;
+const statutSeuil = document.getElementById("statut-seuil") as HTMLElement;
+const statutRecalcul = document.getElementById("statut-recalcul") as HTMLElement;
 const fichier = document.getElementById("fichier-import") as HTMLInputElement;
-
-let minuteur: number | undefined;
 
 async function charger(): Promise<void> {
   const r = await envoyer<Reglages>({ type: "lireReglages" });
   delai.value = String(r.delaiRelanceJours);
+  seuil.value = String(r.seuilDiffusion);
 }
 
-delai.addEventListener("input", () => {
-  clearTimeout(minuteur);
-  const n = Number(delai.value);
-  if (!Number.isInteger(n) || n < 1 || n > 90) {
-    statut.textContent = "Entre 1 et 90 jours";
-    return;
-  }
-  statut.textContent = "…";
-  minuteur = window.setTimeout(async () => {
-    try {
-      await envoyer({ type: "modifierReglages", reglages: { delaiRelanceJours: n } });
-      statut.textContent = "Enregistré";
-    } catch (e) {
-      statut.textContent = "Erreur d'enregistrement : voir la console";
-      console.error(e);
+/** Réglage numérique enregistré après une courte pause dans la saisie. */
+function reglageNumerique(
+  champ: HTMLInputElement,
+  zoneStatut: HTMLElement,
+  min: number,
+  max: number,
+  unite: string,
+  versReglages: (n: number) => Partial<Reglages>,
+): void {
+  let minuteur: number | undefined;
+  champ.addEventListener("input", () => {
+    clearTimeout(minuteur);
+    const n = Number(champ.value);
+    if (!Number.isInteger(n) || n < min || n > max) {
+      zoneStatut.textContent = `Entre ${min} et ${max} ${unite}`;
+      return;
     }
-  }, 500);
+    zoneStatut.textContent = "…";
+    minuteur = window.setTimeout(async () => {
+      try {
+        await envoyer({ type: "modifierReglages", reglages: versReglages(n) });
+        zoneStatut.textContent = "Enregistré";
+      } catch (e) {
+        zoneStatut.textContent = "Erreur d'enregistrement : voir la console";
+        console.error(e);
+      }
+    }, 500);
+  });
+}
+
+reglageNumerique(delai, statut, 1, 90, "jours", (n) => ({ delaiRelanceJours: n }));
+reglageNumerique(seuil, statutSeuil, 2, 500, "destinataires", (n) => ({ seuilDiffusion: n }));
+
+document.getElementById("recalculer")?.addEventListener("click", async () => {
+  if (!confirm("Recalculer les protagonistes de toutes les conversations avec le seuil actuel ?\n\nLes fiches de l'annuaire (noms, rôles, téléphones) sont conservées ; seuls les comptages sont refaits, à la prochaine consultation.")) return;
+  statutRecalcul.textContent = "…";
+  try {
+    await envoyer({ type: "recalculerProtagonistes" });
+    statutRecalcul.textContent = "Fait : les comptages seront refaits à la prochaine consultation";
+  } catch (e) {
+    statutRecalcul.textContent = "Erreur : voir la console";
+    console.error(e);
+  }
 });
 
 document.getElementById("exporter")?.addEventListener("click", () => {
