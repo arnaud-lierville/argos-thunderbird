@@ -1,6 +1,8 @@
 // Popup de rattachement (bouton au-dessus du mail affiché, ou Ctrl+Maj+D).
+// Aussi ouverte dans une petite fenêtre par le clic droit sur la liste des mails
+// (popup.html?selection=1) : elle rattache alors tous les mails sélectionnés.
 
-import { envoyer, type DomainesEtDossiers } from "./messages";
+import { envoyer, type Avis, type DomainesEtDossiers } from "./messages";
 import { ETATS_RATTACHEMENT, type EtatRattachement } from "./types";
 
 interface Choix {
@@ -20,23 +22,36 @@ let selection = 0;
 let choix: Choix[] = [];
 let donnees: DomainesEtDossiers = { domaines: [], dossiers: [] };
 let messageId: number | undefined;
+/** Mode « sélection » (clic droit) : les mails à rattacher. */
+const modeSelection = new URLSearchParams(location.search).has("selection");
+let selectionIds: number[] = [];
 
 function normaliser(s: string): string {
   return s.normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase();
 }
 
+/** Onglet du mail affiché, pour prévenir son bandeau après un rattachement. */
+let tabId: number | undefined;
+
 async function mailAffiche(): Promise<number | undefined> {
   const [tab] = await messenger.tabs.query({ active: true, currentWindow: true });
   if (!tab) return undefined;
+  tabId = tab.id;
   const res = await messenger.messageDisplay.getDisplayedMessages(tab.id);
   const msgs = Array.isArray(res) ? res : res?.messages ?? [];
   return msgs[0]?.id;
 }
 
-async function rattacher(domaineId: string, dossierId?: string): Promise<void> {
+async function rattacher(dossierId: string): Promise<void> {
+  if (modeSelection) return rattacherSelection(dossierId);
   if (messageId === undefined) return;
-  await envoyer({ type: "rattacher", messageId, domaineId, dossierId, etat });
+  await envoyer({ type: "rattacher", messageId, dossierId, etat });
   message.textContent = "Rattaché.";
+  if (tabId !== undefined) {
+    const avis: Avis = { type: "avis:rafraichirBandeau" };
+    // Le bandeau peut ne pas être là (mail ouvert avant le chargement de l'extension) : sans gravité.
+    await messenger.tabs.sendMessage(tabId, avis).catch(() => {});
+  }
   setTimeout(() => window.close(), 400);
 }
 
@@ -45,8 +60,9 @@ function calculerChoix(): void {
   const dom = new Map(donnees.domaines.map((d) => [d.id, d]));
   choix = [];
 
+  const generaux = new Set(donnees.domaines.map((d) => d.dossierGeneralId));
   for (const d of donnees.dossiers) {
-    if (d.etat === "clos") continue;
+    if (d.etat === "clos" || generaux.has(d.id)) continue;
     const domaine = dom.get(d.domaineId);
     if (!domaine) continue;
     if (t && !normaliser(`${domaine.nom} ${d.nom}`).includes(t)) continue;
@@ -54,20 +70,29 @@ function calculerChoix(): void {
       libelle: d.nom,
       sousLibelle: domaine.nom,
       couleur: domaine.couleur,
-      action: () => rattacher(domaine.id, d.id),
+      action: () => rattacher(d.id),
     });
   }
+  // Après les dossiers : le domaine lui-même (son dossier Général, jamais nommé ainsi),
+  // pour une conversation pas encore attribuée à un dossier.
   for (const domaine of donnees.domaines) {
+    const generalId = domaine.dossierGeneralId;
+    if (!generalId) continue;
     if (t && !normaliser(domaine.nom).includes(t)) continue;
     choix.push({
       libelle: domaine.nom,
-      sousLibelle: "domaine seul",
+      sousLibelle: "à attribuer plus tard",
       couleur: domaine.couleur,
-      action: () => rattacher(domaine.id),
+      action: () => rattacher(generalId),
     });
   }
-  if (q.value.trim()) {
+  // Toujours un dossier : pas de rattachement au domaine seul (les mails généraux vont dans « Général »).
+  // Taper le nom d'un domaine filtre ses dossiers : on ne propose pas de créer un dossier de ce nom.
+  const nomDeDomaine = donnees.domaines.some((d) => normaliser(d.nom) === t);
+  if (q.value.trim() && !nomDeDomaine) {
     for (const domaine of donnees.domaines) {
+      const existe = donnees.dossiers.some((d) => d.domaineId === domaine.id && normaliser(d.nom) === t);
+      if (existe) continue;
       choix.push({
         libelle: `+ Créer « ${q.value.trim()} »`,
         sousLibelle: `dans ${domaine.nom}`,
@@ -78,7 +103,7 @@ function calculerChoix(): void {
             domaineId: domaine.id,
             nom: q.value.trim(),
           });
-          await rattacher(domaine.id, d.id);
+          await rattacher(d.id);
         },
       });
     }
@@ -150,7 +175,42 @@ q.addEventListener("keydown", (ev) => {
   }
 });
 
+async function rattacherSelection(dossierId: string): Promise<void> {
+  q.disabled = true;
+  message.textContent = "Rattachement en cours…";
+  const res = await envoyer<{ conversations: number; erreurs: number }>({
+    type: "rattacherPlusieurs",
+    messageIds: selectionIds,
+    dossierId,
+    etat,
+  });
+  const n = res.conversations;
+  message.textContent =
+    (n === 1 ? "1 conversation rattachée." : `${n} conversations rattachées.`) +
+    (res.erreurs ? ` ${res.erreurs} mail(s) en erreur : voir la console.` : "");
+  if (!res.erreurs) setTimeout(() => window.close(), 900);
+}
+
 async function init(): Promise<void> {
+  if (modeSelection) {
+    selectionIds = await envoyer<number[]>({ type: "prendreSelection" });
+    const aide = document.querySelector(".aide");
+    if (!selectionIds.length) {
+      message.textContent = "Aucun mail sélectionné.";
+      q.disabled = true;
+      return;
+    }
+    if (aide) {
+      const n = selectionIds.length;
+      aide.textContent = `${n === 1 ? "1 mail sélectionné" : `${n} mails sélectionnés`} : leurs conversations entières seront rattachées · ↑↓ pour choisir · Entrée pour valider`;
+    }
+    document.title = "Rattacher la sélection à un dossier";
+    donnees = await envoyer<DomainesEtDossiers>({ type: "listerDomainesEtDossiers" });
+    afficherEtats();
+    calculerChoix();
+    q.focus();
+    return;
+  }
   messageId = await mailAffiche();
   if (messageId === undefined) {
     message.textContent = "Ouvrez un mail pour le rattacher.";

@@ -4,13 +4,20 @@
 import type { Conversation, Domaine, Dossier, Rattachement } from "./types";
 
 const DB_NAME = "argos";
-const DB_VERSION = 1;
+const DB_VERSION = 2;
+
+/** Réglages et marques internes (clé → valeur). */
+export interface Reglage {
+  cle: string;
+  valeur: unknown;
+}
 
 type Stores = {
   domaines: Domaine;
   dossiers: Dossier;
   conversations: Conversation;
   rattachements: Rattachement;
+  reglages: Reglage;
 };
 export type StoreName = keyof Stores;
 
@@ -20,16 +27,21 @@ function open(): Promise<IDBDatabase> {
   if (dbPromise) return dbPromise;
   dbPromise = new Promise((resolve, reject) => {
     const req = indexedDB.open(DB_NAME, DB_VERSION);
-    req.onupgradeneeded = () => {
+    req.onupgradeneeded = (ev) => {
       const db = req.result;
-      db.createObjectStore("domaines", { keyPath: "id" });
-      const dossiers = db.createObjectStore("dossiers", { keyPath: "id" });
-      dossiers.createIndex("domaineId", "domaineId");
-      const conv = db.createObjectStore("conversations", { keyPath: "id" });
-      conv.createIndex("messageIds", "messageIds", { multiEntry: true });
-      const ratt = db.createObjectStore("rattachements", { keyPath: "id" });
-      ratt.createIndex("conversationId", "conversationId");
-      ratt.createIndex("dossierId", "dossierId");
+      const avant = ev.oldVersion;
+      if (avant < 1) {
+        db.createObjectStore("domaines", { keyPath: "id" });
+        const dossiers = db.createObjectStore("dossiers", { keyPath: "id" });
+        dossiers.createIndex("domaineId", "domaineId");
+        const conv = db.createObjectStore("conversations", { keyPath: "id" });
+        conv.createIndex("messageIds", "messageIds", { multiEntry: true });
+        const ratt = db.createObjectStore("rattachements", { keyPath: "id" });
+        ratt.createIndex("conversationId", "conversationId");
+        ratt.createIndex("dossierId", "dossierId");
+      }
+      // Version 2 (29/11/2026) : réglages (marque « premier lancement fait », délai de relance…).
+      if (avant < 2) db.createObjectStore("reglages", { keyPath: "cle" });
     };
     req.onsuccess = () => resolve(req.result);
     req.onerror = () => reject(req.error);
@@ -71,6 +83,44 @@ export async function getByIndex<S extends StoreName>(
 ): Promise<Stores[S][]> {
   const db = await open();
   return wrap(db.transaction(store).objectStore(store).index(index).getAll(key));
+}
+
+export const STORES: StoreName[] = ["domaines", "dossiers", "conversations", "rattachements", "reglages"];
+
+/** Toutes les données, store par store. */
+export type Donnees = { [S in StoreName]: Stores[S][] };
+
+/** Lit toutes les données en une transaction (instantané cohérent). */
+export async function toutLire(): Promise<Donnees> {
+  const db = await open();
+  const tx = db.transaction(STORES);
+  const res = await Promise.all(STORES.map((s) => wrap(tx.objectStore(s).getAll())));
+  return Object.fromEntries(STORES.map((s, i) => [s, res[i]])) as Donnees;
+}
+
+/**
+ * Remplace toutes les données en une seule transaction : si une écriture échoue,
+ * la transaction est annulée et la base reste telle qu'elle était.
+ */
+export async function toutRemplacer(donnees: Donnees): Promise<void> {
+  const db = await open();
+  const tx = db.transaction(STORES, "readwrite");
+  const fin = new Promise<void>((resolve, reject) => {
+    tx.oncomplete = () => resolve();
+    tx.onerror = () => reject(tx.error);
+    tx.onabort = () => reject(tx.error ?? new Error("Import annulé"));
+  });
+  try {
+    for (const s of STORES) {
+      const store = tx.objectStore(s);
+      store.clear();
+      for (const v of donnees[s]) store.put(v);
+    }
+  } catch (e) {
+    tx.abort();
+    throw e;
+  }
+  await fin;
 }
 
 /** Conversation contenant ce Message-ID, s'il y en a une. */

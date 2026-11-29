@@ -16,6 +16,7 @@ export default defineConfig({
         background: resolve(__dirname, "src/background.ts"),
         popup: resolve(__dirname, "popup.html"),
         dossiers: resolve(__dirname, "dossiers.html"),
+        options: resolve(__dirname, "options.html"),
       },
       output: {
         entryFileNames: (chunk) =>

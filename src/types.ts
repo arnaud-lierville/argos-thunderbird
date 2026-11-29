@@ -16,6 +16,8 @@ export interface ChampPropre {
   label: string;
   type: "texte" | "date" | "choix";
   options?: string[];
+  /** Champ retiré par l'utilisateur : plus affiché, mais ses valeurs restent dans les dossiers. */
+  masque?: boolean;
 }
 
 export interface Domaine {
@@ -24,6 +26,13 @@ export interface Domaine {
   couleur: string;
   champs: ChampPropre[];
   ordre: number;
+  /**
+   * Dossier « Général » du domaine : reçoit les conversations du domaine pas encore attribuées
+   * à un dossier. Jamais affiché comme un dossier : c'est la page du domaine qui le présente.
+   */
+  dossierGeneralId?: string;
+  /** Présentation libre du domaine (objet, interlocuteurs, liens…), affichée sur sa page. */
+  description?: string;
 }
 
 export interface Dossier {
@@ -47,11 +56,12 @@ export interface Conversation {
   dernierMail: string;
 }
 
-/** Lien entre une conversation et un dossier (ou un domaine seul). */
+/** Lien entre une conversation et un dossier. Toujours un dossier : pas de rattachement au domaine seul. */
 export interface Rattachement {
   id: string;
   conversationId: string;
-  dossierId?: string;
+  dossierId: string;
+  /** Domaine du dossier (copie, pour filtrer sans relire le dossier). */
   domaineId: string;
   etat: EtatRattachement;
   etatDepuis: string;

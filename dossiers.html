@@ -11,12 +11,73 @@
       <span class="sr">Rechercher</span>
       <input id="q" type="search" placeholder="Rechercher un dossier…" autocomplete="off">
     </label>
-    <button id="nouveau" type="button" class="primaire">+ Nouveau dossier</button>
+    <button id="options" type="button" class="secondaire options" title="Délai de relance, sauvegarde des données">Options</button>
   </header>
   <div class="cadre">
     <nav id="arbre" class="arbre" aria-label="Domaines et dossiers"></nav>
     <main id="contenu" class="contenu"></main>
   </div>
+  <dialog id="dlg-nouveau" class="dialogue" aria-labelledby="nv-titre">
+    <form id="form-nouveau">
+      <h2 id="nv-titre">Nouveau dossier</h2>
+      <label class="saisie"><span>Nom</span><input id="nv-nom" required autocomplete="off"></label>
+      <label class="saisie"><span>Domaine</span><select id="nv-domaine"></select></label>
+      <div id="nv-champs" class="saisies"></div>
+      <p id="nv-erreur" class="conv-erreur" hidden></p>
+      <div class="actions">
+        <button type="button" id="nv-annuler" class="secondaire">Annuler</button>
+        <button type="submit" class="primaire">Créer le dossier</button>
+      </div>
+    </form>
+  </dialog>
+  <dialog id="dlg-classer" class="dialogue" aria-labelledby="cl-titre">
+    <form id="form-classer">
+      <h2 id="cl-titre">Déplacer vers un autre dossier</h2>
+      <p id="cl-sujet" class="aide"></p>
+      <label class="recherche">
+        <span class="sr">Rechercher un dossier</span>
+        <input id="cl-q" type="search" placeholder="Rechercher un dossier…" autocomplete="off">
+      </label>
+      <ul id="cl-liste" class="cl-liste"></ul>
+      <div class="actions">
+        <button type="button" id="cl-annuler" class="secondaire">Annuler</button>
+        <button type="button" id="cl-nouveau" class="primaire">+ Nouveau dossier</button>
+      </div>
+    </form>
+  </dialog>
+  <dialog id="dlg-domaine" class="dialogue large" aria-labelledby="dm-titre">
+    <form id="form-domaine">
+      <h2 id="dm-titre">Nouveau domaine</h2>
+      <label class="saisie"><span>Nom</span><input id="dm-nom" required autocomplete="off"></label>
+      <fieldset class="saisie couleurs">
+        <legend>Couleur</legend>
+        <div id="dm-couleurs" class="palette"></div>
+      </fieldset>
+      <fieldset class="saisie">
+        <legend>Champs propres (en tête de chaque dossier du domaine)</legend>
+        <ol id="dm-champs" class="champs-edit"></ol>
+        <button type="button" id="dm-ajouter" class="secondaire petit">+ Ajouter un champ</button>
+      </fieldset>
+      <p class="aide" id="dm-aide">Les champs se fixent à la création du domaine. Ensuite, on pourra en ajouter, les renommer et les réordonner, mais pas en retirer ni changer leur type.</p>
+      <p id="dm-erreur" class="conv-erreur" hidden></p>
+      <div class="actions">
+        <button type="button" id="dm-annuler" class="secondaire">Annuler</button>
+        <button type="submit" class="primaire" id="dm-valider">Créer le domaine</button>
+      </div>
+    </form>
+  </dialog>
+  <dialog id="dlg-suppr-domaine" class="dialogue" aria-labelledby="sd-titre">
+    <form id="form-suppr-domaine">
+      <h2 id="sd-titre">Supprimer le domaine</h2>
+      <p id="sd-bilan"></p>
+      <p class="aide">Les mails ne sont pas modifiés. Une conversation qui est aussi dans un autre domaine y reste. Cette suppression est définitive.</p>
+      <label class="saisie"><span id="sd-consigne">Pour confirmer, tapez le nom du domaine</span><input id="sd-nom" autocomplete="off"></label>
+      <div class="actions">
+        <button type="button" id="sd-annuler" class="secondaire">Annuler</button>
+        <button type="submit" id="sd-valider" class="danger" disabled>Supprimer définitivement</button>
+      </div>
+    </form>
+  </dialog>
   <script type="module" src="./src/dossiers.ts"></script>
 </body>
 </html>

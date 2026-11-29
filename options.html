@@ -1,0 +1,35 @@
+<!doctype html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8">
+  <title>Argos — Options</title>
+  <link rel="stylesheet" href="./src/styles.css">
+</head>
+<body class="onglet">
+  <main class="page-options">
+    <h1>Options d'Argos</h1>
+
+    <section aria-labelledby="t-relance">
+      <h2 id="t-relance">Relances</h2>
+      <p>Une conversation « En attente » sans réponse depuis ce délai remonte dans la vue Aujourd'hui.</p>
+      <div class="ligne-reglage">
+        <label for="delai">Délai de relance</label>
+        <input id="delai" type="number" min="1" max="90" step="1" inputmode="numeric">
+        <span>jours</span>
+        <span id="statut-delai" class="statut" aria-live="polite"></span>
+      </div>
+    </section>
+
+    <section aria-labelledby="t-sauvegarde">
+      <h2 id="t-sauvegarde">Sauvegarde</h2>
+      <p>Toutes les données Argos (domaines, dossiers, conversations, rattachements, réglages) dans un fichier JSON. Il sert aussi à passer d'un ordinateur à l'autre. Les mails eux-mêmes ne sont pas dans le fichier.</p>
+      <div class="boutons">
+        <button id="exporter" type="button" class="secondaire">Exporter les données…</button>
+        <button id="importer" type="button" class="secondaire">Importer une sauvegarde…</button>
+        <input id="fichier-import" type="file" accept=".json,application/json" hidden>
+      </div>
+    </section>
+  </main>
+  <script type="module" src="./src/options.ts"></script>
+</body>
+</html>

@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "Argos",
-  "version": "0.1.0",
+  "version": "0.99.1",
   "description": "Suivi de dossiers à partir des mails : rattacher les conversations à des dossiers et voir ce qui reste à traiter.",
   "author": "Arnaud",
   "browser_specific_settings": {
@@ -21,12 +21,13 @@
   "permissions": [
     "accountsRead",
     "messagesRead",
-    "messagesModify",
     "scripting",
-    "storage",
-    "menus",
-    "tabs"
+    "menus"
   ],
+  "options_ui": {
+    "page": "options.html",
+    "open_in_tab": true
+  },
   "message_display_action": {
     "default_title": "Rattacher à un dossier",
     "default_popup": "popup.html",

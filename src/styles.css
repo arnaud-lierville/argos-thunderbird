@@ -55,3 +55,128 @@ button { font: inherit; cursor: pointer; }
 .champ .libelle { font-size: 12px; color: var(--gris); }
 .champ .valeur { margin-top: 4px; font-weight: 500; }
 .vide { color: var(--gris); }
+
+/* Conversations (vue Aujourd'hui et fiche) */
+.convs { list-style: none; margin: 0; padding: 0; background: #fff; border: 1px solid var(--ligne); border-radius: 10px; }
+.conv { padding: 10px 14px; border-top: 1px solid var(--ligne); display: flex; flex-direction: column; gap: 6px; }
+.conv:first-child { border-top: 0; }
+.conv-haut, .conv-bas { display: flex; align-items: center; gap: 10px; min-width: 0; }
+.conv-dossier { display: inline-flex; align-items: center; gap: 6px; flex: none; max-width: 200px; border: 0; background: none; padding: 0; font-size: 12px; font-weight: 600; color: var(--gris); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.conv-dossier:not(:disabled):hover { color: var(--accent); }
+.conv-dossier:disabled { cursor: default; }
+.conv-sujet { flex: 1; min-width: 0; text-align: left; border: 0; background: none; padding: 0; font-weight: 600; color: var(--texte); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.conv-sujet:hover { color: var(--accent); text-decoration: underline; }
+.conv-date { flex: none; font-size: 12px; color: var(--gris); }
+.conv-qui { flex: 1; min-width: 0; font-size: 12px; color: var(--gris); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.conv-relance { flex: none; font-size: 12px; font-weight: 600; color: #8A4B00; }
+.conv-etats { display: flex; gap: 4px; flex: none; }
+.conv-etats .etat { height: 26px; padding: 0 8px; }
+.conv-erreur { margin: 0; font-size: 12px; color: #B42318; }
+
+/* Fiche éditable */
+.ligne-titre { display: flex; align-items: center; gap: 16px; flex-wrap: wrap; }
+.ligne-titre h1 { margin: 0; }
+.etats-dossier { display: flex; gap: 4px; }
+.statut { font-size: 12px; color: var(--gris); }
+.champ { display: flex; flex-direction: column; gap: 4px; }
+.champ input, .champ select, .saisie input, .saisie select, .notes {
+  font: inherit; padding: 6px 8px; border: 1px solid var(--bord); border-radius: 6px; background: #fff; color: var(--texte);
+}
+.champ input:focus, .champ select:focus, .saisie input:focus, .saisie select:focus, .notes:focus { outline: 2px solid var(--accent); outline-offset: -1px; }
+.notes { width: 100%; resize: vertical; }
+.noeud.veille, .noeud.clos { color: var(--gris); }
+.noeud-etat { margin-left: 6px; font-size: 11px; font-weight: 400; color: var(--gris); }
+
+/* Formulaire « Nouveau dossier » */
+.dialogue { width: min(480px, calc(100vw - 32px)); border: 1px solid var(--ligne); border-radius: 12px; padding: 20px; }
+.dialogue::backdrop { background: rgb(0 0 0 / .3); }
+.dialogue form { display: flex; flex-direction: column; gap: 12px; }
+.dialogue h2 { margin: 0; font-size: 18px; }
+.saisies { display: flex; flex-direction: column; gap: 12px; }
+.saisie { display: flex; flex-direction: column; gap: 4px; font-size: 13px; color: var(--gris); }
+.saisie input, .saisie select { color: var(--texte); }
+.actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 4px; }
+.secondaire { height: 38px; padding: 0 16px; border: 1px solid var(--bord); border-radius: 8px; background: #fff; }
+
+/* Page du domaine, « Classer », retrait */
+.noeud.domaine { display: flex; align-items: center; gap: 8px; margin-top: 10px; padding: 7px 10px; font-weight: 600; }
+.conv-actions { display: flex; align-items: center; gap: 4px; flex: none; }
+.secondaire.petit { height: 26px; padding: 0 10px; font-size: 12px; border-radius: 6px; }
+.retirer { width: 26px; height: 26px; border: 0; border-radius: 6px; background: none; color: var(--gris); font-size: 16px; line-height: 1; }
+.retirer:hover { background: #FDECEC; color: #B42318; }
+.cl-liste { list-style: none; margin: 0; padding: 0; max-height: 280px; overflow-y: auto; border: 1px solid var(--ligne); border-radius: 8px; }
+.cl-liste .noeud { width: 100%; }
+.cl-liste .vide { padding: 10px; }
+.dialogue .aide { margin: 0; font-size: 13px; color: var(--gris); }
+
+/* Fil d'une conversation (dépliable) */
+.deplier { flex: none; width: 22px; height: 22px; border: 0; border-radius: 4px; background: none; color: var(--gris); padding: 0; }
+.deplier:hover { background: var(--fond); color: var(--texte); }
+.fil { margin-left: 32px; }
+.fil-mails { list-style: none; margin: 0; padding: 4px 0 0; border-left: 2px solid var(--ligne); }
+.fil-mail { display: flex; gap: 12px; align-items: baseline; width: 100%; text-align: left; border: 0; background: none; padding: 4px 10px; border-radius: 0 6px 6px 0; color: var(--texte); }
+.fil-mail:hover { background: var(--accent-fond); }
+.fil-mail.moi { color: var(--gris); }
+.fil-date { flex: none; width: 120px; font-size: 12px; color: var(--gris); font-variant-numeric: tabular-nums; }
+.fil-auteur { flex: none; font-weight: 600; }
+.fil-sujet { min-width: 0; font-size: 12px; color: var(--gris); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.fil-note { margin: 4px 0 0; font-size: 12px; }
+.fil-mail { flex-wrap: wrap; }
+.fil-apercu { flex-basis: 100%; padding-left: 132px; font-size: 12px; color: var(--gris); line-height: 1.4; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.fil-mail.moi .fil-apercu { color: var(--gris); }
+@media (max-width: 700px) { .fil-apercu { padding-left: 0; } }
+
+/* Vue d'ensemble d'un domaine */
+.resume { width: 100%; margin-top: 16px; border-collapse: collapse; background: #fff; border: 1px solid var(--ligne); border-radius: 10px; overflow: hidden; }
+.resume th { text-align: left; font-size: 12px; font-weight: 600; color: var(--gris); padding: 8px 12px; border-bottom: 1px solid var(--ligne); }
+.resume td { padding: 8px 12px; border-top: 1px solid var(--ligne); }
+.resume .nombre { text-align: right; font-variant-numeric: tabular-nums; width: 110px; }
+.resume th:nth-child(n+3) { text-align: right; }
+.resume .fort { font-weight: 700; color: var(--accent); }
+.resume tr.veille td, .resume tr.clos td { color: var(--gris); }
+.lien { border: 0; background: none; padding: 0; color: var(--accent); font-weight: 600; text-align: left; }
+.lien:hover { text-decoration: underline; }
+
+/* Formulaire « Domaine » */
+.dialogue.large { width: min(620px, calc(100vw - 32px)); }
+.dialogue fieldset { border: 0; margin: 0; padding: 0; }
+.dialogue legend { padding: 0; margin-bottom: 6px; }
+.noeud.ajout { margin-top: 14px; color: var(--accent); }
+.palette { display: flex; gap: 8px; flex-wrap: wrap; }
+.nuance { position: relative; cursor: pointer; }
+.nuance input { position: absolute; opacity: 0; width: 100%; height: 100%; margin: 0; cursor: pointer; }
+.nuance-carre { display: block; width: 28px; height: 28px; border-radius: 6px; border: 2px solid transparent; box-shadow: inset 0 0 0 2px #fff; }
+.nuance input:checked + .nuance-carre { border-color: var(--texte); }
+.nuance input:focus-visible + .nuance-carre { outline: 2px solid var(--accent); outline-offset: 2px; }
+.champs-edit { list-style: none; margin: 0 0 8px; padding: 0; display: flex; flex-direction: column; gap: 8px; }
+.champ-edit { display: flex; flex-direction: column; gap: 6px; }
+.champ-edit-ligne { display: flex; align-items: center; gap: 6px; }
+.champ-edit-ligne input { flex: 1; min-width: 0; }
+.champ-edit-ligne input, .champ-edit-ligne select { font: inherit; padding: 6px 8px; border: 1px solid var(--bord); border-radius: 6px; background: #fff; color: var(--texte); }
+.champ-edit .notes { margin-left: 56px; width: calc(100% - 56px); }
+.deplier:disabled { opacity: .3; cursor: default; }
+
+/* Actions destructrices */
+.danger { height: 38px; padding: 0 16px; border: 1px solid #B42318; border-radius: 8px; background: #fff; color: #B42318; font-weight: 600; }
+.danger:hover:not(:disabled) { background: #FDECEC; }
+.danger:disabled { opacity: .4; cursor: default; }
+.danger.petit { height: 26px; padding: 0 10px; font-size: 12px; border-radius: 6px; }
+.dialogue .danger[type="submit"] { background: #B42318; color: #fff; }
+.dialogue .danger[type="submit"]:hover:not(:disabled) { background: #912018; }
+.retirer-place { display: inline-block; width: 26px; flex: none; }
+.barre .options { margin-left: auto; }
+
+/* Création de dossier dans l'arbre et sur la page du domaine */
+.noeud.ajout-dossier { color: var(--accent); font-size: 13px; }
+.titre-section { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin: 24px 0 8px; }
+.titre-section h2 { margin: 0; }
+
+/* Page Options */
+.page-options { max-width: 640px; margin: 0 auto; padding: 24px 20px 48px; background: var(--fond); }
+.page-options h1 { font-size: 22px; margin: 0 0 16px; }
+.page-options section { background: #fff; border: 1px solid var(--ligne); border-radius: 10px; padding: 16px; margin-bottom: 16px; }
+.page-options h2 { margin: 0 0 8px; font-size: 15px; }
+.page-options p { margin: 0 0 10px; color: var(--gris); }
+.ligne-reglage { display: flex; align-items: center; gap: 8px; }
+.ligne-reglage input { width: 80px; font: inherit; padding: 6px 8px; border: 1px solid var(--bord); border-radius: 6px; }
+.boutons { display: flex; gap: 8px; flex-wrap: wrap; }

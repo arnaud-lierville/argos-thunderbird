@@ -13,9 +13,12 @@ Rattacher les conversations de la messagerie académique à des **dossiers** et 
   - Labomaths : un dossier = un laboratoire.
   - PPCR : un dossier = un rendez-vous de carrière.
 - **Conversation** : un fil de mails, reconstitué à partir de `Message-ID`, `In-Reply-To`, `References`. On rattache toujours la conversation entière ; un mail peut en être détaché (V1, à faire).
-- **Rattachement** : conversation ↔ dossier (ou domaine seul), avec un état : À traiter, En attente, Pour info, Fait. Une conversation peut être dans plusieurs dossiers.
+- **Rattachement** : conversation ↔ dossier, avec un état : À traiter, En attente, Pour info, Fait. Une conversation peut être dans plusieurs dossiers. **Toujours un dossier** : pas de rattachement à un domaine seul (décision du 29/11/2026). Chaque domaine a un dossier **Général** (`Domaine.dossierGeneralId`, créé par `assurerDossierGeneral`) qui reçoit les conversations du domaine pas encore attribuées à un dossier. Il n'est **jamais affiché comme un dossier** : ni dans l'arbre, ni sous le nom « Général » (popup, bandeau, Aujourd'hui montrent le nom du domaine ; la popup le propose comme « à attribuer plus tard »). Cliquer sur le domaine ouvre sa page : présentation (`Domaine.description`), conversations à attribuer (« Attribuer… »), liste des dossiers. Général ne se modifie pas et ne se supprime qu'avec son domaine. « Déplacer… » fait passer une conversation d'un dossier à un autre du même domaine.
+- **Champs propres** : fixés à la création du domaine. Ensuite on peut en ajouter, les renommer, les réordonner ; pas en retirer ni changer leur type (vérifié dans `modifierDomaine`). Les anciens champs retirés avant cette règle restent masqués (`ChampPropre.masque`), valeurs conservées.
+- **Suppressions** (les mails ne sont jamais touchés) : supprimer un dossier fait passer ses conversations dans le Général du domaine (champs et notes perdus) ; supprimer un domaine supprime ses dossiers et leurs rattachements, et une conversation qui n'est plus dans aucun dossier n'est plus suivie (confirmation : retaper le nom du domaine). Les domaines initiaux ne sont créés qu'au premier lancement (réglage `initialise`, store `reglages`, base en version 2).
 - **États d'un dossier** : actif, en veille, clos.
-- **Relance** : une conversation « En attente » sans réponse depuis 7 jours (réglable) remonte dans la vue Aujourd'hui. Une réponse reçue la repasse « À traiter ».
+- **Relance** : une conversation « En attente » sans réponse depuis 7 jours (réglable) remonte dans la vue Aujourd'hui.
+- **Suivi automatique** (`suivreMail` dans background.ts) : un mail reçu dans une conversation suivie la repasse « À traiter », quel que soit son état. Un mail envoyé par l'utilisateur (repéré dans les dossiers Envoyés via `folders.onFolderInfoChanged`, ou un mail reçu dont l'auteur est une de ses identités) passe « À traiter » et « Pour info » en « En attente » ; « Fait » ne bouge pas. Un état choisi après la date du mail est respecté (rejouer un mail ne change rien). Pas de permission `compose`.
 
 ## Décisions
 
@@ -34,13 +37,19 @@ Rattacher les conversations de la messagerie académique à des **dossiers** et 
 | `src/banner.ts` | Bandeau injecté en haut du mail affiché (build IIFE séparé) |
 | `popup.html` + `src/popup.ts` | Rattachement : recherche clavier, choix de l'état, création de dossier |
 | `dossiers.html` + `src/dossiers.ts` | Onglet « Mes dossiers » : arbre domaines → dossiers, fiche |
+| `options.html` + `src/options.ts` | Page Options (`options_ui`) : délai de relance (réglage `delaiRelanceJours`), sauvegarde |
+| `src/sauvegarde.ts` | Export / import JSON côté page (téléchargement, confirmation, sauvegarde avant import) |
 
 Règles :
 - Les pages ne touchent jamais IndexedDB directement : elles passent par `envoyer()` (messages.ts) et `traiter()` (background.ts).
 - Les mails sont repérés par leur `headerMessageId` (stable quand un mail est déplacé), jamais par leur `id` numérique Thunderbird, qui n'est valable que pendant la session.
 - Les API de liste renvoient un tableau en MV2 et un objet `{ messages, id }` en MV3 : passer par `enTableau()`.
-- La permission `messagesModify` sert uniquement à injecter le bandeau (`scripting.messageDisplay`). L'extension ne modifie aucun mail.
+- Permissions : `accountsRead`, `messagesRead`, `scripting`, `menus`, rien d'autre. Le bandeau (`scripting.messageDisplay`) n'exige que `scripting` + `messagesRead` ; `accountsRead` est exigée par `messages.onNewMailReceived`. Aucune permission d'écriture (`messagesModify*`, `messagesUpdate`, `messagesMove`, `messagesDelete`, `compose*`) : l'extension ne modifie, ne déplace, ne supprime ni n'envoie aucun mail. Pas de `storage` (IndexedDB n'en a pas besoin) ni de `tabs` (seul `tab.id` est lu).
 - `messenger` est typé `any` (`src/env.d.ts`) : ajouter des types au fil de l'eau.
+
+## Versions
+
+Le `version` du manifest n'accepte que des nombres séparés par des points (pas de « -rc.1 »). Convention : les versions candidates de la 1.0 sont `0.99.N` dans le manifest (RC1 = `0.99.1`), `1.0.0-rc.N` dans package.json ; la version finale sera `1.0.0` partout (plus grande que toutes les RC, donc Thunderbird la voit comme une mise à jour).
 
 ## Commandes
 
@@ -58,17 +67,26 @@ Tester : Thunderbird → Outils → Outils de développement → Déboguer les m
 
 Le squelette fonctionne de bout en bout pour : création des domaines au premier lancement, espace « Dossiers », bandeau, popup de rattachement, création de dossier, suivi des réponses.
 
+Fait et vérifié dans Thunderbird (29/11/2026) : vue Aujourd'hui (à traiter + relances au-delà du délai), fil des conversations dans la fiche, changement d'état en un clic, ouverture du dernier mail d'une conversation (`messages.query({ headerMessageId })` puis `messageDisplay.open`). Fiche éditable (champs propres, notes, état du dossier, enregistrement automatique) et formulaire « Nouveau dossier ». Bandeau : état modifiable, lien vers la fiche, « + Autre dossier » (ouvre la popup), rafraîchi après un rattachement. Retrait d'un rattachement (« × », bandeau et onglet). Vue d'ensemble d'un domaine (ses dossiers, à traiter / en attente). Dossier « Général » par domaine, « Déplacer… » ; les anciens rattachements au domaine seul sont repris dans « Général » au démarrage (`migrerRattachementsAuDomaineSeul`, seed.ts). Suivi automatique des réponses reçues et des envois (voir Concepts). Domaines : création, modification (règle des champs), page du domaine (présentation, à attribuer, dossiers), suppression d'un dossier et d'un domaine. Export / import JSON (menu « ⋯ », sauvegarde automatique avant import, remplacement atomique). Création d'un dossier depuis son domaine (arbre, page du domaine, recherche). Page Options (délai de relance réglable, sauvegarde), affichée par le bouton « Options » de l'onglet (tests détaillés à faire en production). Fil dépliable des mails d'une conversation (`filDeConversation`), avec aperçu du texte. Clic droit sur la liste des mails : rattacher toute la sélection (petite fenêtre `popup.html?selection=1`, `rattacherPlusieurs`).
+
+Pièges rencontrés :
+- Bandeau ↔ pages : le bandeau parle à l'arrière-plan par `runtime.sendMessage` ; pour le prévenir d'un changement, utiliser `tabs.sendMessage(tabId, …)` (types `Avis` dans messages.ts). Les pages qui écoutent `runtime.onMessage` doivent renvoyer `undefined` pour tout ce qui ne les concerne pas, sinon elles répondent à la place de l'arrière-plan.
+- Bandeau : `confirm()` et `alert()` ne marchent pas dans le document du mail (Thunderbird les bloque, sans erreur). Confirmer dans le bandeau lui-même.
+- `spaces.create` : le nom n'accepte que lettres, chiffres et `_` (un tiret fait échouer la création). `spaces.open` prend l'id numérique de l'espace (le retrouver avec `spaces.query({ name, isSelfOwned: true })`), pas son nom.
+
 Reste à faire pour la V1 :
-1. Onglet : vue Aujourd'hui (à traiter + en attente au-delà du délai), fil des conversations dans la fiche, changement d'état en un clic, ouverture d'un mail depuis la fiche (`messages.query({ headerMessageId })` puis `messageDisplay.open`).
-2. Fiche : édition des champs propres, des notes, de l'état du dossier ; formulaire « Nouveau dossier » (remplacer les `prompt`).
-3. Bandeau : changer l'état et ouvrir la fiche depuis le bandeau ; « + Autre dossier ».
-4. Clic droit sur la liste des mails : rattacher toute la sélection.
-5. Détacher un mail de sa conversation.
-6. Options : délai de relance.
-7. Export / import JSON.
-8. Vérifier le comportement sur Windows.
+8. Vérifier le comportement sur Windows (par l'utilisateur, une fois la version candidate (RC) prête).
 
 V2 : règles de suggestion, pièces jointes regroupées, étiquettes Thunderbird en option, archivage d'un dossier clos.
+- Étiquettes (décidé le 29/11/2026 : plus tard) : seul moyen de marquer la liste des mails (aucune API de colonne). Par domaine seulement (pas par dossier), option désactivée par défaut, permissions `messagesTags` + `messagesUpdate` demandées à l'activation (`optional_permissions`, à vérifier). C'est une exception à la règle « aucune permission d'écriture » : à acter dans Règles au moment de la faire. Points : étiqueter chaque mail du fil (et les réponses), retirer à « × » / « Déplacer », étiquettes IMAP probablement synchronisées sur le serveur, laissées sur les mails si on désinstalle.
+À faire si le besoin se confirme en production (décidé le 29/11/2026) : **détacher un mail de sa conversation**. Cas visé : quelqu'un répond à un vieux mail pour parler d'autre chose ; le mail rejoint l'ancienne conversation (références), apparaît dans le mauvais dossier et en change l'état. Difficultés : retrouver la conversation par le parent le plus proche (In-Reply-To, puis References de la fin vers le début) au lieu du plus ancien, et mémoriser les Message-ID détachés pour que les réponses suivantes ne les ramènent pas dans l'ancienne conversation. En attendant : « × » puis rattachement manuel.
+
+Plus tard (demandé le 29/11/2026) : **synchroniser les données Argos entre deux Thunderbird sur deux machines**. Aujourd'hui : export / import manuel (remplace tout). Pistes à étudier, en respectant « aucun envoi vers un service externe » :
+- un dossier caché « Argos » sur le serveur IMAP académique (qui détient déjà les mails), contenant un mail technique avec le JSON ; demande des permissions d'écriture (création de dossier, import de message) : exception à acter ;
+- un fichier dans un dossier déjà synchronisé (Nextcloud, apps.education.fr…) : l'extension ne peut pas écrire un fichier arbitraire sans passer par l'utilisateur (téléchargement / sélection de fichier) ;
+- `storage.sync` n'est pas synchronisé par Thunderbird : à écarter.
+Dans tous les cas il faut une **fusion** (les deux machines modifient), pas un remplacement : horodater chaque objet (`modifieLe`) et garder le plus récent, gérer les suppressions. Les mails sont repérés par `Message-ID`, donc les conversations se retrouvent d'une machine à l'autre.
+
 V3 : Albert (résumés, actions, suggestions), avec domaines exclus (PPCR notamment).
 
 ## Style
