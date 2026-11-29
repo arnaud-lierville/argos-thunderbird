@@ -1,0 +1,22 @@
+<!doctype html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8">
+  <title>Mes dossiers</title>
+  <link rel="stylesheet" href="./src/styles.css">
+</head>
+<body class="onglet">
+  <header class="barre">
+    <label class="recherche">
+      <span class="sr">Rechercher</span>
+      <input id="q" type="search" placeholder="Rechercher un dossier…" autocomplete="off">
+    </label>
+    <button id="nouveau" type="button" class="primaire">+ Nouveau dossier</button>
+  </header>
+  <div class="cadre">
+    <nav id="arbre" class="arbre" aria-label="Domaines et dossiers"></nav>
+    <main id="contenu" class="contenu"></main>
+  </div>
+  <script type="module" src="./src/dossiers.ts"></script>
+</body>
+</html>

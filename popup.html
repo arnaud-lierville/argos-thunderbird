@@ -1,0 +1,22 @@
+<!doctype html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8">
+  <title>Rattacher à un dossier</title>
+  <link rel="stylesheet" href="./src/styles.css">
+</head>
+<body class="popup">
+  <label class="recherche">
+    <span class="sr">Rechercher un dossier</span>
+    <input id="q" type="search" placeholder="Rechercher un dossier…" autocomplete="off" autofocus>
+  </label>
+  <ul id="resultats" class="resultats" role="listbox" aria-label="Dossiers"></ul>
+  <fieldset class="etats">
+    <legend>État</legend>
+    <div id="etats"></div>
+  </fieldset>
+  <p class="aide">La conversation entière sera rattachée · ↑↓ pour choisir · Entrée pour valider</p>
+  <p id="message" class="message" role="status"></p>
+  <script type="module" src="./src/popup.ts"></script>
+</body>
+</html>
