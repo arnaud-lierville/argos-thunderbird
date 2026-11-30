@@ -4,7 +4,7 @@
 import type { Contact, Conversation, Domaine, Dossier, Etablissement, Rattachement } from "./types";
 
 const DB_NAME = "argos";
-const DB_VERSION = 4;
+const DB_VERSION = 5;
 
 /** Réglages et marques internes (clé → valeur). */
 export interface Reglage {
@@ -20,6 +20,7 @@ type Stores = {
   reglages: Reglage;
   contacts: Contact;
   etablissements: Etablissement;
+  instantanes: Instantane;
 };
 export type StoreName = keyof Stores;
 
@@ -48,6 +49,8 @@ function open(): Promise<IDBDatabase> {
       if (avant < 3) db.createObjectStore("contacts", { keyPath: "email" });
       // Version 4 (29/11/2026) : établissements de l'académie (données publiques, retéléchargeables).
       if (avant < 4) db.createObjectStore("etablissements", { keyPath: "uai" });
+      // Version 5 (30/11/2026) : copies automatiques des données (avant une mise à jour, une migration…).
+      if (avant < 5) db.createObjectStore("instantanes", { keyPath: "id" });
     };
     req.onsuccess = () => resolve(req.result);
     req.onerror = () => reject(req.error);
@@ -147,6 +150,33 @@ export async function remplacerStore<S extends StoreName>(store: S, valeurs: Sto
   os.clear();
   for (const v of valeurs) os.put(v);
   await fin;
+}
+
+/**
+ * Copie complète des données, prise automatiquement avant une opération risquée
+ * (mise à jour d'Argos, migration des données, restauration). Hors sauvegardes exportées.
+ */
+export interface Instantane {
+  id: string;
+  /** Date de la copie (ISO). */
+  le: string;
+  /** Pourquoi elle a été prise, en clair (« avant la mise à jour 0.99.3 → 0.99.4 »). */
+  raison: string;
+  /** Version d'Argos qui l'a prise. */
+  versionArgos: string;
+  /** Format des données copiées (voir migrations.ts). */
+  schema: number;
+  donnees: Donnees;
+}
+
+/** Nombre de copies automatiques gardées (les plus anciennes sont effacées). */
+const INSTANTANES_GARDES = 5;
+
+/** Enregistre une copie automatique et efface les plus anciennes au-delà de INSTANTANES_GARDES. */
+export async function ajouterInstantane(i: Instantane): Promise<void> {
+  await put("instantanes", i);
+  const tous = (await getAll("instantanes")).sort((a, b) => b.le.localeCompare(a.le));
+  for (const vieux of tous.slice(INSTANTANES_GARDES)) await remove("instantanes", vieux.id);
 }
 
 /** Conversation contenant ce Message-ID, s'il y en a une. */

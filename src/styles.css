@@ -275,3 +275,14 @@ input, select, textarea { color: var(--texte); }
 .apparence span { font-weight: 600; display: flex; align-items: center; gap: 6px; }
 .apparence small { color: var(--gris); font-size: 12px; line-height: 1.35; }
 @media (max-width: 600px) { .apparences { grid-template-columns: 1fr; } }
+
+/* Options : mises à jour et copies automatiques */
+.page-options h3 { margin: 16px 0 6px; font-size: 13px; }
+.maj-en-attente { background: var(--accent-fond); border-radius: var(--rayon); padding: 10px 12px; margin-bottom: 10px; }
+.maj-en-attente p { color: var(--texte); }
+.instantanes { list-style: none; margin: 0; padding: 0; }
+.instantanes li { display: flex; align-items: center; gap: 8px; padding: 6px 0; border-top: 1px solid var(--ligne); }
+.instantanes li:first-child { border-top: 0; }
+.instantanes .quand { flex: 1; min-width: 0; }
+.instantanes .quand small { display: block; color: var(--gris); }
+.instantanes .vide { color: var(--gris); }

@@ -1,0 +1,18 @@
+{
+  "addons": {
+    "argos@arnaud.local": {
+      "updates": [
+        {
+          "version": "0.99.3",
+          "update_link": "https://github.com/arnaud-lierville/argos-thunderbird/releases/download/v0.99.3/argos-0.99.3.xpi",
+          "update_hash": "sha256:cfd554337f1b1820891529907b01b7aa225a37fcb58a38e6e49e7cac161b61de",
+          "applications": {
+            "gecko": {
+              "strict_min_version": "128.0"
+            }
+          }
+        }
+      ]
+    }
+  }
+}

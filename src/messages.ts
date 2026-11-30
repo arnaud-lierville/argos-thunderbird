@@ -28,6 +28,11 @@ export interface DomaineSaisi {
 export type ModifsDossier = Partial<Pick<Dossier, "nom" | "etat" | "notes" | "valeurs">>;
 
 export type Requete =
+  | { type: "infosMiseAJour" }
+  | { type: "verifierMiseAJour" }
+  | { type: "installerMiseAJour" }
+  | { type: "lireInstantane"; id: string }
+  | { type: "restaurerInstantane"; id: string }
   | { type: "listerDomainesEtDossiers" }
   | { type: "rattachementDuMailAffiche" }
   | { type: "rattachementDuMail"; messageId: number }
@@ -184,7 +189,8 @@ export interface DomaineModifie {
 /** Fichier de sauvegarde Argos (export / import JSON). */
 export interface Sauvegarde {
   format: "argos";
-  version: 1;
+  /** Format des données (voir migrations.ts) ; une sauvegarde ancienne est migrée à l'import. */
+  version: number;
   exporteLe: string;
   donnees: {
     domaines: unknown[];
@@ -195,6 +201,31 @@ export interface Sauvegarde {
     /** Absent des sauvegardes antérieures à l'annuaire. */
     contacts?: unknown[];
   };
+}
+
+/** Une copie automatique des données (sans les données elles-mêmes). */
+export interface ResumeInstantane {
+  id: string;
+  le: string;
+  raison: string;
+  versionArgos: string;
+}
+
+/** Ce que la page Options montre des mises à jour. */
+export interface InfosMiseAJour {
+  version: string;
+  /** Dernière mise à jour installée. */
+  derniere: { de: string; vers: string; le: string } | null;
+  /** Version téléchargée par Thunderbird, qui s'installera au prochain démarrage. */
+  enAttente: string | null;
+  instantanes: ResumeInstantane[];
+}
+
+/** Résultat de « Vérifier maintenant ». */
+export interface VerificationMiseAJour {
+  installee: string;
+  /** Plus récente version publiée compatible, ou null si Argos est à jour. */
+  disponible: string | null;
 }
 
 export interface BilanImport {

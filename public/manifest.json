@@ -1,12 +1,13 @@
 {
   "manifest_version": 3,
   "name": "Argos",
-  "version": "0.99.2",
+  "version": "0.99.3",
   "description": "Suivi de dossiers à partir des mails : rattacher les conversations à des dossiers et voir ce qui reste à traiter.",
   "author": "Arnaud",
   "browser_specific_settings": {
     "gecko": {
       "id": "argos@arnaud.local",
+      "update_url": "https://raw.githubusercontent.com/arnaud-lierville/argos-thunderbird/main/updates.json",
       "strict_min_version": "128.0"
     }
   },

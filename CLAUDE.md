@@ -9,6 +9,7 @@ Rattacher les conversations de la messagerie académique à des **dossiers** et 
 **Seule exception** (décidée le 29/11/2026), en lecture de données publiques, sans rien envoyer de l'utilisateur :
 - téléchargement de l'**Annuaire de l'éducation** (data.education.gouv.fr, jeu `fr-en-annuaire-education`, Licence Ouverte), filtré sur l'académie d'Orléans-Tours ; la recherche se fait en local ;
 - **fonds de carte** OpenFreeMap (style Positron, données © OpenStreetMap) : les tuiles chargées révèlent la zone affichée et l'adresse IP, rien d'autre.
+- **mises à jour** (décidé le 30/11/2026) : Thunderbird lit chaque jour `updates.json` sur GitHub (`raw.githubusercontent.com`, dépôt public) et télécharge le `.xpi` depuis les Releases ; « Vérifier maintenant » (Options) lit le même fichier. La requête révèle l'adresse IP et la version de Thunderbird, aucune donnée d'Argos.
 
 ## Concepts
 
@@ -50,6 +51,8 @@ Rattacher les conversations de la messagerie académique à des **dossiers** et 
 | `src/themes.css` | Les trois apparences (native, DSFR, moderne) en variables CSS, plus quelques règles propres à chacune ; polices incluses |
 | `src/apparence.ts` + `public/apparence-init.js` | Applique l'apparence (`data-theme` sur `<html>`) : avant l'affichage depuis `localStorage`, puis recalée sur le réglage `apparence` |
 | `src/icones.ts` | Icônes SVG (tracés Lucide, ISC) : `icone(nom, taille)` |
+| `src/migrations.ts` | Format des données (`SCHEMA_DONNEES`) et migrations, communes au démarrage et à l'import |
+| `scripts/publier.mjs` + `updates.json` | Publication d'une version : `.xpi` + entrée dans `updates.json` (lu par Thunderbird via `update_url`) |
 
 Règles :
 - Les pages ne touchent jamais IndexedDB directement : elles passent par `envoyer()` (messages.ts) et `traiter()` (background.ts).
@@ -57,11 +60,19 @@ Règles :
 - Les API de liste renvoient un tableau en MV2 et un objet `{ messages, id }` en MV3 : passer par `enTableau()`.
 - Permissions : `accountsRead`, `messagesRead`, `scripting`, `menus`, rien d'autre. Le bandeau (`scripting.messageDisplay`) n'exige que `scripting` + `messagesRead` ; `accountsRead` est exigée par `messages.onNewMailReceived`. Aucune permission d'écriture (`messagesModify*`, `messagesUpdate`, `messagesMove`, `messagesDelete`, `compose*`) : l'extension ne modifie, ne déplace, ne supprime ni n'envoie aucun mail. Pas de `storage` (IndexedDB n'en a pas besoin) ni de `tabs` (seul `tab.id` est lu).
 - Apparence (30/11/2026) : trois thèmes au choix dans Options (« Native Thunderbird » par défaut, « Inspirée du DSFR », « Application moderne »). Aucune couleur, police ou taille en dur dans `styles.css` : tout passe par les variables de `themes.css`. Mode sombre (système) pour l'apparence native seulement. Le bandeau reprend les couleurs du thème (polices du système). DSFR : sans la police Marianne ni le bloc-marque (réservés aux sites de l'État). Polices incluses : Inter et Source Sans 3 (OFL 1.1, `@fontsource-variable`, sous-ensemble latin). Icônes : Lucide (ISC), pas d'emoji.
+- Mises à jour et données (30/11/2026) :
+  - l'id `argos@arnaud.local` ne doit **jamais** changer : la base IndexedDB y est liée (un autre id = base vide). Désinstaller efface aussi la base : toujours mettre à jour par-dessus.
+  - Changement de **structure** (store, index) : `DB_VERSION` + `onupgradeneeded` dans `db.ts`. Réorganisation du **contenu** : une migration dans `migrations.ts` (`SCHEMA_DONNEES` + 1), appliquée au démarrage (`migrerSiBesoin`, après une copie, remplacement atomique) et à l'import d'une sauvegarde ancienne (le champ `version` d'une sauvegarde = son format). Ne jamais lire des données sans passer par là.
+  - Copies automatiques (store `instantanes`, base v5, 5 gardées, hors sauvegardes) : avant une mise à jour (`runtime.onUpdateAvailable`), une migration, un import, une restauration. Options : télécharger ou restaurer une copie.
+  - `onUpdateAvailable` a un écouteur, donc Thunderbird n'installe la nouvelle version qu'au prochain démarrage (ou au déchargement de l'arrière-plan) ; « Installer maintenant » appelle `runtime.reload()`. `runtime.requestUpdateCheck` n'existe pas dans Thunderbird : « Vérifier maintenant » lit `updates.json` et renvoie au gestionnaire des modules.
+  - Les requêtes des pages et le suivi des mails attendent `donneesPretes` (migration + préparation) dans background.ts.
 - `messenger` est typé `any` (`src/env.d.ts`) : ajouter des types au fil de l'eau.
 
 ## Versions
 
 Le `version` du manifest n'accepte que des nombres séparés par des points (pas de « -rc.1 »). Convention : les versions candidates de la 1.0 sont `0.99.N` dans le manifest (RC1 = `0.99.1`), `1.0.0-rc.N` dans package.json ; la version finale sera `1.0.0` partout (plus grande que toutes les RC, donc Thunderbird la voit comme une mise à jour).
+
+Publier (à partir de la RC3, la première avec `update_url` ; elle s'installe encore à la main) : changer la version (manifest + package.json), commiter, `npm run publier`, puis suivre les trois étapes qu'il affiche (pousser le code, `gh release create v<version> argos-<version>.xpi`, commiter et pousser `updates.json`).
 
 ## Commandes
 
@@ -71,6 +82,7 @@ npm run build      # → dist/ (à charger dans Thunderbird)
 npm run watch      # rebuild à chaque modification (le bandeau n'est pas inclus : relancer npm run build)
 npm run typecheck
 npm run xpi        # → argos.xpi
+npm run publier    # → argos-<version>.xpi + updates.json (voir Versions)
 ```
 
 Tester : Thunderbird → Outils → Outils de développement → Déboguer les modules → Charger un module temporaire → `dist/manifest.json`. Après chaque build, cliquer « Recharger ». Les erreurs de l'arrière-plan sont dans « Examiner » ; celles des pages dans leur propre console.

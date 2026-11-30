@@ -53,6 +53,23 @@
         <input id="fichier-import" type="file" accept=".json,application/json" hidden>
       </div>
     </section>
+
+    <section aria-labelledby="t-maj">
+      <h2 id="t-maj">Version et mises à jour</h2>
+      <p id="version-argos"></p>
+      <p>Thunderbird vérifie chaque jour s'il existe une nouvelle version d'Argos (publiée sur GitHub) et la télécharge. Elle s'installe au démarrage suivant de Thunderbird. Vos données sont conservées, et une copie en est faite juste avant.</p>
+      <div id="maj-en-attente" class="maj-en-attente" hidden>
+        <p id="texte-en-attente"></p>
+        <button id="installer-maj" type="button">Installer maintenant</button>
+      </div>
+      <div class="boutons">
+        <button id="verifier-maj" type="button" class="secondaire">Vérifier maintenant</button>
+        <span id="statut-maj" class="statut" aria-live="polite"></span>
+      </div>
+      <h3>Copies automatiques des données</h3>
+      <p class="aide-options">Prises avant chaque mise à jour et avant toute réorganisation des données. Les cinq dernières sont gardées dans Thunderbird.</p>
+      <ul id="instantanes" class="instantanes"></ul>
+    </section>
   </main>
   <script type="module" src="./src/options.ts"></script>
 </body>

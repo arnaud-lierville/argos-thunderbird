@@ -1,7 +1,7 @@
-// Page Options : délai de relance, sauvegarde (export / import JSON).
+// Page Options : apparence, relances, annuaire, sauvegarde (export / import JSON), mises à jour.
 
-import { envoyer, type Reglages } from "./messages";
-import { exporter, importerFichier } from "./sauvegarde";
+import { envoyer, type BilanImport, type InfosMiseAJour, type Reglages, type VerificationMiseAJour } from "./messages";
+import { exporter, importerFichier, nomHorodate, telecharger } from "./sauvegarde";
 import { alerte, confirmer, installerInfobulles } from "./ui";
 import { appliquerApparence, installerApparence } from "./apparence";
 import { APPARENCES, type Apparence } from "./types";
@@ -119,6 +119,122 @@ document.getElementById("importer")?.addEventListener("click", () => {
 fichier.addEventListener("change", async () => {
   const f = fichier.files?.[0];
   if (f && (await importerFichier(f))) await charger();
+});
+
+// --- Version et mises à jour --------------------------------------------------------
+
+const statutMaj = document.getElementById("statut-maj") as HTMLElement;
+
+const dateLongue = (iso: string) =>
+  new Date(iso).toLocaleString("fr-FR", { dateStyle: "long", timeStyle: "short" });
+
+async function chargerMisesAJour(): Promise<void> {
+  const infos = await envoyer<InfosMiseAJour>({ type: "infosMiseAJour" });
+  const version = document.getElementById("version-argos") as HTMLElement;
+  version.textContent =
+    `Version installée : ${infos.version}` +
+    (infos.derniere ? ` (mise à jour depuis la ${infos.derniere.de} le ${dateLongue(infos.derniere.le)})` : "");
+  const attente = document.getElementById("maj-en-attente") as HTMLElement;
+  attente.hidden = !infos.enAttente;
+  if (infos.enAttente) {
+    (document.getElementById("texte-en-attente") as HTMLElement).textContent =
+      `La version ${infos.enAttente} est prête. Elle s'installera au prochain démarrage de Thunderbird, ` +
+      "ou tout de suite (les onglets d'Argos se fermeront).";
+  }
+  afficherInstantanes(infos.instantanes);
+}
+
+function afficherInstantanes(liste: InfosMiseAJour["instantanes"]): void {
+  const ul = document.getElementById("instantanes") as HTMLUListElement;
+  if (!liste.length) {
+    const li = document.createElement("li");
+    li.className = "vide";
+    li.textContent = "Aucune copie pour l'instant.";
+    ul.replaceChildren(li);
+    return;
+  }
+  ul.replaceChildren(
+    ...liste.map((i) => {
+      const li = document.createElement("li");
+      const quand = document.createElement("span");
+      quand.className = "quand";
+      quand.textContent = dateLongue(i.le);
+      const raison = document.createElement("small");
+      raison.textContent = `${i.raison} · Argos ${i.versionArgos}`;
+      quand.append(raison);
+
+      const dl = document.createElement("button");
+      dl.type = "button";
+      dl.className = "secondaire";
+      dl.textContent = "Télécharger";
+      dl.addEventListener("click", async () => {
+        try {
+          const s = await envoyer<unknown>({ type: "lireInstantane", id: i.id });
+          telecharger(`${nomHorodate("argos-copie")}.json`, JSON.stringify(s, null, 2), "application/json");
+        } catch (e) {
+          void alerte("Voir la console pour le détail.", "Téléchargement impossible");
+          console.error(e);
+        }
+      });
+
+      const rest = document.createElement("button");
+      rest.type = "button";
+      rest.className = "secondaire";
+      rest.textContent = "Restaurer…";
+      rest.addEventListener("click", async () => {
+        const ok = await confirmer(
+          [
+            `Revenir aux données du ${dateLongue(i.le)} (${i.raison}) ?`,
+            "Toutes les données Argos actuelles seront REMPLACÉES. Une copie des données actuelles est faite d'abord : elle apparaîtra dans cette liste.",
+            "Les mails ne sont pas modifiés.",
+          ].join("\n\n"),
+          { titre: "Restaurer une copie", ok: "Restaurer", danger: true },
+        );
+        if (!ok) return;
+        try {
+          const b = await envoyer<BilanImport>({ type: "restaurerInstantane", id: i.id });
+          await alerte(
+            `${b.domaines} domaine(s), ${b.dossiers} dossier(s), ${b.conversations} conversation(s), ${b.rattachements} rattachement(s).`,
+            "Copie restaurée",
+          );
+          await charger();
+          await chargerMisesAJour();
+        } catch (e) {
+          await alerte(e instanceof Error ? e.message : String(e), "Restauration impossible");
+          console.error(e);
+        }
+      });
+      li.append(quand, dl, rest);
+      return li;
+    }),
+  );
+}
+
+document.getElementById("verifier-maj")?.addEventListener("click", async () => {
+  statutMaj.textContent = "…";
+  try {
+    const v = await envoyer<VerificationMiseAJour>({ type: "verifierMiseAJour" });
+    statutMaj.textContent = v.disponible
+      ? `La version ${v.disponible} est disponible. Thunderbird la téléchargera à sa prochaine vérification ; ` +
+        "pour ne pas attendre : menu Outils → Modules et thèmes → roue dentée → Rechercher des mises à jour."
+      : `Argos est à jour (${v.installee}).`;
+  } catch (e) {
+    statutMaj.textContent = "Vérification impossible (réseau ?) : voir la console";
+    console.error(e);
+  }
+});
+
+document.getElementById("installer-maj")?.addEventListener("click", async () => {
+  const ok = await confirmer("Installer la nouvelle version maintenant ? Les onglets d'Argos vont se fermer.", {
+    titre: "Installer la mise à jour",
+    ok: "Installer",
+  });
+  if (ok) await envoyer({ type: "installerMiseAJour" });
+});
+
+chargerMisesAJour().catch((e) => {
+  statutMaj.textContent = "Erreur : voir la console";
+  console.error(e);
 });
 
 charger().catch((e) => {

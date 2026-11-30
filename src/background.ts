@@ -2,6 +2,7 @@
 // suivi automatique des conversations.
 
 import {
+  ajouterInstantane,
   findConversationByMessageId,
   get,
   getAll,
@@ -13,6 +14,7 @@ import {
   toutLire,
   toutRemplacer,
   type Donnees,
+  type Instantane,
 } from "./db";
 import type {
   Avis,
@@ -29,6 +31,8 @@ import type {
   Protagoniste,
   ProtagonistesDuDossier,
   FilConversation,
+  InfosMiseAJour,
+  VerificationMiseAJour,
   Reglages,
   ResumeDossier,
   Sauvegarde,
@@ -37,6 +41,7 @@ import type {
   Requete,
   VueAujourdhui,
 } from "./messages";
+import { CLE_SCHEMA, SCHEMA_DONNEES, comparerVersions, migrerDonnees } from "./migrations";
 import { assurerDossierGeneral, preparerDonnees } from "./seed";
 import { APPARENCE_DEFAUT, APPARENCES, DELAI_RELANCE_JOURS_DEFAUT, SEUIL_DIFFUSION_DEFAUT } from "./types";
 import type { Apparence, ChampPropre, Contact, Conversation, Domaine, Dossier, Etablissement, Rattachement } from "./types";
@@ -49,8 +54,16 @@ const MENU_RATTACHER = "argos-rattacher";
 // Démarrage
 // ---------------------------------------------------------------------------
 
+/**
+ * Données prêtes : migrées au format actuel puis complétées (domaines initiaux, dossiers Général).
+ * Les requêtes des pages et le suivi des mails attendent cette promesse.
+ */
+const donneesPretes: Promise<void> = migrerSiBesoin()
+  .then(preparerDonnees)
+  .catch((e) => console.error("Argos : préparation des données", e));
+
 async function demarrer(): Promise<void> {
-  await preparerDonnees();
+  await donneesPretes;
   await creerEspace();
   await enregistrerBandeau();
   // Établissements : premier téléchargement, puis une fois par mois (sans bloquer le démarrage).
@@ -90,12 +103,23 @@ async function enregistrerBandeau(): Promise<void> {
   }
 }
 
-messenger.runtime.onInstalled.addListener(() => {
+messenger.runtime.onInstalled.addListener((details: { reason: string; previousVersion?: string }) => {
   messenger.menus.create({
     id: MENU_RATTACHER,
     title: "Rattacher à un dossier…",
     contexts: ["message_list"],
   });
+  if (details.reason === "update" && details.previousVersion) {
+    void noterMiseAJour(details.previousVersion).catch((e) => console.error("Argos : mise à jour", e));
+  }
+});
+
+// Thunderbird a téléchargé une nouvelle version d'Argos. Sans réponse de notre part, il l'installe
+// en rechargeant l'extension, ce qui fermerait les onglets d'Argos en cours d'usage : on la garde
+// pour le prochain démarrage de Thunderbird (ou « Installer maintenant » dans Options),
+// après une copie des données.
+messenger.runtime.onUpdateAvailable.addListener((details: { version: string }) => {
+  void preparerMiseAJour(details.version).catch((e) => console.error("Argos : mise à jour disponible", e));
 });
 
 /** Mails sélectionnés au clic droit, en attendant que la fenêtre de rattachement les lise. */
@@ -548,6 +572,7 @@ async function pourChaqueMessage<T>(liste: unknown, action: (m: T) => Promise<vo
 
 // Mails reçus (boîtes de réception et dossiers normaux).
 messenger.messages.onNewMailReceived.addListener(async (_folder: unknown, liste: unknown) => {
+  await donneesPretes;
   const moi = await adressesUtilisateur();
   await pourChaqueMessage<{ id: number; author: string }>(liste, (m) =>
     // Un mail de soi-même arrivé en réception (copie, liste de diffusion) compte comme un envoi.
@@ -577,7 +602,8 @@ async function verifierEnvoyes(folderId: string): Promise<void> {
 
 messenger.folders.onFolderInfoChanged.addListener((folder: { id: string; specialUse?: string[] }) => {
   if (!folder.specialUse?.includes("sent")) return;
-  verifierEnvoyes(folder.id).catch((e) => console.error("Argos : suivi des envois", e));
+  donneesPretes
+    .then(() => verifierEnvoyes(folder.id)).catch((e) => console.error("Argos : suivi des envois", e));
 });
 
 // ---------------------------------------------------------------------------
@@ -703,12 +729,33 @@ async function traiter(req: Requete, sender: { tab?: { id: number } }): Promise<
     case "exporter": {
       const sauvegarde: Sauvegarde = {
         format: "argos",
-        version: 1,
+        version: SCHEMA_DONNEES,
         exporteLe: new Date().toISOString(),
         donnees: await toutLire(),
       };
       return sauvegarde;
     }
+
+    case "infosMiseAJour":
+      return infosMiseAJour();
+
+    case "verifierMiseAJour":
+      return verifierMiseAJour();
+
+    case "installerMiseAJour":
+      // Recharge l'extension : Thunderbird installe la version en attente (les onglets d'Argos se ferment).
+      setTimeout(() => messenger.runtime.reload(), 100);
+      return true;
+
+    case "lireInstantane": {
+      const i = await get("instantanes", req.id);
+      if (!i) throw new Error("Copie introuvable");
+      const sauvegarde: Sauvegarde = { format: "argos", version: i.schema, exporteLe: i.le, donnees: i.donnees };
+      return sauvegarde;
+    }
+
+    case "restaurerInstantane":
+      return restaurerInstantane(req.id);
 
     case "importer":
       return importer(req.contenu);
@@ -1375,6 +1422,127 @@ async function lireReglages(): Promise<Reglages> {
 }
 
 // ---------------------------------------------------------------------------
+// Mises à jour d'Argos et format des données
+// ---------------------------------------------------------------------------
+
+/** Liste des versions publiées (même adresse que update_url dans le manifest). */
+const URL_MISES_A_JOUR = "https://raw.githubusercontent.com/arnaud-lierville/argos-thunderbird/main/updates.json";
+
+function versionArgos(): string {
+  return messenger.runtime.getManifest().version as string;
+}
+
+async function reglage(cle: string): Promise<unknown> {
+  return (await get("reglages", cle))?.valeur;
+}
+
+/** Copie complète des données, gardée dans la base (les 5 dernières). */
+async function prendreInstantane(raison: string): Promise<void> {
+  const i: Instantane = {
+    id: newId(),
+    le: new Date().toISOString(),
+    raison,
+    versionArgos: versionArgos(),
+    schema: SCHEMA_DONNEES,
+    donnees: await toutLire(),
+  };
+  await ajouterInstantane(i);
+}
+
+/**
+ * Au démarrage : met la base locale au format actuel des données, après une copie.
+ * Une base sans marque de format est au format 1 (antérieure aux migrations, ou toute neuve).
+ */
+async function migrerSiBesoin(): Promise<void> {
+  const marque = await reglage(CLE_SCHEMA);
+  const depuis = typeof marque === "number" ? marque : 1;
+  if (depuis === SCHEMA_DONNEES) {
+    if (marque === undefined) await put("reglages", { cle: CLE_SCHEMA, valeur: SCHEMA_DONNEES });
+    return;
+  }
+  if (depuis > SCHEMA_DONNEES) {
+    // Retour à une version plus ancienne d'Argos : on ne touche à rien.
+    console.error(`Argos : données au format ${depuis}, plus récent que cette version (${SCHEMA_DONNEES}).`);
+    return;
+  }
+  await prendreInstantane(`avant la migration des données (format ${depuis} → ${SCHEMA_DONNEES})`);
+  // Remplacement atomique : si une écriture échoue, la base reste au format précédent.
+  await toutRemplacer(migrerDonnees(await toutLire(), depuis));
+}
+
+/** Nouvelle version téléchargée par Thunderbird : copie des données, puis attente du redémarrage. */
+async function preparerMiseAJour(nouvelle: string): Promise<void> {
+  await donneesPretes;
+  if ((await reglage("majEnAttente")) === nouvelle) return; // déjà préparée
+  await prendreInstantane(`avant la mise à jour ${versionArgos()} → ${nouvelle}`);
+  await put("reglages", { cle: "majEnAttente", valeur: nouvelle });
+}
+
+/** Juste après l'installation d'une nouvelle version. */
+async function noterMiseAJour(precedente: string): Promise<void> {
+  await donneesPretes;
+  await put("reglages", {
+    cle: "derniereMiseAJour",
+    valeur: { de: precedente, vers: versionArgos(), le: new Date().toISOString() },
+  });
+  await remove("reglages", "majEnAttente");
+  console.info(`Argos : mis à jour de ${precedente} en ${versionArgos()}`);
+}
+
+async function infosMiseAJour(): Promise<InfosMiseAJour> {
+  const version = versionArgos();
+  const derniere = (await reglage("derniereMiseAJour")) as InfosMiseAJour["derniere"] | undefined;
+  const attente = await reglage("majEnAttente");
+  const instantanes = (await getAll("instantanes"))
+    .sort((a, b) => b.le.localeCompare(a.le))
+    .map(({ id, le, raison, versionArgos }) => ({ id, le, raison, versionArgos }));
+  return {
+    version,
+    derniere: derniere ?? null,
+    // Une marque restée d'avant (import, version installée à la main) ne compte plus.
+    enAttente: typeof attente === "string" && comparerVersions(attente, version) > 0 ? attente : null,
+    instantanes,
+  };
+}
+
+/**
+ * Lit la liste des versions publiées. Thunderbird fait la même vérification chaque jour ;
+ * l'installation reste la sienne (une extension ne peut pas la déclencher).
+ */
+async function verifierMiseAJour(): Promise<VerificationMiseAJour> {
+  const installee = versionArgos();
+  const rep = await fetch(URL_MISES_A_JOUR, { credentials: "omit", cache: "no-store" });
+  if (!rep.ok) throw new Error(`Liste des versions inaccessible (${rep.status}).`);
+  const json = (await rep.json()) as {
+    addons?: Record<string, { updates?: { version: string; applications?: { gecko?: { strict_min_version?: string } } }[] }>;
+  };
+  const id = messenger.runtime.id as string;
+  const tb = ((await messenger.runtime.getBrowserInfo()) as { version: string }).version;
+  const compatibles = (json.addons?.[id]?.updates ?? []).filter((u) => {
+    const min = u.applications?.gecko?.strict_min_version;
+    return !min || comparerVersions(tb, min) >= 0;
+  });
+  const plusRecente = compatibles.map((u) => u.version).sort(comparerVersions).at(-1);
+  return { installee, disponible: plusRecente && comparerVersions(plusRecente, installee) > 0 ? plusRecente : null };
+}
+
+/** Revient à une copie automatique (après une copie de l'état actuel). */
+async function restaurerInstantane(id: string): Promise<BilanImport> {
+  const i = await get("instantanes", id);
+  if (!i) throw new Error("Copie introuvable");
+  const donnees = migrerDonnees(i.donnees, i.schema);
+  await prendreInstantane("avant une restauration");
+  await toutRemplacer(donnees);
+  await preparerDonnees();
+  return {
+    domaines: donnees.domaines.length,
+    dossiers: donnees.dossiers.length,
+    conversations: donnees.conversations.length,
+    rattachements: donnees.rattachements.length,
+  };
+}
+
+// ---------------------------------------------------------------------------
 // Import d'une sauvegarde
 // ---------------------------------------------------------------------------
 
@@ -1384,7 +1552,12 @@ function verifierSauvegarde(contenu: unknown): Donnees {
   if (!s || typeof s !== "object" || s.format !== "argos") {
     throw new Error("Ce fichier n'est pas une sauvegarde Argos.");
   }
-  if (s.version !== 1) throw new Error(`Version de sauvegarde non prise en charge : ${String(s.version)}.`);
+  if (typeof s.version !== "number" || !Number.isInteger(s.version) || s.version < 1) {
+    throw new Error(`Version de sauvegarde non prise en charge : ${String(s.version)}.`);
+  }
+  if (s.version > SCHEMA_DONNEES) {
+    throw new Error("Cette sauvegarde vient d'une version plus récente d'Argos. Mettez Argos à jour avant de l'importer.");
+  }
   const d = s.donnees;
   const tableau = (nom: string, v: unknown): Record<string, unknown>[] => {
     if (!Array.isArray(v)) throw new Error(`Sauvegarde incomplète : « ${nom} » manque.`);
@@ -1431,11 +1604,14 @@ function verifierSauvegarde(contenu: unknown): Donnees {
 }
 
 async function importer(contenu: unknown): Promise<BilanImport> {
-  const donnees = verifierSauvegarde(contenu);
+  // Les vérifications portent sur le format actuel : quand le format changera, migrer d'abord
+  // les données brutes, puis vérifier (voir migrations.ts).
+  const donnees = migrerDonnees(verifierSauvegarde(contenu), (contenu as Sauvegarde).version);
   // Les données importées remplacent tout : ne pas recréer les domaines initiaux ensuite.
   if (!donnees.reglages.some((r) => r.cle === "initialise")) {
     donnees.reglages.push({ cle: "initialise", valeur: new Date().toISOString() });
   }
+  await prendreInstantane("avant un import");
   await toutRemplacer(donnees);
   // Mise à niveau éventuelle d'une sauvegarde ancienne (dossier Général, rattachements au domaine seul).
   await preparerDonnees();
@@ -1589,5 +1765,5 @@ async function ouvrirOnglet(): Promise<void> {
 }
 
 messenger.runtime.onMessage.addListener((req: Requete, sender: { tab?: { id: number } }) =>
-  traiter(req, sender),
+  donneesPretes.then(() => traiter(req, sender)),
 );
