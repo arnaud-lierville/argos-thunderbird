@@ -71,9 +71,31 @@ Règles :
 
 ## Versions
 
-Le `version` du manifest n'accepte que des nombres séparés par des points (pas de « -rc.1 »). Convention : les versions candidates de la 1.0 sont `0.99.N` dans le manifest (RC1 = `0.99.1`), `1.0.0-rc.N` dans package.json ; la version finale sera `1.0.0` partout (plus grande que toutes les RC, donc Thunderbird la voit comme une mise à jour).
+Numéros selon SemVer, `MAJEUR.MINEUR.CORRECTIF` :
+- **correctif** (1.0.1) : corrections seules, rien de nouveau ;
+- **mineur** (1.1.0) : nouvelles fonctions, compatibles (les données sont migrées sans perte) ;
+- **majeur** (2.0.0) : rupture (ex. une sauvegarde exportée ne peut plus être relue par l'ancienne version, une fonction retirée).
 
-Publier (à partir de la RC3, la première avec `update_url` ; elle s'installe encore à la main) : changer la version (manifest + package.json), commiter, `npm run publier`, puis suivre les trois étapes qu'il affiche (pousser le code, Release GitHub `v<version>` avec `argos-<version>.xpi`, commiter et pousser `updates.json`).
+Versions candidates (RC) : `X.Y.Z-rc.N` dans package.json et le CHANGELOG. Le `version` du manifest n'accepte que 1 à 4 nombres séparés par des points (pas de « -rc.1 ») et doit **augmenter** à chaque publication (Thunderbird compare les nombres). Équivalent manifest d'une RC : la version précédente suivie de `.99.N`, qui reste en dessous de la version finale :
+
+| package.json / CHANGELOG | manifest | tag Git / Release |
+| --- | --- | --- |
+| `1.0.0-rc.N` | `0.99.N` (déjà publiées) | `v0.99.N` (pre-release) |
+| `1.0.0` | `1.0.0` | `v1.0.0` |
+| `1.0.1` | `1.0.1` | `v1.0.1` |
+| `1.1.0-rc.N` | `1.0.99.N` | `v1.0.99.N` (pre-release) |
+| `2.0.0-rc.N` | `1.99.99.N` | `v1.99.99.N` (pre-release) |
+
+Le tag et le nom du `.xpi` suivent toujours le manifest (c'est lui que `updates.json` référence). Un correctif n'a pas besoin de RC. Une RC sert à tester avant de diffuser : tous les Thunderbird qui ont Argos la reçoivent (pas de canal « bêta » séparé).
+
+**CHANGELOG.md** (Keep a Changelog, en français) : chaque changement visible va dans `[Non publié]` au moment où il est commité (rubriques Ajouté, Modifié, Corrigé, Retiré, Données, Confidentialité). À la publication, `[Non publié]` devient `[<version package.json>] — <date> (manifest <version>)` ; `npm run publier` refuse de publier sans cette section et affiche les notes à coller dans la Release.
+
+Publier (depuis la RC3, la première avec `update_url`) :
+1. CHANGELOG + version (manifest + package.json), commiter, fusionner ;
+2. `npm run publier` (construit `argos-<version>.xpi`, met à jour `updates.json`) ;
+3. pousser le code ;
+4. Release GitHub `v<version manifest>` avec le `.xpi`, notes du CHANGELOG, « pre-release » pour une RC, **Publish** (pas brouillon) ;
+5. seulement ensuite : commiter et pousser `updates.json` (sinon Thunderbird trouve l'annonce avant le fichier : 404, il réessaie le lendemain). Ne pas reconstruire le `.xpi` entre 2 et 4 (empreinte dans `updates.json`).
 
 ## Commandes
 

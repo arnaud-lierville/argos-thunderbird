@@ -1,0 +1,64 @@
+# Journal des modifications
+
+Toutes les évolutions notables d'Argos, de la plus récente à la plus ancienne.
+
+Format inspiré de [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/) ; numéros de version selon [SemVer](https://semver.org/lang/fr/) (voir « Versions » dans CLAUDE.md). Chaque titre donne la version (celle de `package.json`), sa date et, entre parenthèses, la version vue par Thunderbird (manifest) quand elle diffère.
+
+Rubriques : **Ajouté**, **Modifié**, **Corrigé**, **Retiré**, **Données** (format, migrations : ce qui touche vos données), **Confidentialité** (ce qui sort de l'ordinateur, permissions).
+
+## [Non publié]
+
+### Modifié
+- Options : la section « Version et mises à jour » se rafraîchit quand on revient sur l'onglet, et signale une mise à jour installée depuis l'ouverture de la page.
+
+## [1.0.0-rc.4] — 2026-11-30 (manifest 0.99.4)
+
+Version de test de la mise à jour automatique (0.99.3 → 0.99.4), sans autre changement.
+
+## [1.0.0-rc.3] — 2026-11-30 (manifest 0.99.3)
+
+Première version qui se met à jour seule. Elle s'installe encore à la main, par-dessus la RC2.
+
+### Ajouté
+- Mises à jour automatiques : Thunderbird vérifie chaque jour la liste des versions publiées sur GitHub et installe la nouvelle.
+- Options, section « Version et mises à jour » : version installée, « Vérifier maintenant », « Installer maintenant » quand une version attend.
+- Copies automatiques des données (les cinq dernières) avant une mise à jour, une migration, un import ou une restauration ; chacune peut être téléchargée ou restaurée depuis Options.
+
+### Modifié
+- Apparence moderne : couleur d'accent vert sapin à la place du violet.
+
+### Données
+- Base locale en version 5 (store des copies automatiques).
+- Numéro de format des données et migrations : appliquées au démarrage d'une nouvelle version et à l'import d'une sauvegarde ancienne. Une sauvegarde venant d'une version plus récente d'Argos est refusée.
+
+### Confidentialité
+- Nouvelle connexion : la liste des versions (`updates.json`) et le fichier de la mise à jour sont lus sur GitHub. Cela révèle l'adresse IP et la version de Thunderbird, aucune donnée d'Argos. Aucune nouvelle permission.
+
+## [1.0.0-rc.2] — 2026-11-30 (manifest 0.99.2)
+
+### Ajouté
+- Annuaire des personnes : une fiche par adresse, collectée dans les mails suivis (expéditeur, À, Cc), rôles, protagonistes de chaque dossier, recherche, export CSV et vCard.
+- Annuaire des établissements de l'académie d'Orléans-Tours (second degré et services), reconnaissance des adresses `ce.<UAI>`, champ propre de type « Établissement ».
+- Carte des établissements.
+- Fils de conversation en arbre (qui répond à qui).
+- Lecture complète d'un mail dans l'onglet, sans l'ouvrir ailleurs : en-têtes, texte, message cité repliable, pièces jointes.
+- Renommer un dossier.
+- Trois apparences au choix dans Options : Native Thunderbird (avec mode sombre), inspirée du DSFR, moderne. Icônes SVG à la place des caractères spéciaux.
+
+### Retiré
+- Le message « N mails cités dans le fil ne sont pas dans votre messagerie » : il s'agissait des brouillons enregistrés par le webmail, pas de mails perdus.
+
+### Confidentialité
+- Connexions en lecture de données publiques : Annuaire de l'éducation (data.education.gouv.fr) et fonds de carte OpenFreeMap.
+
+## [1.0.0-rc.1] — 2026-11-29 (manifest 0.99.1)
+
+Première version candidate.
+
+### Ajouté
+- Domaines (RPDM2, Labomaths, PPCR) et dossiers, avec champs propres à chaque domaine ; dossier « Général » par domaine pour les conversations à attribuer.
+- Rattachement d'une conversation entière à un ou plusieurs dossiers, avec un état (À traiter, En attente, Pour info, Fait) : bouton et raccourci Ctrl+Maj+D, clic droit sur une sélection de mails.
+- Bandeau en haut de chaque mail : dossiers, état modifiable, lien vers la fiche.
+- Onglet « Dossiers » : vue Aujourd'hui (à traiter, relances), arbre des domaines et dossiers, fiche éditable, fil des mails, déplacement et retrait de conversations, suppression de dossiers et de domaines.
+- Suivi automatique : un mail reçu repasse la conversation « À traiter », un envoi la passe « En attente ».
+- Options : délai de relance, export et import de toutes les données (JSON).

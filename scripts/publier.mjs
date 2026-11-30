@@ -1,5 +1,6 @@
 // Prépare la publication d'une version d'Argos :
 //   - vérifie que les versions du manifest et de package.json concordent ;
+//   - vérifie que CHANGELOG.md a une section pour cette version (ses notes servent à la Release) ;
 //   - construit argos-<version>.xpi ;
 //   - ajoute (ou remplace) la version dans updates.json, lu chaque jour par Thunderbird.
 // Ne commite, ne pousse et ne publie rien : les commandes à lancer sont affichées à la fin.
@@ -18,13 +19,40 @@ const version = manifest.version;
 const id = manifest.browser_specific_settings.gecko.id;
 const tbMin = manifest.browser_specific_settings.gecko.strict_min_version;
 
-// Convention (CLAUDE.md, « Versions ») : RC N = 0.99.N dans le manifest, 1.0.0-rc.N dans package.json.
-const rc = /^0\.99\.(\d+)$/.exec(version);
-const attendu = rc ? `1.0.0-rc.${rc[1]}` : version;
-if (paquet.version !== attendu) {
-  console.error(`Versions discordantes : manifest ${version}, package.json ${paquet.version} (attendu ${attendu}).`);
+// Convention (CLAUDE.md, « Versions ») : la version du manifest qui correspond à celle de package.json.
+function manifestAttendu(v) {
+  const m = /^(\d+)\.(\d+)\.(\d+)(?:-rc\.(\d+))?$/.exec(v);
+  if (!m) return null;
+  const [X, Y, Z, N] = [m[1], m[2], m[3], m[4]].map((x) => (x === undefined ? undefined : Number(x)));
+  if (N === undefined) return `${X}.${Y}.${Z}`;
+  if (Z !== 0) return null; // un correctif n'a pas de RC
+  if (X === 1 && Y === 0) return `0.99.${N}`; // RC de la 1.0 (déjà publiées ainsi)
+  if (Y > 0) return `${X}.${Y - 1}.99.${N}`;
+  return `${X - 1}.99.99.${N}`;
+}
+const attendu = manifestAttendu(paquet.version);
+if (!attendu) {
+  console.error(`Version de package.json non conforme : ${paquet.version} (X.Y.Z ou X.Y.0-rc.N).`);
   process.exit(1);
 }
+if (version !== attendu) {
+  console.error(`Versions discordantes : package.json ${paquet.version} → manifest attendu ${attendu}, trouvé ${version}.`);
+  process.exit(1);
+}
+const rc = paquet.version.includes("-rc.");
+
+// Notes de version : la section « ## [<version package.json>] » de CHANGELOG.md.
+const journal = readFileSync("CHANGELOG.md", "utf8");
+const echappee = paquet.version.replace(/[.]/g, "\\.");
+const section = new RegExp(`^## \\[${echappee}\\][^\\n]*\\n([\\s\\S]*?)(?=^## \\[|(?![\\s\\S]))`, "m").exec(journal);
+if (!section || !section[1].trim()) {
+  console.error(
+    `CHANGELOG.md n'a pas de section « ## [${paquet.version}] » (ou elle est vide).\n` +
+      "Renommer « [Non publié] » en « [" + paquet.version + "] — <date> (manifest " + version + ") » avant de publier.",
+  );
+  process.exit(1);
+}
+const notes = section[1].trim();
 
 function comparer(a, b) {
   const pa = a.split(".").map(Number);
@@ -67,7 +95,14 @@ ${xpi} construit, ${FICHIER_MAJ} mis à jour (sha256 ${empreinte.slice(0, 12)}�
 
 Pour publier, dans cet ordre (le .xpi doit être en ligne avant que Thunderbird lise updates.json) :
   1. git push                      # le code de la version
-  2. GitHub → Releases → Draft a new release : tag v${version} (cible main), titre « Argos ${version} »,
-     joindre ${xpi}, Publish release   (ou : gh release create v${version} ${xpi} --title "Argos ${version}")
-  3. git add ${FICHIER_MAJ} && git commit -m "Publication ${version}" && git push
+  2. GitHub → Releases → Draft a new release : tag v${version} (cible main), titre « Argos ${paquet.version} »,
+     description = les notes ci-dessous, joindre ${xpi}${rc ? ", cocher « Set as a pre-release »" : ""}, Publish release
+     (pas « Save draft » : un brouillon n'est pas téléchargeable, Thunderbird échouerait)
+  3. Seulement une fois la Release publiée (le lien du .xpi doit répondre) :
+     git add ${FICHIER_MAJ} && git commit -m "Publication ${version}" && git push
+     Ne pas reconstruire le .xpi entre-temps : son empreinte est dans ${FICHIER_MAJ}.
+
+----- Notes de version (CHANGELOG.md) -----
+${notes}
+-------------------------------------------
 `);
