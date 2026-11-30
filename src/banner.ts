@@ -22,7 +22,7 @@ interface Palette {
 const PALETTES: Record<Apparence, Palette> = {
   native: { police: "system-ui,-apple-system,'Segoe UI',sans-serif", fond: "#F0F0F4", texte: "#15141A", gris: "#5B5B66", accent: "#0061E0", bord: "#8F8F9D", rayon: "4px", pilule: "4px" },
   dsfr: { police: "'Source Sans 3','Source Sans Pro',system-ui,sans-serif", fond: "#F6F6F6", texte: "#161616", gris: "#666666", accent: "#000091", bord: "#000091", rayon: "0", pilule: "16px" },
-  moderne: { police: "Inter,system-ui,sans-serif", fond: "#F5F5F4", texte: "#1C1917", gris: "#57534E", accent: "#4F46E5", bord: "#D6D3D1", rayon: "8px", pilule: "20px" },
+  moderne: { police: "Inter,system-ui,sans-serif", fond: "#F5F5F4", texte: "#1C1917", gris: "#57534E", accent: "#0F766E", bord: "#D6D3D1", rayon: "8px", pilule: "20px" },
 };
 /** [texte, fond, bord] de chaque état. */
 const COULEURS_ETAT: Record<EtatRattachement, [string, string, string]> = {
