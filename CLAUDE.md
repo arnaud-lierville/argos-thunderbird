@@ -72,7 +72,7 @@ Règles :
 
 Le `version` du manifest n'accepte que des nombres séparés par des points (pas de « -rc.1 »). Convention : les versions candidates de la 1.0 sont `0.99.N` dans le manifest (RC1 = `0.99.1`), `1.0.0-rc.N` dans package.json ; la version finale sera `1.0.0` partout (plus grande que toutes les RC, donc Thunderbird la voit comme une mise à jour).
 
-Publier (à partir de la RC3, la première avec `update_url` ; elle s'installe encore à la main) : changer la version (manifest + package.json), commiter, `npm run publier`, puis suivre les trois étapes qu'il affiche (pousser le code, `gh release create v<version> argos-<version>.xpi`, commiter et pousser `updates.json`).
+Publier (à partir de la RC3, la première avec `update_url` ; elle s'installe encore à la main) : changer la version (manifest + package.json), commiter, `npm run publier`, puis suivre les trois étapes qu'il affiche (pousser le code, Release GitHub `v<version>` avec `argos-<version>.xpi`, commiter et pousser `updates.json`).
 
 ## Commandes
 

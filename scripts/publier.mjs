@@ -67,6 +67,7 @@ ${xpi} construit, ${FICHIER_MAJ} mis à jour (sha256 ${empreinte.slice(0, 12)}�
 
 Pour publier, dans cet ordre (le .xpi doit être en ligne avant que Thunderbird lise updates.json) :
   1. git push                      # le code de la version
-  2. gh release create v${version} ${xpi} --title "Argos ${version}" --notes "…"
+  2. GitHub → Releases → Draft a new release : tag v${version} (cible main), titre « Argos ${version} »,
+     joindre ${xpi}, Publish release   (ou : gh release create v${version} ${xpi} --title "Argos ${version}")
   3. git add ${FICHIER_MAJ} && git commit -m "Publication ${version}" && git push
 `);
