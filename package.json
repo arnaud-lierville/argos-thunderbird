@@ -1,6 +1,6 @@
 {
   "name": "argos-thunderbird",
-  "version": "1.0.0-rc.1",
+  "version": "1.0.0-rc.2",
   "private": true,
   "description": "Argos — extension Thunderbird de suivi de dossiers à partir des mails",
   "type": "module",
@@ -8,7 +8,7 @@
     "build": "vite build && vite build -c vite.banner.config.ts",
     "watch": "vite build --watch",
     "typecheck": "tsc --noEmit",
-    "xpi": "npm run build && cd dist && zip -qr ../argos.xpi ."
+    "xpi": "npm run build && rm -f argos.xpi && cd dist && zip -qr ../argos.xpi ."
   },
   "devDependencies": {
     "@types/node": "^22.20.7",
