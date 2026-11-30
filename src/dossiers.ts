@@ -21,7 +21,9 @@ import {
   type VueAujourdhui,
 } from "./messages";
 import { nomHorodate, telecharger } from "./sauvegarde";
+import { icone, type NomIcone } from "./icones";
 import { alerte, confirmer, installerInfobulles } from "./ui";
+import { installerApparence } from "./apparence";
 import {
   ETATS_RATTACHEMENT,
   type ChampPropre,
@@ -84,6 +86,12 @@ let selection: string | "aujourdhui" = "aujourdhui";
 /** Numéro du dernier affichage demandé : une réponse arrivée en retard est ignorée. */
 let tour = 0;
 
+/** Ajoute une icône au début d'un élément (bouton icône seule ou avec libellé). */
+function avecIcone<T extends HTMLElement>(e: T, nom: NomIcone, taille = 16): T {
+  e.prepend(icone(nom, taille));
+  return e;
+}
+
 function el<K extends keyof HTMLElementTagNameMap>(tag: K, cls = "", txt = ""): HTMLElementTagNameMap[K] {
   const e = document.createElement(tag);
   if (cls) e.className = cls;
@@ -135,11 +143,12 @@ function ligneConversation(l: LigneConversation, opts: { dossier: boolean; relan
   fil.id = `fil-${l.id}`;
 
   const haut = el("div", "conv-haut");
-  const deplier = el("button", "deplier", "▸");
+  const deplier = el("button", "deplier");
+  deplier.append(icone("droite", 14));
   deplier.title = "Afficher les mails de la conversation";
   deplier.setAttribute("aria-controls", fil.id);
   const basculer = (ouvert: boolean) => {
-    deplier.textContent = ouvert ? "▾" : "▸";
+    deplier.replaceChildren(icone(ouvert ? "bas" : "droite", 14));
     deplier.setAttribute("aria-expanded", String(ouvert));
     deplier.setAttribute("aria-label", ouvert ? "Replier le fil" : "Déplier le fil");
     fil.hidden = !ouvert;
@@ -183,6 +192,7 @@ function ligneConversation(l: LigneConversation, opts: { dossier: boolean; relan
   for (const e of ETATS_RATTACHEMENT) {
     const b = el("button", e.id === l.etat ? "etat actif" : "etat", e.label);
     b.setAttribute("aria-pressed", String(e.id === l.etat));
+    b.dataset.etat = e.id;
     b.addEventListener("click", () => changerEtat(l, e.id));
     etats.append(b);
   }
@@ -194,7 +204,7 @@ function ligneConversation(l: LigneConversation, opts: { dossier: boolean; relan
   deplacer.addEventListener("click", () => ouvrirDeplacer(l));
   actions.append(deplacer);
   const nomCible = domaineDuGeneral(l.dossierId) ? (l.domaine?.nom ?? "ce domaine") : (l.dossier?.nom ?? "ce dossier");
-  const retirer = el("button", "retirer", "×");
+  const retirer = avecIcone(el("button", "retirer"), "x", 14);
   retirer.title = `Retirer de ${nomCible}`;
   retirer.setAttribute("aria-label", `Retirer de ${nomCible}`);
   retirer.addEventListener("click", () => detacher(l, nomCible));
@@ -263,7 +273,11 @@ async function remplirContenu(headerMessageId: string, zone: HTMLElement): Promi
   }
   if (c.piecesJointes.length) {
     const ul = el("ul", "fil-pj");
-    for (const pj of c.piecesJointes) ul.append(el("li", "", `📎 ${pj.nom} (${taille(pj.taille)})`));
+    for (const pj of c.piecesJointes) {
+      const li = el("li", "", ` ${pj.nom} (${taille(pj.taille)})`);
+      li.prepend(icone("trombone", 13));
+      ul.append(li);
+    }
     elements.push(ul);
   }
   if (c.images) {
@@ -272,8 +286,8 @@ async function remplirContenu(headerMessageId: string, zone: HTMLElement): Promi
         "p",
         "vide fil-note",
         c.images === 1
-          ? "1 image dans ce mail : ↗ pour la voir dans Thunderbird."
-          : `${c.images} images dans ce mail : ↗ pour les voir dans Thunderbird.`,
+          ? "1 image dans ce mail : bouton « Ouvrir dans Thunderbird » pour la voir."
+          : `${c.images} images dans ce mail : bouton « Ouvrir dans Thunderbird » pour les voir.`,
       ),
     );
   }
@@ -329,7 +343,7 @@ async function afficherFil(l: LigneConversation, fil: HTMLElement): Promise<void
     b.title = "Lire ce mail ici";
     b.setAttribute("aria-expanded", "false");
 
-    const ouvrir = el("button", "fil-ouvrir", "↗");
+    const ouvrir = avecIcone(el("button", "fil-ouvrir"), "externe", 14);
     ouvrir.title = "Ouvrir dans Thunderbird";
     ouvrir.setAttribute("aria-label", "Ouvrir dans Thunderbird");
     ouvrir.addEventListener("click", async () => {
@@ -420,7 +434,7 @@ async function ouvrir(l: LigneConversation, li: HTMLElement): Promise<void> {
 function titreRenommable(d: Dossier): HTMLElement {
   const bloc = el("div", "titre-dossier");
   const h1 = el("h1", "", d.nom);
-  const crayon = el("button", "renommer", "✎");
+  const crayon = avecIcone(el("button", "renommer"), "crayon", 16);
   crayon.title = "Renommer le dossier";
   crayon.setAttribute("aria-label", "Renommer le dossier");
   bloc.append(h1, crayon);
@@ -628,7 +642,7 @@ function afficherArbre(): void {
     p.style.background = dom.couleur;
     titre.append(p, document.createTextNode(dom.nom));
     titre.addEventListener("click", () => choisir(cle));
-    const plus = el("button", "plus-domaine", "+");
+    const plus = avecIcone(el("button", "plus-domaine"), "plus", 15);
     plus.title = `Nouveau dossier dans ${dom.nom}`;
     plus.setAttribute("aria-label", `Nouveau dossier dans ${dom.nom}`);
     plus.addEventListener("click", () => ouvrirNouveau({ domaineId: dom.id, nom: "" }));
@@ -843,6 +857,7 @@ function afficherFiche(d: Dossier, convs: LigneConversation[]): void {
   etats.setAttribute("aria-label", "État du dossier");
   for (const e of ETATS_DOSSIER) {
     const b = el("button", e.id === d.etat ? "etat actif" : "etat", e.label);
+    b.dataset.etat = e.id;
     b.setAttribute("aria-pressed", String(e.id === d.etat));
     b.addEventListener("click", async () => {
       if (e.id === d.etat) return;
@@ -1321,7 +1336,7 @@ function sectionProtagonistes(d: Dossier): HTMLElement {
           const tr = el("tr");
           const tdNom = el("td");
           tdNom.append(lienContact(p.contact));
-          const retirer = el("button", "retirer", "×");
+          const retirer = avecIcone(el("button", "retirer"), "x", 14);
           retirer.title = "Retirer cette adresse de ce dossier (elle reste dans l'annuaire)";
           retirer.setAttribute("aria-label", `Retirer ${p.contact.email} de ce dossier`);
           retirer.addEventListener("click", async () => {
@@ -1610,7 +1625,7 @@ function afficherContact(f: FicheContact): void {
         lienLieu.title = "Voir la fiche de l'établissement";
         lienLieu.hidden = !r.uai;
         lienLieu.addEventListener("click", () => r.uai && choisir(ETAB + r.uai));
-        const retirer = el("button", "retirer", "×");
+        const retirer = avecIcone(el("button", "retirer"), "x", 14);
         retirer.type = "button";
         retirer.setAttribute("aria-label", "Retirer ce rôle");
         retirer.addEventListener("click", () => {
@@ -1986,7 +2001,7 @@ function afficherChampsDomaine(): void {
         afficherChampsDomaine();
       });
 
-      const retirer = el("button", "retirer", "×");
+      const retirer = avecIcone(el("button", "retirer"), "x", 14);
       retirer.type = "button";
       retirer.setAttribute("aria-label", `Retirer « ${c.label || "champ"} »`);
       retirer.addEventListener("click", () => {
@@ -2170,5 +2185,6 @@ messenger.runtime.onMessage.addListener((m: Avis) => {
 });
 
 installerInfobulles();
+installerApparence();
 charger().then(afficherFicheDemandee).catch(erreur);
 

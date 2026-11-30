@@ -38,8 +38,8 @@ import type {
   VueAujourdhui,
 } from "./messages";
 import { assurerDossierGeneral, preparerDonnees } from "./seed";
-import { DELAI_RELANCE_JOURS_DEFAUT, SEUIL_DIFFUSION_DEFAUT } from "./types";
-import type { ChampPropre, Contact, Conversation, Domaine, Dossier, Etablissement, Rattachement } from "./types";
+import { APPARENCE_DEFAUT, APPARENCES, DELAI_RELANCE_JOURS_DEFAUT, SEUIL_DIFFUSION_DEFAUT } from "./types";
+import type { Apparence, ChampPropre, Contact, Conversation, Domaine, Dossier, Etablissement, Rattachement } from "./types";
 
 // Nom d'espace : lettres, chiffres et « _ » uniquement (sinon spaces.create échoue).
 const SPACE_NAME = "argos_dossiers";
@@ -820,6 +820,11 @@ async function traiter(req: Requete, sender: { tab?: { id: number } }): Promise<
         if (!Number.isInteger(seuil) || seuil < 2 || seuil > 500) throw new Error("Le seuil de diffusion large doit être entre 2 et 500.");
         await put("reglages", { cle: "seuilDiffusion", valeur: seuil });
       }
+      const apparence = req.reglages.apparence;
+      if (apparence !== undefined) {
+        if (!APPARENCES.some((a) => a.id === apparence)) throw new Error("Apparence inconnue.");
+        await put("reglages", { cle: "apparence", valeur: apparence });
+      }
       return lireReglages();
     }
 
@@ -1361,7 +1366,9 @@ async function convertirEnEtablissement(domaineId: string, champ: ChampPropre): 
 async function lireReglages(): Promise<Reglages> {
   const delai = (await get("reglages", "delaiRelanceJours"))?.valeur;
   const seuil = (await get("reglages", "seuilDiffusion"))?.valeur;
+  const apparence = (await get("reglages", "apparence"))?.valeur;
   return {
+    apparence: APPARENCES.some((a) => a.id === apparence) ? (apparence as Apparence) : APPARENCE_DEFAUT,
     delaiRelanceJours: typeof delai === "number" && delai >= 1 ? delai : DELAI_RELANCE_JOURS_DEFAUT,
     seuilDiffusion: typeof seuil === "number" && seuil >= 2 ? seuil : SEUIL_DIFFUSION_DEFAUT,
   };

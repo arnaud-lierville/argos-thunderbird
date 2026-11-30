@@ -2,6 +2,7 @@
 // Le script d'arrière-plan est le seul à accéder au stockage.
 
 import type {
+  Apparence,
   ChampPropre,
   Contact,
   Etablissement,
@@ -127,6 +128,7 @@ export interface Reglages {
   delaiRelanceJours: number;
   /** Au-delà de ce nombre de destinataires, les destinataires d'un mail ne sont pas collectés. */
   seuilDiffusion: number;
+  apparence: Apparence;
 }
 
 export type ModifsContact = Partial<Pick<Contact, "nom" | "prenom" | "telephone" | "roles" | "ignore">>;

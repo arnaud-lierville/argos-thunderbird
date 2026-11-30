@@ -5,8 +5,10 @@
 import { envoyer, type Avis, type DomainesEtDossiers } from "./messages";
 import { ETATS_RATTACHEMENT, type EtatRattachement } from "./types";
 import { installerInfobulles } from "./ui";
+import { installerApparence } from "./apparence";
 
 installerInfobulles();
+installerApparence();
 
 interface Choix {
   libelle: string;
@@ -147,6 +149,7 @@ function afficherEtats(): void {
       b.type = "button";
       b.textContent = e.label;
       b.className = e.id === etat ? "etat actif" : "etat";
+      b.dataset.etat = e.id;
       b.setAttribute("aria-pressed", String(e.id === etat));
       b.addEventListener("click", () => {
         etat = e.id;

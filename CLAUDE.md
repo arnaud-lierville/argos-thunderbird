@@ -47,12 +47,16 @@ Rattacher les conversations de la messagerie académique à des **dossiers** et 
 | `options.html` + `src/options.ts` | Page Options (`options_ui`) : délai de relance (réglage `delaiRelanceJours`), sauvegarde |
 | `src/carte.ts` | Carte MapLibre (fond OpenFreeMap, regroupement des points), importée dynamiquement |
 | `src/sauvegarde.ts` | Export / import JSON côté page (téléchargement, confirmation, sauvegarde avant import) |
+| `src/themes.css` | Les trois apparences (native, DSFR, moderne) en variables CSS, plus quelques règles propres à chacune ; polices incluses |
+| `src/apparence.ts` + `public/apparence-init.js` | Applique l'apparence (`data-theme` sur `<html>`) : avant l'affichage depuis `localStorage`, puis recalée sur le réglage `apparence` |
+| `src/icones.ts` | Icônes SVG (tracés Lucide, ISC) : `icone(nom, taille)` |
 
 Règles :
 - Les pages ne touchent jamais IndexedDB directement : elles passent par `envoyer()` (messages.ts) et `traiter()` (background.ts).
 - Les mails sont repérés par leur `headerMessageId` (stable quand un mail est déplacé), jamais par leur `id` numérique Thunderbird, qui n'est valable que pendant la session.
 - Les API de liste renvoient un tableau en MV2 et un objet `{ messages, id }` en MV3 : passer par `enTableau()`.
 - Permissions : `accountsRead`, `messagesRead`, `scripting`, `menus`, rien d'autre. Le bandeau (`scripting.messageDisplay`) n'exige que `scripting` + `messagesRead` ; `accountsRead` est exigée par `messages.onNewMailReceived`. Aucune permission d'écriture (`messagesModify*`, `messagesUpdate`, `messagesMove`, `messagesDelete`, `compose*`) : l'extension ne modifie, ne déplace, ne supprime ni n'envoie aucun mail. Pas de `storage` (IndexedDB n'en a pas besoin) ni de `tabs` (seul `tab.id` est lu).
+- Apparence (30/11/2026) : trois thèmes au choix dans Options (« Native Thunderbird » par défaut, « Inspirée du DSFR », « Application moderne »). Aucune couleur, police ou taille en dur dans `styles.css` : tout passe par les variables de `themes.css`. Mode sombre (système) pour l'apparence native seulement. Le bandeau reprend les couleurs du thème (polices du système). DSFR : sans la police Marianne ni le bloc-marque (réservés aux sites de l'État). Polices incluses : Inter et Source Sans 3 (OFL 1.1, `@fontsource-variable`, sous-ensemble latin). Icônes : Lucide (ISC), pas d'emoji.
 - `messenger` est typé `any` (`src/env.d.ts`) : ajouter des types au fil de l'eau.
 
 ## Versions

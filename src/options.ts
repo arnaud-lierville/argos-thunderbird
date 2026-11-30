@@ -3,8 +3,11 @@
 import { envoyer, type Reglages } from "./messages";
 import { exporter, importerFichier } from "./sauvegarde";
 import { alerte, confirmer, installerInfobulles } from "./ui";
+import { appliquerApparence, installerApparence } from "./apparence";
+import { APPARENCES, type Apparence } from "./types";
 
 installerInfobulles();
+installerApparence();
 
 const delai = document.getElementById("delai") as HTMLInputElement;
 const statut = document.getElementById("statut-delai") as HTMLElement;
@@ -13,8 +16,42 @@ const statutSeuil = document.getElementById("statut-seuil") as HTMLElement;
 const statutRecalcul = document.getElementById("statut-recalcul") as HTMLElement;
 const fichier = document.getElementById("fichier-import") as HTMLInputElement;
 
+const boiteApparences = document.getElementById("apparences") as HTMLFieldSetElement;
+const statutApparence = document.getElementById("statut-apparence") as HTMLElement;
+
+function afficherApparences(actuelle: Apparence): void {
+  boiteApparences.replaceChildren(
+    ...APPARENCES.map((a) => {
+      const label = document.createElement("label");
+      label.className = "apparence";
+      const radio = document.createElement("input");
+      radio.type = "radio";
+      radio.name = "apparence";
+      radio.value = a.id;
+      radio.checked = a.id === actuelle;
+      radio.addEventListener("change", async () => {
+        appliquerApparence(a.id);
+        try {
+          await envoyer({ type: "modifierReglages", reglages: { apparence: a.id } });
+          statutApparence.textContent = "Enregistré";
+        } catch (e) {
+          statutApparence.textContent = "Erreur d'enregistrement : voir la console";
+          console.error(e);
+        }
+      });
+      const titre = document.createElement("span");
+      titre.append(radio, document.createTextNode(a.label));
+      const aide = document.createElement("small");
+      aide.textContent = a.aide;
+      label.append(titre, aide);
+      return label;
+    }),
+  );
+}
+
 async function charger(): Promise<void> {
   const r = await envoyer<Reglages>({ type: "lireReglages" });
+  afficherApparences(r.apparence);
   delai.value = String(r.delaiRelanceJours);
   seuil.value = String(r.seuilDiffusion);
 }

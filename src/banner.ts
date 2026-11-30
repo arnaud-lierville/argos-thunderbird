@@ -3,20 +3,51 @@
 // (les imports ci-dessous sont intégrés au fichier par le build).
 // Styles en ligne : le bandeau vit dans le document du mail, sans notre feuille de style.
 
-import type { Avis, InfoRattachement, Requete } from "./messages";
-import { ETATS_RATTACHEMENT, type Contact, type EtatRattachement } from "./types";
+import type { Avis, InfoRattachement, Reglages, Requete } from "./messages";
+import { ETATS_RATTACHEMENT, type Apparence, type Contact, type EtatRattachement } from "./types";
 
 const ID = "argos-bandeau";
 
-const BOUTON =
-  "padding:3px 10px;border:1px solid #D0D4D9;border-radius:6px;background:#fff;color:#1F2328;cursor:pointer;font:inherit";
+/** Couleurs du bandeau selon l'apparence choisie (le document du mail reste clair). */
+interface Palette {
+  police: string;
+  fond: string;
+  texte: string;
+  gris: string;
+  accent: string;
+  bord: string;
+  rayon: string;
+  pilule: string;
+}
+const PALETTES: Record<Apparence, Palette> = {
+  native: { police: "system-ui,-apple-system,'Segoe UI',sans-serif", fond: "#F0F0F4", texte: "#15141A", gris: "#5B5B66", accent: "#0061E0", bord: "#8F8F9D", rayon: "4px", pilule: "4px" },
+  dsfr: { police: "'Source Sans 3','Source Sans Pro',system-ui,sans-serif", fond: "#F6F6F6", texte: "#161616", gris: "#666666", accent: "#000091", bord: "#000091", rayon: "0", pilule: "16px" },
+  moderne: { police: "Inter,system-ui,sans-serif", fond: "#F5F5F4", texte: "#1C1917", gris: "#57534E", accent: "#4F46E5", bord: "#D6D3D1", rayon: "8px", pilule: "20px" },
+};
+/** [texte, fond, bord] de chaque état. */
+const COULEURS_ETAT: Record<EtatRattachement, [string, string, string]> = {
+  a_traiter: ["#B2001F", "#FDECEE", "#F2B8C0"],
+  en_attente: ["#8A4B00", "#FFF1E0", "#F0C48A"],
+  pour_info: ["#0250BB", "#DEEAFC", "#A9C8F5"],
+  fait: ["#1A7F37", "#E3F4E8", "#A7DDB6"],
+};
+let P: Palette = PALETTES.native;
+
+const bouton_style = () =>
+  `padding:3px 10px;border:1px solid ${P.bord};border-radius:${P.rayon};background:#fff;color:${P.texte};cursor:pointer;font:inherit`;
+const lien_style = () =>
+  `padding:0;border:0;background:none;color:${P.accent};font:inherit;font-weight:600;cursor:pointer;text-decoration:underline`;
 
 function envoyer<T = unknown>(req: Requete): Promise<T> {
   return messenger.runtime.sendMessage(req);
 }
 
 async function afficher(): Promise<void> {
-  const info: InfoRattachement = await envoyer({ type: "rattachementDuMailAffiche" });
+  const [info, reglages] = await Promise.all([
+    envoyer<InfoRattachement>({ type: "rattachementDuMailAffiche" }),
+    envoyer<Reglages>({ type: "lireReglages" }).catch(() => undefined),
+  ]);
+  P = PALETTES[reglages?.apparence ?? "native"] ?? PALETTES.native;
 
   const bandeau = document.createElement("div");
   bandeau.id = ID;
@@ -29,14 +60,14 @@ async function afficher(): Promise<void> {
     "flex-wrap:wrap",
     "padding:8px 14px",
     "margin:0 0 12px",
-    "font:13px/1.4 system-ui,-apple-system,sans-serif",
-    "border-radius:6px",
-    "background:#F4F5F7",
-    "color:#1F2328",
+    `font:13px/1.4 ${P.police}`,
+    `border-radius:${P.rayon}`,
+    `background:${P.fond}`,
+    `color:${P.texte}`,
   ].join(";");
 
   if (info.rattachements.length === 0) {
-    bandeau.append(texte("Argos · Aucun dossier", "color:#57606A"));
+    bandeau.append(texte("Argos · Aucun dossier", `color:${P.gris}`));
     // TODO V2 : afficher ici le dossier suggéré par les règles.
   } else {
     for (const r of info.rattachements) bandeau.append(rattachement(r));
@@ -48,11 +79,11 @@ async function afficher(): Promise<void> {
   else if (info.etablissementExpediteur) {
     const e = info.etablissementExpediteur;
     const bloc = document.createElement("span");
-    bloc.style.cssText = "display:inline-flex;align-items:center;gap:6px;color:#57606A";
+    bloc.style.cssText = `display:inline-flex;align-items:center;gap:6px;color:${P.gris}`;
     const lien = bouton(`${e.nom} (${e.commune})`, "Ouvrir la fiche de l'établissement", () =>
       envoyer({ type: "ouvrirEtablissement", uai: e.uai }),
     );
-    lien.style.cssText = "padding:0;border:0;background:none;color:#0B5CC2;font:inherit;font-weight:600;cursor:pointer;text-decoration:underline";
+    lien.style.cssText = lien_style();
     bloc.append(texte("De :"), lien);
     bandeau.append(bloc);
   }
@@ -88,7 +119,7 @@ function rattachement(r: InfoRattachement["rattachements"][number]): HTMLElement
     const dossierId = r.dossier.id;
     titre = bouton(nom, general ? "Ouvrir la page du domaine" : "Ouvrir la fiche du dossier", () => envoyer({ type: "ouvrirFiche", dossierId }));
     titre.style.cssText =
-      "padding:0;border:0;background:none;color:#0B5CC2;font:inherit;font-weight:600;cursor:pointer;text-decoration:underline";
+      lien_style();
   } else {
     titre = texte(nom, "font-weight:600");
   }
@@ -96,8 +127,8 @@ function rattachement(r: InfoRattachement["rattachements"][number]): HTMLElement
   // Liste native : accessible au clavier et compacte.
   const etat = document.createElement("select");
   etat.setAttribute("aria-label", `État pour ${nom}`);
-  etat.style.cssText =
-    "padding:2px 6px;border:1px solid #F0C48A;border-radius:10px;background:#FFF1E0;color:#8A4B00;font:inherit;font-weight:600;cursor:pointer";
+  const [cTexte, cFond, cBord] = COULEURS_ETAT[r.etat] ?? COULEURS_ETAT.en_attente;
+  etat.style.cssText = `padding:2px 6px;border:1px solid ${cBord};border-radius:${P.pilule};background:${cFond};color:${cTexte};font:inherit;font-weight:600;cursor:pointer`;
   for (const e of ETATS_RATTACHEMENT) etat.append(new Option(e.label, e.id, false, e.id === r.etat));
   etat.addEventListener("change", async () => {
     etat.disabled = true;
@@ -128,7 +159,7 @@ function rattachement(r: InfoRattachement["rattachements"][number]): HTMLElement
     oui.focus();
   });
   retirer.setAttribute("aria-label", `Retirer de ${nom}`);
-  retirer.style.cssText = "padding:0 4px;border:0;background:none;color:#57606A;font:inherit;font-size:16px;line-height:1;cursor:pointer";
+  retirer.style.cssText = `padding:0 4px;border:0;background:none;color:${P.gris};font:inherit;font-size:16px;line-height:1;cursor:pointer`;
   bloc.append(retirer);
   return bloc;
 }
@@ -138,9 +169,9 @@ function expediteur(c: Contact): HTMLElement {
   const nom = [c.prenom, c.nom].filter(Boolean).join(" ") || c.nomAffiche || c.email;
   const roles = c.roles.map((r) => [r.fonction, r.lieu].filter(Boolean).join(", ")).join(" · ");
   const bloc = document.createElement("span");
-  bloc.style.cssText = "display:inline-flex;align-items:center;gap:6px;color:#57606A";
+  bloc.style.cssText = `display:inline-flex;align-items:center;gap:6px;color:${P.gris}`;
   const lien = bouton(nom, "Ouvrir la fiche dans l'annuaire Argos", () => envoyer({ type: "ouvrirContact", email: c.email }));
-  lien.style.cssText = "padding:0;border:0;background:none;color:#0B5CC2;font:inherit;font-weight:600;cursor:pointer;text-decoration:underline";
+  lien.style.cssText = lien_style();
   bloc.append(texte("De :"), lien);
   if (roles) bloc.append(texte(`— ${roles}`));
   return bloc;
@@ -152,7 +183,7 @@ async function ouvrirPopup(): Promise<void> {
     // Thunderbird n'a pas ouvert la popup : on indique le chemin manuel, dans le bandeau.
     const bandeau = document.getElementById(ID);
     if (bandeau && !bandeau.querySelector("[data-aide]")) {
-      const aide = texte("Utilisez le bouton « Rattacher à un dossier » au-dessus du mail, ou Ctrl+Maj+D.", "flex-basis:100%;color:#57606A");
+      const aide = texte("Utilisez le bouton « Rattacher à un dossier » au-dessus du mail, ou Ctrl+Maj+D.", `flex-basis:100%;color:${P.gris}`);
       aide.dataset.aide = "";
       bandeau.append(aide);
     }
@@ -164,7 +195,7 @@ function bouton(contenu: string, aide: string, action: () => unknown): HTMLButto
   b.type = "button";
   b.textContent = contenu;
   b.title = aide;
-  b.style.cssText = BOUTON;
+  b.style.cssText = bouton_style();
   b.addEventListener("click", () => {
     Promise.resolve(action()).catch((e) => console.error("Argos : bandeau", e));
   });
