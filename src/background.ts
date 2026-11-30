@@ -16,6 +16,7 @@ import {
 } from "./db";
 import type {
   Avis,
+  ContenuMail,
   BilanImport,
   BilanSuppression,
   DomaineModifie,
@@ -297,6 +298,23 @@ async function chercherMails(headerMessageIds: string[]): Promise<(EnteteMail | 
   );
 }
 
+/**
+ * Le mail du fil auquel celui-ci répond : In-Reply-To s'il est dans le fil, sinon l'identifiant de
+ * References le plus proche (de la fin vers le début) qui est dans le fil. Le webmail académique
+ * place souvent un brouillon dans In-Reply-To : d'où le repli sur References.
+ */
+async function parentDansLeFil(m: EnteteMail, ids: Set<string>): Promise<string | undefined> {
+  try {
+    const h = (await messenger.messages.getFull(m.id)).headers ?? {};
+    const extraire = (v?: string[]) => (v ?? []).join(" ").match(/<[^>]+>/g)?.map(nettoyerId) ?? [];
+    const candidats = [...extraire(h["in-reply-to"]), ...extraire(h["references"]).reverse()];
+    return candidats.find((id) => id !== m.headerMessageId && ids.has(id));
+  } catch (e) {
+    console.warn("Argos : en-têtes illisibles", m.headerMessageId, e);
+    return undefined;
+  }
+}
+
 /** Les mails d'une conversation, du plus ancien au plus récent. */
 async function filDeConversation(conversationId: string): Promise<FilConversation> {
   const conv = await get("conversations", conversationId);
@@ -305,6 +323,8 @@ async function filDeConversation(conversationId: string): Promise<FilConversatio
   const moi = await adressesUtilisateur();
   const presents = trouves.filter((m) => m !== undefined);
   const apercus = await Promise.all(presents.map(apercuDuMail));
+  const ids = new Set(presents.map((m) => m.headerMessageId));
+  const parents = await Promise.all(presents.map((m) => parentDansLeFil(m, ids)));
   const mails = presents
     .map((m, i) => ({
       headerMessageId: m.headerMessageId,
@@ -313,6 +333,7 @@ async function filDeConversation(conversationId: string): Promise<FilConversatio
       sujet: m.subject,
       deMoi: moi.has(adresseDe(m.author)),
       apercu: apercus[i],
+      parent: parents[i],
     }))
     .sort((a, b) => a.date.localeCompare(b.date));
   return { mails, introuvables: trouves.length - mails.length };
@@ -378,6 +399,76 @@ function sansCitations(texte: string): string {
 function resumer(texte: string): string {
   const t = texte.replace(/\s+/g, " ").trim();
   return t.length > LONGUEUR_APERCU ? `${t.slice(0, LONGUEUR_APERCU).trimEnd()}…` : t;
+}
+
+/** HTML → texte en gardant les citations, marquées « > » comme dans un mail en texte brut. */
+function texteCompletDuHtml(html: string): string {
+  const doc = new DOMParser().parseFromString(html, "text/html");
+  doc.querySelectorAll("style, script, head, title").forEach((e) => e.remove());
+  doc.querySelectorAll("br, p, div, li, tr, h1, h2, h3, h4").forEach((e) => e.append("\n"));
+  const lignes = (n: Node): string => {
+    if (n.nodeType === Node.TEXT_NODE) return n.textContent ?? "";
+    if (!(n instanceof Element)) return "";
+    if (n.tagName === "BLOCKQUOTE") {
+      const dedans = [...n.childNodes].map((c) => lignes(c)).join("");
+      return "\n" + dedans.split("\n").map((l) => "> " + l).join("\n") + "\n";
+    }
+    return [...n.childNodes].map((c) => lignes(c)).join("");
+  };
+  return doc.body ? lignes(doc.body) : "";
+}
+
+/** Sépare le texte propre au mail des messages cités qui suivent. */
+function separerCitation(texte: string): { texte: string; cite: string } {
+  const toutes = texte.replace(/\r\n?/g, "\n").split("\n");
+  let propre = 0;
+  const coupe = toutes.findIndex((ligne, i) => {
+    const l = ligne.trim();
+    if (l && !l.startsWith(">")) propre++;
+    if (l.startsWith(">")) return true;
+    if (/^(le|on)\s.+(a écrit|wrote)\s*:?$/i.test(l)) return true;
+    if (/^-{2,}\s*(original message|message d'origine|message original|forwarded message|message transféré)/i.test(l))
+      return i > 0;
+    return /^(de|from)\s*:/i.test(l) && propre > 1;
+  });
+  const nettoyer = (ls: string[]) => ls.join("\n").replace(/\n{3,}/g, "\n\n").trim();
+  if (coupe < 0) return { texte: nettoyer(toutes), cite: "" };
+  return { texte: nettoyer(toutes.slice(0, coupe)), cite: nettoyer(toutes.slice(coupe)) };
+}
+
+/** Le mail complet, en texte, sans rien charger depuis l'extérieur (DOMParser : document inerte). */
+async function contenuDuMail(headerMessageId: string): Promise<ContenuMail | null> {
+  const [m] = await chercherMails([headerMessageId]);
+  if (!m) return null;
+  let brut = "";
+  let images = 0;
+  try {
+    const parts: { contentType: string; content: string }[] = await messenger.messages.listInlineTextParts(m.id);
+    const texte = parts.find((p) => p.contentType === "text/plain");
+    const html = parts.find((p) => p.contentType === "text/html");
+    if (html) images = (html.content.match(/<img\b/gi) ?? []).length;
+    brut = texte ? texte.content : html ? texteCompletDuHtml(html.content) : "";
+  } catch (e) {
+    console.warn("Argos : contenu illisible", headerMessageId, e);
+  }
+  let piecesJointes: ContenuMail["piecesJointes"] = [];
+  try {
+    const pj: { name: string; size: number }[] = await messenger.messages.listAttachments(m.id);
+    piecesJointes = pj.map((p) => ({ nom: p.name, taille: p.size }));
+  } catch (e) {
+    console.debug("Argos : pièces jointes illisibles", headerMessageId, e);
+  }
+  const { texte, cite } = separerCitation(brut);
+  return {
+    de: m.author,
+    a: m.recipients ?? [],
+    cc: m.ccList ?? [],
+    date: new Date(m.date).toISOString(),
+    texte,
+    cite,
+    piecesJointes,
+    images,
+  };
 }
 
 async function ouvrirMail(headerMessageId: string): Promise<boolean> {
@@ -844,6 +935,9 @@ async function traiter(req: Requete, sender: { tab?: { id: number } }): Promise<
 
     case "ouvrirMail":
       return ouvrirMail(req.headerMessageId);
+
+    case "contenuDuMail":
+      return contenuDuMail(req.headerMessageId);
 
     case "ouvrirMesDossiers":
       await ouvrirOnglet();

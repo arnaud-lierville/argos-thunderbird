@@ -67,6 +67,7 @@ export type Requete =
   | { type: "deplacer"; rattachementId: string; dossierId: string }
   | { type: "detacher"; rattachementId: string }
   | { type: "filDeConversation"; conversationId: string }
+  | { type: "contenuDuMail"; headerMessageId: string }
   | { type: "ouvrirMail"; headerMessageId: string }
   | { type: "vueAujourdhui" }
   | { type: "conversationsDuDossier"; dossierId: string }
@@ -102,6 +103,23 @@ export interface MailDuFil {
   deMoi: boolean;
   /** Début du texte propre au mail (sans les citations), ou "" si illisible. */
   apercu: string;
+  /** Mail du fil auquel celui-ci répond (headerMessageId), s'il est présent dans le fil. */
+  parent?: string;
+}
+
+/** Contenu complet d'un mail, en texte, pour la lecture dans l'onglet Argos. */
+export interface ContenuMail {
+  de: string;
+  a: string[];
+  cc: string[];
+  date: string;
+  /** Texte propre au mail (signature comprise). */
+  texte: string;
+  /** Messages cités à la suite (réponses précédentes), ou "". */
+  cite: string;
+  piecesJointes: { nom: string; taille: number }[];
+  /** Images présentes dans la version HTML, non affichées en mode texte. */
+  images: number;
 }
 
 /** Réglages modifiables dans la page Options. */
@@ -202,7 +220,7 @@ export interface ResumeDossier {
 
 export interface FilConversation {
   mails: MailDuFil[];
-  /** Message-ID connus mais introuvables (mail supprimé, ou cité sans jamais avoir été reçu). */
+  /** Message-ID connus mais introuvables (souvent des brouillons cités dans References ; diagnostic seulement). */
   introuvables: number;
 }
 

@@ -12,13 +12,16 @@ import {
   type ListeEtablissements,
   type LigneAnnuaire,
   type ProtagonistesDuDossier,
+  type ContenuMail,
   type FilConversation,
+  type MailDuFil,
   type LigneConversation,
   type ModifsDossier,
   type ResumeDossier,
   type VueAujourdhui,
 } from "./messages";
 import { nomHorodate, telecharger } from "./sauvegarde";
+import { alerte, confirmer, installerInfobulles } from "./ui";
 import {
   ETATS_RATTACHEMENT,
   type ChampPropre,
@@ -221,6 +224,62 @@ function dateHeure(iso: string): string {
   return `${dateCourte(iso)} ${new Date(iso).toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit" })}`;
 }
 
+function taille(octets: number): string {
+  if (octets < 1024) return `${octets} o`;
+  if (octets < 1024 * 1024) return `${Math.round(octets / 1024)} Ko`;
+  return `${(octets / 1024 / 1024).toFixed(1).replace(".", ",")} Mo`;
+}
+
+/** Contenu complet d'un mail (texte seul), lu sans quitter l'onglet. */
+async function remplirContenu(headerMessageId: string, zone: HTMLElement): Promise<void> {
+  zone.replaceChildren(el("p", "vide", "Chargement…"));
+  let c: ContenuMail | null;
+  try {
+    c = await envoyer<ContenuMail | null>({ type: "contenuDuMail", headerMessageId });
+  } catch (e) {
+    zone.replaceChildren(el("p", "conv-erreur", "Impossible de lire ce mail : voir la console."));
+    console.error(e);
+    return;
+  }
+  if (!c) {
+    zone.replaceChildren(el("p", "conv-erreur", "Ce mail n'est plus dans Thunderbird."));
+    return;
+  }
+  const entete = el("dl", "fil-entete");
+  const champ = (nom: string, valeur: string) => {
+    if (!valeur) return;
+    entete.append(el("dt", "", nom), el("dd", "", valeur));
+  };
+  champ("De", c.de);
+  champ("À", c.a.join(", "));
+  champ("Cc", c.cc.join(", "));
+  champ("Date", dateHeure(c.date));
+  const elements: HTMLElement[] = [entete];
+  elements.push(el("div", "fil-texte", c.texte || "(Aucun texte lisible dans ce mail.)"));
+  if (c.cite) {
+    const details = el("details", "fil-cite");
+    details.append(el("summary", "", "Afficher le message cité"), el("div", "fil-texte", c.cite));
+    elements.push(details);
+  }
+  if (c.piecesJointes.length) {
+    const ul = el("ul", "fil-pj");
+    for (const pj of c.piecesJointes) ul.append(el("li", "", `📎 ${pj.nom} (${taille(pj.taille)})`));
+    elements.push(ul);
+  }
+  if (c.images) {
+    elements.push(
+      el(
+        "p",
+        "vide fil-note",
+        c.images === 1
+          ? "1 image dans ce mail : ↗ pour la voir dans Thunderbird."
+          : `${c.images} images dans ce mail : ↗ pour les voir dans Thunderbird.`,
+      ),
+    );
+  }
+  zone.replaceChildren(...elements);
+}
+
 async function afficherFil(l: LigneConversation, fil: HTMLElement): Promise<void> {
   fil.replaceChildren(el("p", "vide", "Recherche des mails…"));
   let res: FilConversation;
@@ -236,37 +295,102 @@ async function afficherFil(l: LigneConversation, fil: HTMLElement): Promise<void
     return;
   }
   const base = sujetDeBase(l.conversation.sujet);
-  const ol = el("ol", "fil-mails");
+  const parMail = new Map(res.mails.map((m) => [m.headerMessageId, m]));
+  const enfants = new Map<string, MailDuFil[]>();
+  const racines: MailDuFil[] = [];
   for (const m of res.mails) {
+    // res.mails est trié par date : les listes d'enfants le sont aussi.
+    if (m.parent && parMail.has(m.parent)) {
+      const liste = enfants.get(m.parent) ?? [];
+      liste.push(m);
+      enfants.set(m.parent, liste);
+    } else racines.push(m);
+  }
+
+  // Arbre compact : une réponse unique reste au même niveau ; on ne décale qu'aux branches.
+  const PROFONDEUR_MAX = 4;
+  const vus = new Set<string>();
+  let precedent: string | undefined;
+
+  const ligneMail = (m: MailDuFil): HTMLLIElement => {
     const li = el("li");
     const b = el("button", m.deMoi ? "fil-mail moi" : "fil-mail");
-    b.title = "Ouvrir ce mail";
     b.append(
       el("span", "fil-date", dateHeure(m.date)),
       el("span", "fil-auteur", m.deMoi ? "Moi" : nomParticipant(m.auteur)),
     );
     if (sujetDeBase(m.sujet) !== base) b.append(el("span", "fil-sujet", m.sujet));
+    const p = m.parent ? parMail.get(m.parent) : undefined;
+    if (p && p.headerMessageId !== precedent) {
+      const qui = p.deMoi ? "moi" : nomParticipant(p.auteur);
+      b.append(el("span", "fil-repond", `↳ répond à ${qui}, ${dateHeure(p.date)}`));
+    }
     if (m.apercu) b.append(el("span", "fil-apercu", m.apercu));
-    b.addEventListener("click", async () => {
+    b.title = "Lire ce mail ici";
+    b.setAttribute("aria-expanded", "false");
+
+    const ouvrir = el("button", "fil-ouvrir", "↗");
+    ouvrir.title = "Ouvrir dans Thunderbird";
+    ouvrir.setAttribute("aria-label", "Ouvrir dans Thunderbird");
+    ouvrir.addEventListener("click", async () => {
       const ok = await envoyer<boolean>({ type: "ouvrirMail", headerMessageId: m.headerMessageId });
       if (!ok) b.append(el("span", "conv-erreur", " introuvable"));
     });
-    li.append(b);
-    ol.append(li);
-  }
-  const elements: HTMLElement[] = [ol];
-  if (res.introuvables) {
-    elements.push(
-      el(
-        "p",
-        "vide fil-note",
-        res.introuvables === 1
-          ? "1 mail cité dans le fil n'est pas dans votre messagerie (supprimé, ou jamais reçu)."
-          : `${res.introuvables} mails cités dans le fil ne sont pas dans votre messagerie (supprimés, ou jamais reçus).`,
-      ),
-    );
-  }
-  fil.replaceChildren(...elements);
+
+    const contenu = el("div", "fil-contenu");
+    contenu.hidden = true;
+    let charge = false;
+    b.addEventListener("click", async () => {
+      const deplier = contenu.hidden;
+      contenu.hidden = !deplier;
+      li.classList.toggle("deplie", deplier);
+      b.setAttribute("aria-expanded", String(deplier));
+      if (deplier && !charge) {
+        charge = true;
+        await remplirContenu(m.headerMessageId, contenu);
+      }
+    });
+
+    const ligne = el("div", "fil-ligne");
+    ligne.append(b, ouvrir);
+    li.append(ligne, contenu);
+    precedent = m.headerMessageId;
+    return li;
+  };
+
+  /** Ajoute à `ol` le mail `m`, puis sa suite tant qu'elle ne se ramifie pas. */
+  const chaine = (m: MailDuFil | undefined, ol: HTMLElement, profondeur: number): void => {
+    while (m && !vus.has(m.headerMessageId)) {
+      vus.add(m.headerMessageId);
+      ol.append(ligneMail(m));
+      const suite = (enfants.get(m.headerMessageId) ?? []).filter((e) => !vus.has(e.headerMessageId));
+      if (suite.length > 1 && profondeur < PROFONDEUR_MAX) {
+        for (const e of suite) {
+          const branche = el("li", "fil-branche");
+          const sous = el("ol", "fil-mails");
+          branche.append(sous);
+          ol.append(branche);
+          chaine(e, sous, profondeur + 1);
+        }
+        return;
+      }
+      if (suite.length > 1) {
+        // Au-delà de la profondeur maximale, les branches restent au même niveau, l'une après l'autre.
+        for (const e of suite) chaine(e, ol, profondeur);
+        return;
+      }
+      m = suite[0];
+    }
+  };
+
+  const ol = el("ol", "fil-mails");
+  for (const r of racines) chaine(r, ol, 0);
+  // Cas improbable (boucle de parents) : les mails restants s'affichent à la suite.
+  for (const m of res.mails) chaine(m, ol, 0);
+  // Les Message-ID cités mais introuvables ne sont pas signalés : ce sont surtout des brouillons
+  // enregistrés par le webmail académique (voir CLAUDE.md, Pièges). Compte laissé dans la console.
+  if (res.introuvables) console.debug(`Argos : ${res.introuvables} Message-ID cités introuvables dans ce fil.`);
+  fil.replaceChildren(ol);
 }
 
 async function changerEtat(l: LigneConversation, etat: EtatRattachement): Promise<void> {
@@ -276,7 +400,11 @@ async function changerEtat(l: LigneConversation, etat: EtatRattachement): Promis
 }
 
 async function detacher(l: LigneConversation, nomCible: string): Promise<void> {
-  if (!confirm(`Retirer « ${l.conversation.sujet} » de « ${nomCible} » ?\nLes mails ne sont pas modifiés.`)) return;
+  const ok = await confirmer(`Retirer « ${l.conversation.sujet} » de « ${nomCible} » ?\n\nLes mails ne sont pas modifiés.`, {
+    titre: "Retirer la conversation",
+    ok: "Retirer",
+  });
+  if (!ok) return;
   await envoyer({ type: "detacher", rattachementId: l.id });
   await afficherContenu();
 }
@@ -286,6 +414,56 @@ async function ouvrir(l: LigneConversation, li: HTMLElement): Promise<void> {
   if (!ok && !li.querySelector(".conv-erreur")) {
     li.append(el("p", "conv-erreur", "Aucun mail de cette conversation n'a été trouvé (supprimé ou compte retiré ?)."));
   }
+}
+
+/** Titre de la fiche, avec un bouton ✎ qui le transforme en champ de saisie (Entrée : valider, Échap : annuler). */
+function titreRenommable(d: Dossier): HTMLElement {
+  const bloc = el("div", "titre-dossier");
+  const h1 = el("h1", "", d.nom);
+  const crayon = el("button", "renommer", "✎");
+  crayon.title = "Renommer le dossier";
+  crayon.setAttribute("aria-label", "Renommer le dossier");
+  bloc.append(h1, crayon);
+
+  crayon.addEventListener("click", () => {
+    const saisie = el("input", "saisie-titre");
+    saisie.value = d.nom;
+    saisie.setAttribute("aria-label", "Nom du dossier");
+    bloc.replaceChildren(saisie);
+    saisie.focus();
+    saisie.select();
+    let fini = false;
+    const terminer = async (valider: boolean) => {
+      if (fini) return;
+      fini = true;
+      const nom = saisie.value.trim();
+      if (valider && nom && nom !== d.nom) {
+        const doublon = donnees.dossiers.some(
+          (x) => x.id !== d.id && x.domaineId === d.domaineId && x.nom.toLowerCase() === nom.toLowerCase(),
+        );
+        if (doublon && !(await confirmer(`Un autre dossier de ce domaine s'appelle déjà « ${nom} ». Renommer quand même ?`, { titre: "Nom déjà utilisé", ok: "Renommer" }))) {
+          fini = false;
+          saisie.focus();
+          return;
+        }
+        d.nom = nom;
+        h1.textContent = nom;
+        await enregistrer(d.id, { nom });
+        afficherArbre();
+      }
+      bloc.replaceChildren(h1, crayon);
+      crayon.focus();
+    };
+    saisie.addEventListener("keydown", (ev) => {
+      if (ev.key === "Enter") void terminer(true);
+      else if (ev.key === "Escape") {
+        ev.stopPropagation();
+        void terminer(false);
+      }
+    });
+    saisie.addEventListener("blur", () => void terminer(true));
+  });
+  return bloc;
 }
 
 // ---------------------------------------------------------------------------
@@ -442,13 +620,20 @@ function afficherArbre(): void {
 
   for (const dom of donnees.domaines) {
     const cle = DOMAINE + dom.id;
+    // Ligne du domaine : son nom (ouvre sa page) et un « + » (nouveau dossier dans ce domaine).
+    const ligne = el("div", selection === cle ? "ligne-domaine actif" : "ligne-domaine");
     const titre = el("button", selection === cle ? "noeud domaine actif" : "noeud domaine");
-    titre.title = "Vue d'ensemble des dossiers du domaine";
+    titre.title = `Page du domaine ${dom.nom} : présentation, à attribuer, dossiers`;
     const p = el("span", "pastille");
     p.style.background = dom.couleur;
     titre.append(p, document.createTextNode(dom.nom));
     titre.addEventListener("click", () => choisir(cle));
-    items.push(titre);
+    const plus = el("button", "plus-domaine", "+");
+    plus.title = `Nouveau dossier dans ${dom.nom}`;
+    plus.setAttribute("aria-label", `Nouveau dossier dans ${dom.nom}`);
+    plus.addEventListener("click", () => ouvrirNouveau({ domaineId: dom.id, nom: "" }));
+    ligne.append(titre, plus);
+    items.push(ligne);
 
     const dossiers = donnees.dossiers
       .filter((x) => x.domaineId === dom.id)
@@ -465,16 +650,6 @@ function afficherArbre(): void {
       items.push(b);
     }
 
-    // Création d'un dossier dans ce domaine. Pendant une recherche, on propose de créer
-    // le dossier cherché (sauf s'il existe déjà sous ce nom dans le domaine).
-    const saisi = q.value.trim();
-    const existe = dossiers.some((d) => d.nom.toLowerCase() === t);
-    if (!saisi || !existe) {
-      const creer = el("button", "noeud dossier ajout-dossier", saisi ? `+ Créer « ${saisi} »` : "+ Nouveau dossier");
-      creer.title = `Nouveau dossier dans ${dom.nom}`;
-      creer.addEventListener("click", () => ouvrirNouveau({ domaineId: dom.id, nom: saisi }));
-      items.push(creer);
-    }
   }
   const ajout = el("button", "noeud ajout", "+ Nouveau domaine");
   ajout.addEventListener("click", () => ouvrirDomaine());
@@ -685,7 +860,7 @@ function afficherFiche(d: Dossier, convs: LigneConversation[]): void {
   const ligneTitre = el("div", "ligne-titre");
   const supprimer = el("button", "danger petit", "Supprimer le dossier…");
   supprimer.addEventListener("click", () => void supprimerDossier(d, convs.length).catch(erreur));
-  ligneTitre.append(el("h1", "", d.nom), etats, supprimer, el("span", "statut", ""));
+  ligneTitre.append(titreRenommable(d), etats, supprimer, el("span", "statut", ""));
   (ligneTitre.lastChild as HTMLElement).id = "statut";
   (ligneTitre.lastChild as HTMLElement).setAttribute("aria-live", "polite");
   entete.append(sur, ligneTitre);
@@ -843,7 +1018,7 @@ async function mettreAJourEtablissements(bouton: HTMLButtonElement): Promise<voi
   } catch (e) {
     bouton.disabled = false;
     bouton.textContent = "Réessayer";
-    alert(`Mise à jour impossible : ${e instanceof Error ? e.message : String(e)}`);
+    await alerte(e instanceof Error ? e.message : String(e), "Mise à jour impossible");
   }
 }
 
@@ -1874,11 +2049,12 @@ document.getElementById("dm-annuler")?.addEventListener("click", () => dlgDomain
   const conversions = dmChamps.filter((c) => c.typeOrigine === "texte" && c.type === "etablissement");
   if (
     conversions.length &&
-    !confirm(
+    !(await confirmer(
       `Convertir ${conversions.map((c) => `« ${c.label} »`).join(", ")} en champ Établissement ?\n\n` +
         "Les valeurs qui désignent sans ambiguïté un établissement (nom, nom et commune, ou UAI) seront remplacées par cet établissement. " +
-        "Les autres resteront en texte, signalées « à revoir » dans les fiches. Cette conversion est définitive.",
-    )
+        "Les autres resteront en texte, signalées « à revoir » dans les fiches.\n\nCette conversion est définitive.",
+      { titre: "Conversion en champ Établissement", ok: "Convertir" },
+    ))
   ) {
     return;
   }
@@ -1888,9 +2064,9 @@ document.getElementById("dm-annuler")?.addEventListener("click", () => dlgDomain
       const res = await envoyer<DomaineModifie>({ type: "modifierDomaine", domaineId: dmDomaine.id, domaine: saisi });
       domaineId = res.domaine.id;
       if (res.conversion) {
-        alert(
-          `Conversion de « ${res.conversion.champ} » : ${res.conversion.reconnus} valeur(s) reconnue(s), ` +
-            `${res.conversion.aRevoir} à revoir dans les fiches.`,
+        await alerte(
+          `${res.conversion.reconnus} valeur(s) reconnue(s), ${res.conversion.aRevoir} à revoir dans les fiches.`,
+          `Conversion de « ${res.conversion.champ} »`,
         );
       }
     } else {
@@ -1928,7 +2104,7 @@ async function supprimerDossier(d: Dossier, nbConversations: number): Promise<vo
   ]
     .filter(Boolean)
     .join("\n\n");
-  if (!confirm(message)) return;
+  if (!(await confirmer(message, { titre: "Supprimer le dossier", ok: "Supprimer", danger: true }))) return;
   await envoyer({ type: "supprimerDossier", dossierId: d.id });
   await charger();
   choisir(DOMAINE + d.domaineId);
@@ -1993,5 +2169,6 @@ messenger.runtime.onMessage.addListener((m: Avis) => {
   return undefined;
 });
 
+installerInfobulles();
 charger().then(afficherFicheDemandee).catch(erreur);
 

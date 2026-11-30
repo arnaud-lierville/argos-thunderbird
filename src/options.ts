@@ -2,6 +2,9 @@
 
 import { envoyer, type Reglages } from "./messages";
 import { exporter, importerFichier } from "./sauvegarde";
+import { alerte, confirmer, installerInfobulles } from "./ui";
+
+installerInfobulles();
 
 const delai = document.getElementById("delai") as HTMLInputElement;
 const statut = document.getElementById("statut-delai") as HTMLElement;
@@ -50,7 +53,12 @@ reglageNumerique(delai, statut, 1, 90, "jours", (n) => ({ delaiRelanceJours: n }
 reglageNumerique(seuil, statutSeuil, 2, 500, "destinataires", (n) => ({ seuilDiffusion: n }));
 
 document.getElementById("recalculer")?.addEventListener("click", async () => {
-  if (!confirm("Recalculer les protagonistes de toutes les conversations avec le seuil actuel ?\n\nLes fiches de l'annuaire (noms, rôles, téléphones) sont conservées ; seuls les comptages sont refaits, à la prochaine consultation.")) return;
+  const ok = await confirmer(
+    "Recalculer les protagonistes de toutes les conversations avec le seuil actuel ?\n\n" +
+      "Les fiches de l'annuaire (noms, rôles, téléphones) sont conservées ; seuls les comptages sont refaits, à la prochaine consultation.",
+    { titre: "Recalculer les protagonistes", ok: "Recalculer" },
+  );
+  if (!ok) return;
   statutRecalcul.textContent = "…";
   try {
     await envoyer({ type: "recalculerProtagonistes" });
@@ -63,7 +71,7 @@ document.getElementById("recalculer")?.addEventListener("click", async () => {
 
 document.getElementById("exporter")?.addEventListener("click", () => {
   exporter().catch((e) => {
-    alert("Export impossible : voir la console.");
+    void alerte("Voir la console pour le détail.", "Export impossible");
     console.error(e);
   });
 });

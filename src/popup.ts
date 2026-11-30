@@ -4,6 +4,9 @@
 
 import { envoyer, type Avis, type DomainesEtDossiers } from "./messages";
 import { ETATS_RATTACHEMENT, type EtatRattachement } from "./types";
+import { installerInfobulles } from "./ui";
+
+installerInfobulles();
 
 interface Choix {
   libelle: string;
