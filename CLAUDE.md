@@ -66,6 +66,7 @@ Règles :
   - Copies automatiques (store `instantanes`, base v5, 5 gardées, hors sauvegardes) : avant une mise à jour (`runtime.onUpdateAvailable`), une migration, un import, une restauration. Options : télécharger ou restaurer une copie.
   - `onUpdateAvailable` a un écouteur, donc Thunderbird n'installe la nouvelle version qu'au prochain démarrage (ou au déchargement de l'arrière-plan) ; « Installer maintenant » appelle `runtime.reload()`. `runtime.requestUpdateCheck` n'existe pas dans Thunderbird : « Vérifier maintenant » lit `updates.json` et renvoie au gestionnaire des modules.
   - Les requêtes des pages et le suivi des mails attendent `donneesPretes` (migration + préparation) dans background.ts.
+  - Vérifié dans Thunderbird le 30/11/2026 (0.99.3 → 0.99.4 depuis GitHub) : copie prise par l'ancienne version, données intactes. « Rechercher des mises à jour » (gestionnaire des modules) installe tout de suite, sans attendre le redémarrage. Une page Options ouverte pendant la mise à jour reste affichée : elle le signale et propose de se recharger.
 - `messenger` est typé `any` (`src/env.d.ts`) : ajouter des types au fil de l'eau.
 
 ## Versions

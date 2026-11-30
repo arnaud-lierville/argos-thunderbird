@@ -128,8 +128,19 @@ const statutMaj = document.getElementById("statut-maj") as HTMLElement;
 const dateLongue = (iso: string) =>
   new Date(iso).toLocaleString("fr-FR", { dateStyle: "long", timeStyle: "short" });
 
+/** Version d'Argos à l'ouverture de la page (une mise à jour peut arriver pendant qu'elle est ouverte). */
+let versionALOuverture: string | undefined;
+
 async function chargerMisesAJour(): Promise<void> {
   const infos = await envoyer<InfosMiseAJour>({ type: "infosMiseAJour" });
+  versionALOuverture ??= infos.version;
+  const faite = document.getElementById("maj-faite") as HTMLElement;
+  faite.hidden = infos.version === versionALOuverture;
+  if (!faite.hidden) {
+    (document.getElementById("texte-maj-faite") as HTMLElement).textContent =
+      `Argos vient d'être mis à jour en ${infos.version}, depuis l'ouverture de cette page. ` +
+      "Rechargez-la pour afficher la nouvelle version.";
+  }
   const version = document.getElementById("version-argos") as HTMLElement;
   version.textContent =
     `Version installée : ${infos.version}` +
@@ -218,6 +229,7 @@ document.getElementById("verifier-maj")?.addEventListener("click", async () => {
       ? `La version ${v.disponible} est disponible. Thunderbird la téléchargera à sa prochaine vérification ; ` +
         "pour ne pas attendre : menu Outils → Modules et thèmes → roue dentée → Rechercher des mises à jour."
       : `Argos est à jour (${v.installee}).`;
+    await chargerMisesAJour();
   } catch (e) {
     statutMaj.textContent = "Vérification impossible (réseau ?) : voir la console";
     console.error(e);
@@ -230,6 +242,13 @@ document.getElementById("installer-maj")?.addEventListener("click", async () => 
     ok: "Installer",
   });
   if (ok) await envoyer({ type: "installerMiseAJour" });
+});
+
+document.getElementById("recharger-page")?.addEventListener("click", () => location.reload());
+
+// Retour sur l'onglet : la section reflète l'état actuel (mise à jour installée entre-temps, copie prise…).
+document.addEventListener("visibilitychange", () => {
+  if (document.visibilityState === "visible") chargerMisesAJour().catch(console.error);
 });
 
 chargerMisesAJour().catch((e) => {
