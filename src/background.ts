@@ -1745,11 +1745,13 @@ async function validerDomaine(d: DomaineSaisi, autres: Domaine[]): Promise<Domai
     // (un champ texte existant renommé ainsi est converti par modifierDomaine).
     const type = c.type === "texte" && idDeLibelle(label) === "etablissement" ? "etablissement" : c.type;
     const liste = type === "choix" || type === "choix_multiple";
+    const options = [...new Set((c.options ?? []).map((o) => o.trim()).filter(Boolean))];
     return {
       ...c,
       label,
       type,
-      options: liste ? [...new Set((c.options ?? []).map((o) => o.trim()).filter(Boolean))] : undefined,
+      // Liste : au moins une option (vérifié ci-dessous). Liste de personnes : rôles suggérés, facultatifs.
+      options: liste ? options : type === "personnes" && options.length ? options : undefined,
       echeance: type === "date" && c.echeance ? true : undefined,
     };
   });

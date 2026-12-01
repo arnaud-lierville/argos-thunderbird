@@ -12,10 +12,11 @@ export interface ModeleDomaine {
   /** Nom proposé pour le domaine. */
   nom: string;
   description: string;
-  champs: Omit<ChampPropre, "id">[];
+  champs: (Omit<ChampPropre, "id"> & {
+    /** Proposé mais décoché dans le formulaire : à cocher pour le créer. */
+    decoche?: boolean;
+  })[];
 }
-
-const NIVEAUX_COLLEGE_LYCEE = ["6e", "5e", "4e", "3e", "2de", "1re", "Tle"];
 
 export const MODELES_DOMAINE: ModeleDomaine[] = [
   {
@@ -25,25 +26,24 @@ export const MODELES_DOMAINE: ModeleDomaine[] = [
     description: "Un dossier par établissement ou équipe accompagnée : visites, bilan, interlocuteurs.",
     champs: [
       { label: "Établissement", type: "etablissement" },
-      { label: "Coordonnateur", type: "personne" },
+      { label: "Référent", type: "personne" },
       { label: "Chef d'établissement", type: "personne" },
-      { label: "Prochaine visite", type: "date", echeance: true },
-      { label: "Date du bilan", type: "date", echeance: true },
+      { label: "Prochaine visite", type: "date", echeance: true, decoche: true },
+      { label: "Date du bilan", type: "date", echeance: true, decoche: true },
       { label: "Étape", type: "choix", options: ["À lancer", "En cours", "Bilan fait"] },
     ],
   },
   {
-    id: "reseau",
-    titre: "Réseau ou laboratoire",
-    nom: "Laboratoires",
-    description: "Un dossier par laboratoire ou réseau : référent, niveaux, axes de travail, séances.",
+    id: "labomaths",
+    titre: "Labomaths",
+    nom: "Labomaths",
+    description: "Un dossier par laboratoire de mathématiques : référent, niveaux, axes de travail, séances.",
     champs: [
       { label: "Établissement", type: "etablissement" },
       { label: "Référent", type: "personne" },
-      { label: "Niveaux", type: "choix_multiple", options: NIVEAUX_COLLEGE_LYCEE },
-      { label: "Axes travaillés", type: "texte_long" },
-      { label: "Prochaine séance", type: "date", echeance: true },
-      { label: "Espace partagé", type: "lien" },
+      { label: "Niveaux", type: "choix_multiple", options: ["Collège", "Lycée"] },
+      { label: "Axes travaillés", type: "texte_long", decoche: true },
+      { label: "Prochaine séance", type: "date", echeance: true, decoche: true },
     ],
   },
   {
@@ -93,23 +93,23 @@ export const MODELES_DOMAINE: ModeleDomaine[] = [
     champs: [
       { label: "Stagiaire", type: "personne" },
       { label: "Tuteur", type: "personne" },
+      { label: "Chargé de mission", type: "personne" },
       { label: "Établissement", type: "etablissement" },
-      { label: "Prochaine visite", type: "date", echeance: true },
+      { label: "Prochaine visite", type: "date", echeance: true, decoche: true },
       { label: "Avis", type: "choix", options: ["Favorable", "Réservé", "Défavorable"] },
-      { label: "Espace partagé", type: "lien" },
+      { label: "Espace partagé", type: "lien", decoche: true },
     ],
   },
   {
     id: "formation",
-    titre: "Formation (PAF, animations)",
-    nom: "Formations",
-    description: "Un dossier par dispositif de formation : sessions, formateurs, frais.",
+    titre: "Mes formations",
+    nom: "Mes formations",
+    description: "Un dossier par formation suivie ou animée : sessions, lieu, frais.",
     champs: [
-      { label: "Dispositif (code ou intitulé)", type: "texte" },
+      { label: "Intitulé", type: "texte" },
+      { label: "Code du dispositif", type: "texte" },
       { label: "Lieu", type: "etablissement" },
       { label: "Prochaine session", type: "date", echeance: true },
-      { label: "Formateurs", type: "texte" },
-      { label: "Étape", type: "choix", options: ["Conception", "Ouvert", "Réalisé", "Bilan"] },
       { label: "Frais", type: "choix", options: ["À faire", "En cours", "Fait"] },
       { label: "Lien", type: "lien" },
     ],
@@ -124,6 +124,7 @@ export const MODELES_DOMAINE: ModeleDomaine[] = [
       { label: "Objectif", type: "texte_long" },
       { label: "Prochaine réunion", type: "date", echeance: true },
       { label: "Livrable attendu le", type: "date", echeance: true },
+      { label: "Participants", type: "personnes", options: ["Pilote", "Membre", "Relecteur"] },
       { label: "Espace partagé", type: "lien" },
     ],
   },
@@ -131,11 +132,13 @@ export const MODELES_DOMAINE: ModeleDomaine[] = [
     id: "examens",
     titre: "Examens et concours",
     nom: "Examens et concours",
-    description: "Un dossier par session ou épreuve : rôle tenu, échéances.",
+    description: "Un dossier par session ou épreuve : rôle tenu, participants, échéances.",
     champs: [
+      { label: "Intitulé", type: "texte" },
       { label: "Session", type: "texte" },
-      { label: "Rôle", type: "choix", options: ["Concepteur", "Relecteur", "Jury", "Commission"] },
+      { label: "Mon rôle", type: "choix", options: ["Concepteur", "Relecteur", "Jury", "Commission"] },
       { label: "Échéance", type: "date", echeance: true },
+      { label: "Participants", type: "personnes", options: ["Président", "Membre du jury", "Correcteur", "Concepteur"] },
       { label: "Lien", type: "lien" },
     ],
   },
@@ -154,10 +157,11 @@ export const MODELES_DOMAINE: ModeleDomaine[] = [
     id: "rmd",
     titre: "RMD",
     nom: "RMD",
-    description: "Un dossier par référent mathématiques : son secteur (circonscription).",
+    description: "Un dossier par référent mathématiques : son secteur (circonscription de l'annuaire).",
     champs: [
       { label: "Référent", type: "personne" },
-      { label: "Secteur (circonscription)", type: "texte" },
+      // Les circonscriptions du 1er degré sont dans l'annuaire (Service Administratif).
+      { label: "Secteur (circonscription)", type: "etablissement" },
     ],
   },
   {

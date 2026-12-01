@@ -27,11 +27,13 @@ export interface ChampPropre {
    * Toutes les valeurs sont des chaînes (Dossier.valeurs) :
    * - « etablissement » : l'UAI d'un établissement de l'annuaire de l'éducation ;
    * - « personne » : une adresse e-mail (fiche de l'annuaire si elle existe) ;
+   * - « personnes » : liste de participants, en JSON : [{"email":"…","role":"…"}] ;
+   *   ses `options` sont des rôles suggérés (le rôle reste libre) ;
    * - « choix_multiple » : les options cochées, une par ligne ;
    * - « ouinon » : « oui » ou rien ; « date » : AAAA-MM-JJ ; « lien » : une adresse web.
    */
   type: TypeChamp;
-  /** Options d'une liste (« choix », « choix_multiple »). */
+  /** Options d'une liste (« choix », « choix_multiple ») ; rôles suggérés (« personnes »). */
   options?: string[];
   /** Champ date : remonte dans la vue Aujourd'hui à l'approche de la date (modifiable après création). */
   echeance?: boolean;
@@ -175,5 +177,12 @@ export const TYPES_CHAMP = [
   "lien",
   "etablissement",
   "personne",
+  "personnes",
 ] as const;
+
+/** Une ligne d'un champ « Liste de personnes ». */
+export interface Participant {
+  email: string;
+  role: string;
+}
 export type TypeChamp = (typeof TYPES_CHAMP)[number];

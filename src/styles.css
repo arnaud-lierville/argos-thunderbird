@@ -74,7 +74,38 @@ button { font: inherit; cursor: pointer; }
 .etats-dossier { display: flex; gap: 4px; }
 .statut { font-size: 12px; color: var(--gris); }
 .champ { display: flex; flex-direction: column; gap: 4px; }
-.champ.large { grid-column: 1 / -1; }
+/* Fiche du dossier : largeur de chaque champ selon ce qu'il peut contenir ; passage à la ligne
+   sans débordement. Un champ s'étire un peu pour remplir sa ligne, jamais au-delà de son plafond
+   (une date seule sur sa ligne reste une date). */
+.champs.souples { display: flex; flex-wrap: wrap; }
+.champs.souples > .champ { min-width: 0; }
+.champ.taille-courte { flex: 1 1 160px; max-width: 240px; }
+.champ.taille-moyenne { flex: 1 1 280px; max-width: 440px; }
+.champ.taille-longue { flex: 1 1 440px; max-width: 640px; }
+.champ.taille-ligne { flex: 1 1 100%; }
+.avec-chevron.largeur-fixe { flex: none; max-width: 45%; }
+.suggestions {
+  position: fixed; z-index: 1000; margin: 0; padding: 4px; list-style: none; overflow-y: auto; width: max-content; box-sizing: border-box;
+  background: var(--surface); color: var(--texte); border: 1px solid var(--bord); border-radius: var(--rayon);
+  box-shadow: var(--ombre-menu);
+}
+.suggestions li { padding: 6px 10px; border-radius: var(--rayon); cursor: pointer; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.suggestions li:hover, .suggestions li.actif { background: var(--accent-fond); }
+.suggestions li.courant { font-weight: 600; }
+/* Saisie avec suggestions (suggestions.ts) : chevron dessiné par le conteneur, liste aux couleurs du thème */
+.avec-chevron { position: relative; display: flex; flex: 1; min-width: 0; }
+span.avec-chevron > input { flex: 1; min-width: 0; width: 100%; padding-right: 28px; }
+.avec-chevron::after {
+  content: ""; position: absolute; right: 10px; top: 50%; width: 12px; height: 12px; margin-top: -6px;
+  background-color: var(--gris); pointer-events: none;
+  mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E") center / contain no-repeat;
+}
+/* Liste de personnes (participants) */
+.participants { display: flex; flex-direction: column; gap: 6px; align-items: flex-start; }
+.participants-lignes { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; width: 100%; }
+.participants-lignes li { display: flex; align-items: center; gap: 6px; }
+.participants-fiche { width: 26px; flex: none; display: inline-flex; }
+.participants-lignes input { font: inherit; padding: 6px 8px; border: 1px solid var(--bord); border-radius: var(--rayon); background: var(--surface); color: var(--texte); }
 /* Cases à cocher (choix multiples, oui / non, échéance) */
 .cases { display: flex; flex-wrap: wrap; gap: 4px 14px; }
 .case { display: inline-flex; align-items: center; gap: 6px; cursor: pointer; }

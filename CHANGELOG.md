@@ -9,7 +9,8 @@ Rubriques : **Ajouté**, **Modifié**, **Corrigé**, **Retiré**, **Données** (
 ## [Non publié]
 
 ### Ajouté
-- Nouveau domaine, « Partir de » : onze modèles (Accompagnement d'établissement, Réseau ou laboratoire, Rendez-vous individuel, Inspection individuelle, Stagiaires, Formation, Groupe de travail, Examens et concours, Événement, RMD, Inspé) ou les champs d'un domaine existant. Nom, description et champs sont pré-remplis et restent modifiables.
+- Nouveau domaine, « Partir de » : onze modèles (Accompagnement d'établissement, Labomaths, Rendez-vous individuel, Inspection individuelle, Stagiaires, Mes formations, Groupe de travail, Examens et concours, Événement, RMD, Inspé) ou les champs d'un domaine existant. Nom, description et champs sont pré-remplis et restent modifiables ; certains champs sont proposés décochés.
+- Type de champ « Liste de personnes » : des participants (personne de l'annuaire + rôle libre, avec des rôles suggérés propres au champ).
 - Formulaire du domaine : chaque nouveau champ a une case pour le créer ou non, et un bouton pour le dupliquer (« Personne (2) »…).
 - Nouveaux types de champ : Texte long, Liste à choix multiples, Oui / non, Lien (ouvert dans le navigateur), Personne (une adresse de l'annuaire, avec lien vers sa fiche).
 - Champ date « échéance » : le dossier remonte dans la vue Aujourd'hui (nouvelle section « Échéances ») de 7 jours avant la date à 7 jours après ; délai réglable dans Options. L'option se coche ou se décoche à tout moment.
@@ -21,6 +22,8 @@ Rubriques : **Ajouté**, **Modifié**, **Corrigé**, **Retiré**, **Données** (
 - Un nouveau champ nommé « Établissement » est toujours créé de type Établissement, même si « Texte » est choisi.
 - Page du domaine : « Présentation » devient « Description ». La description se saisit aussi dans le formulaire du domaine (création et modification).
 - Formulaire du domaine : une ligne fixe « Notes » rappelle que chaque dossier a ses notes, sans champ à créer.
+- Les saisies avec suggestions (Établissement, Personne, participants et rôles, fonction et lieu d'un rôle) ont un chevron et une liste de suggestions aux couleurs du thème, filtrée à la frappe (sans tenir compte des accents), au clavier comme à la souris. Elle remplace la petite liste native de Thunderbird.
+- Fiche du dossier : chaque champ a une largeur adaptée à son contenu (date et liste courtes, personne et lien moyens, établissement large). La saisie Rôle des participants prend la largeur de la plus longue suggestion. La liste de suggestions s'élargit pour montrer les libellés longs.
 - Fiche d'une personne ou d'un établissement ouverte depuis un dossier (ou une autre page) : le bouton « ← » ramène à cette page (« ← Nom du dossier ») au lieu de la liste.
 
 ### Données

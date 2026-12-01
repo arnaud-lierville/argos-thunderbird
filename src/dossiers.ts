@@ -26,6 +26,7 @@ import { icone, type NomIcone } from "./icones";
 import { alerte, confirmer, installerInfobulles } from "./ui";
 import { installerApparence } from "./apparence";
 import { MODELES_DOMAINE } from "./modeles";
+import { avecSuggestions } from "./suggestions";
 import {
   ETATS_RATTACHEMENT,
   type ChampPropre,
@@ -35,6 +36,7 @@ import {
   type Etablissement,
   type EtatDossier,
   type EtatRattachement,
+  type Participant,
 } from "./types";
 
 const ETATS_DOSSIER: { id: EtatDossier; label: string }[] = [
@@ -615,6 +617,7 @@ function champSaisie(c: ChampPropre, valeur: string): SaisieChamp {
     l.append(b, document.createTextNode("Oui"));
     return { element: l, lire: () => (b.checked ? "oui" : ""), surChangement: (f) => b.addEventListener("change", f), simple: false };
   }
+  if (c.type === "personnes") return saisieParticipants(c, valeur);
   if (c.type === "texte_long") {
     const t = el("textarea", "notes");
     t.rows = 3;
@@ -629,7 +632,6 @@ function champSaisie(c: ChampPropre, valeur: string): SaisieChamp {
   if (c.type === "etablissement") {
     // On affiche son libellé, on enregistre son UAI.
     i.value = libelleUai(valeur);
-    i.setAttribute("list", "dl-etablissements");
     i.placeholder = "Nom, commune ou UAI…";
     lire = () => {
       const t = i.value.trim();
@@ -638,17 +640,8 @@ function champSaisie(c: ChampPropre, valeur: string): SaisieChamp {
   } else if (c.type === "personne") {
     // On affiche « Nom <adresse> », on enregistre l'adresse.
     i.value = libellePersonne(valeur);
-    i.setAttribute("list", "dl-personnes");
     i.placeholder = "Nom ou adresse e-mail…";
-    lire = () => {
-      const t = i.value.trim();
-      const connue = emailParLibelle.get(t);
-      if (connue) return connue;
-      const m = t.match(/<([^<>\s]+@[^<>\s]+)>$/);
-      if (m) return m[1].toLowerCase();
-      // Une adresse tapée est gardée (en minuscules) ; un autre texte reste « à revoir ».
-      return /^[^\s@]+@[^\s@]+$/.test(t) ? t.toLowerCase() : t;
-    };
+    lire = () => adresseDePersonne(i.value);
   } else if (c.type === "lien") {
     i.type = "url";
     i.placeholder = "https://…";
@@ -656,7 +649,134 @@ function champSaisie(c: ChampPropre, valeur: string): SaisieChamp {
   }
   // Texte et lien : à chaque frappe ; date, établissement, personne : une fois la saisie choisie.
   const evenement = c.type === "texte" || c.type === "lien" ? "input" : "change";
-  return { element: i, lire, surChangement: (f) => i.addEventListener(evenement, f), simple: true };
+  const element =
+    c.type === "etablissement"
+      ? avecSuggestions(i, () => libellesEtablissements)
+      : c.type === "personne"
+        ? avecSuggestions(i, () => libellesPersonnes)
+        : i;
+  return { element, lire, surChangement: (f) => i.addEventListener(evenement, f), simple: true };
+}
+
+
+/** Largeur d'un champ dans la fiche, selon ce qu'il peut contenir (CSS .champs.souples). */
+const TAILLE_CHAMP: Record<ChampPropre["type"], string> = {
+  date: "taille-courte",
+  ouinon: "taille-courte",
+  choix: "taille-courte",
+  texte: "taille-moyenne",
+  personne: "taille-moyenne",
+  lien: "taille-moyenne",
+  etablissement: "taille-longue",
+  texte_long: "taille-ligne",
+  choix_multiple: "taille-ligne",
+  personnes: "taille-ligne",
+};
+
+/** Largeur d'une saisie (en caractères) pour la plus longue des valeurs proposées, bornée. */
+function largeurPour(valeurs: string[], min: number, max: number): string {
+  const plusLongue = Math.max(0, ...valeurs.map((v) => v.length));
+  return `${Math.min(max, Math.max(min, plusLongue + 4))}ch`;
+}
+
+/** Saisie d'une personne (« Nom <adresse> », adresse tapée…) → adresse ; un autre texte est gardé tel quel. */
+function adresseDePersonne(saisie: string): string {
+  const t = saisie.trim();
+  const connue = emailParLibelle.get(t);
+  if (connue) return connue;
+  const m = t.match(/<([^<>\s]+@[^<>\s]+)>$/);
+  if (m) return m[1].toLowerCase();
+  // Une adresse tapée est gardée (en minuscules) ; un autre texte reste « à revoir ».
+  return /^[^\s@]+@[^\s@]+$/.test(t) ? t.toLowerCase() : t;
+}
+
+/** Valeur d'un champ « Liste de personnes » → lignes (une valeur abîmée donne une liste vide). */
+function lireParticipants(valeur: string): Participant[] {
+  try {
+    const v: unknown = JSON.parse(valeur || "[]");
+    if (!Array.isArray(v)) return [];
+    return v
+      .filter((x): x is Participant => !!x && typeof x === "object")
+      .map((x) => ({ email: String(x.email ?? ""), role: String(x.role ?? "") }));
+  } catch {
+    return [];
+  }
+}
+
+/**
+ * Champ « Liste de personnes » : une ligne par participant (personne de l'annuaire + rôle libre,
+ * avec les rôles du champ en suggestion). Enregistré en JSON.
+ */
+function saisieParticipants(c: ChampPropre, valeur: string): SaisieChamp {
+  const bloc = el("div", "participants");
+  bloc.setAttribute("role", "group");
+  bloc.setAttribute("aria-label", c.label);
+  const lignes = el("ul", "participants-lignes");
+  const ecouteurs: (() => void)[] = [];
+  const signaler = () => ecouteurs.forEach((f) => f());
+
+  const lire = (): string => {
+    const liste = [...lignes.children].map((li) => {
+      const [personne, role] = [...li.querySelectorAll("input")];
+      return { email: adresseDePersonne(personne.value), role: role.value.trim() };
+    });
+    const remplies = liste.filter((p) => p.email || p.role);
+    return remplies.length ? JSON.stringify(remplies) : "";
+  };
+
+  const ajouterLigne = (p: Participant): HTMLInputElement => {
+    const li = el("li");
+    const personne = el("input");
+    personne.placeholder = "Nom ou adresse e-mail…";
+    personne.setAttribute("aria-label", "Personne");
+    personne.value = p.email ? libellePersonne(p.email) : "";
+    const role = el("input");
+    role.placeholder = "Rôle";
+    role.setAttribute("aria-label", "Rôle");
+    role.value = p.role;
+    // Lien vers la fiche de la personne, si elle est dans l'annuaire.
+    const fiche = el("span", "participants-fiche");
+    const majFiche = () => {
+      const email = adresseDePersonne(personne.value);
+      const connu = contacts.find((x) => x.email === email);
+      fiche.replaceChildren();
+      if (connu) {
+        const b = avecIcone(el("button", "retirer"), "externe", 14);
+        b.type = "button";
+        b.title = "Voir la fiche de la personne";
+        b.setAttribute("aria-label", `Voir la fiche de ${nomComplet(connu)}`);
+        b.addEventListener("click", () => choisir(CONTACT + connu.email));
+        fiche.append(b);
+      }
+    };
+    const retirer = avecIcone(el("button", "retirer"), "x", 14);
+    retirer.type = "button";
+    retirer.setAttribute("aria-label", "Retirer ce participant");
+    retirer.addEventListener("click", () => {
+      li.remove();
+      signaler();
+    });
+    personne.addEventListener("change", () => {
+      majFiche();
+      signaler();
+    });
+    role.addEventListener("change", signaler);
+    majFiche();
+    const blocRole = avecSuggestions(role, () => c.options ?? []);
+    // Rôle : à la largeur de la plus longue suggestion ; la personne prend le reste.
+    blocRole.classList.add("largeur-fixe");
+    blocRole.style.width = largeurPour(c.options?.length ? c.options : ["Rôle (libre)"], 10, 22);
+    li.append(avecSuggestions(personne, () => libellesPersonnes), blocRole, fiche, retirer);
+    lignes.append(li);
+    return personne;
+  };
+
+  for (const p of lireParticipants(valeur)) ajouterLigne(p);
+  const ajouter = el("button", "secondaire petit", "+ Ajouter");
+  ajouter.type = "button";
+  ajouter.addEventListener("click", () => ajouterLigne({ email: "", role: "" }).focus());
+  bloc.append(lignes, ajouter);
+  return { element: bloc, lire, surChangement: (f) => ecouteurs.push(f), simple: false };
 }
 
 /** « www.exemple.fr/page » → « https://www.exemple.fr/page » ; le reste tel quel (espaces retirés). */
@@ -737,28 +857,21 @@ function uaiDeAdresse(email: string): string | undefined {
   return m ? m[1].toUpperCase() : undefined;
 }
 
-/** Liste de choix partagée par tous les champs « Personne » : les fiches de l'annuaire. */
+/** Suggestions des champs « Personne » et des participants : les fiches de l'annuaire. */
+let libellesPersonnes: string[] = [];
+/** Suggestions des champs « Établissement » et des lieux des rôles (sans les sections). */
+let libellesEtablissements: string[] = [];
+
 function majListePersonnes(): void {
-  let dl = document.getElementById("dl-personnes") as HTMLDataListElement | null;
-  if (!dl) {
-    dl = el("datalist");
-    dl.id = "dl-personnes";
-    document.body.append(dl);
-  }
   emailParLibelle = new Map(contacts.map((c) => [libellePersonne(c.email), c.email]));
-  dl.replaceChildren(...[...emailParLibelle.keys()].sort((a, b) => a.localeCompare(b, "fr")).map((l) => new Option(l)));
+  libellesPersonnes = [...emailParLibelle.keys()].sort((a, b) => a.localeCompare(b, "fr"));
 }
 
-/** Liste de choix partagée par tous les champs « Établissement » et les lieux des rôles. */
 function majListeEtablissements(): void {
-  let dl = document.getElementById("dl-etablissements") as HTMLDataListElement | null;
-  if (!dl) {
-    dl = el("datalist");
-    dl.id = "dl-etablissements";
-    document.body.append(dl);
-  }
-  const choix = etablissements.filter((e) => !e.section).sort((a, b) => a.nom.localeCompare(b.nom, "fr"));
-  dl.replaceChildren(...choix.map((e) => new Option(libelleEtablissement(e))));
+  libellesEtablissements = etablissements
+    .filter((e) => !e.section)
+    .sort((a, b) => a.nom.localeCompare(b.nom, "fr"))
+    .map(libelleEtablissement);
 }
 
 // ---------------------------------------------------------------------------
@@ -1054,11 +1167,11 @@ function afficherFiche(d: Dossier, convs: LigneConversation[]): void {
   entete.append(sur, ligneTitre);
 
   // Champs propres au domaine, enregistrés au fil de la saisie.
-  const champs = el("div", "champs");
+  const champs = el("div", "champs souples");
   for (const c of (dom?.champs ?? []).filter((x) => !x.masque)) {
     const saisie = champSaisie(c, d.valeurs[c.id] ?? "");
     // Plusieurs cases (choix multiples, oui / non) : pas de <label> autour.
-    const bloc = el(saisie.simple ? "label" : "div", c.type === "texte_long" || c.type === "choix_multiple" ? "champ large" : "champ");
+    const bloc = el(saisie.simple ? "label" : "div", `champ ${TAILLE_CHAMP[c.type]}`);
     saisie.surChangement(() => enregistrerBientot(`${d.id}:${c.id}`, d.id, { valeurs: { [c.id]: saisie.lire() } }));
     bloc.append(el("span", "libelle", c.label), saisie.element);
     const note = noteDeSaisie(c, saisie);
@@ -1720,17 +1833,9 @@ function afficherContact(f: FicheContact): void {
   );
 
   // Rôles (fonction + lieu), avec suggestions tirées de l'annuaire
-  const dlFonctions = el("datalist");
-  dlFonctions.id = "dl-fonctions";
-  dlFonctions.append(...f.suggestions.fonctions.map((x) => new Option(x)));
-  const dlLieux = el("datalist");
-  dlLieux.id = "dl-lieux";
+  const suggestionsFonctions = () => f.suggestions.fonctions;
   // Lieux déjà saisis, puis établissements de l'académie.
-  dlLieux.id = "dl-lieux-etabs";
-  dlLieux.append(
-    ...f.suggestions.lieux.map((x) => new Option(x)),
-    ...etablissements.filter((e) => !e.section).map((e) => new Option(libelleEtablissement(e))),
-  );
+  const suggestionsLieux = () => [...f.suggestions.lieux, ...libellesEtablissements];
   const roles = c.roles.map((r) => ({ ...r }));
   const listeRoles = el("ol", "champs-edit");
   const majRoles = () => enregistrer({ roles: roles.map((r) => ({ ...r })) });
@@ -1745,7 +1850,6 @@ function afficherContact(f: FicheContact): void {
         const fonction = el("input");
         fonction.value = r.fonction;
         fonction.placeholder = "Fonction (ex. Principale)";
-        fonction.setAttribute("list", "dl-fonctions");
         fonction.setAttribute("aria-label", "Fonction");
         fonction.addEventListener("input", () => {
           r.fonction = fonction.value;
@@ -1754,7 +1858,6 @@ function afficherContact(f: FicheContact): void {
         const lieu = el("input");
         lieu.value = r.lieu;
         lieu.placeholder = "Lieu (ex. Collège Pasteur)";
-        lieu.setAttribute("list", "dl-lieux-etabs");
         lieu.setAttribute("aria-label", "Lieu");
         lieu.addEventListener("input", () => {
           // Lieu choisi dans la liste des établissements : on garde son UAI (lien vers la fiche).
@@ -1784,7 +1887,11 @@ function afficherContact(f: FicheContact): void {
           dessinerRoles();
           majRoles();
         });
-        li.append(fonction, lieu, lienLieu, retirer);
+        const blocFonction = avecSuggestions(fonction, suggestionsFonctions);
+        // Fonction : largeur fixe (« Principale adjointe ») ; le lieu, souvent un établissement, prend le reste.
+        blocFonction.classList.add("largeur-fixe");
+        blocFonction.style.width = "20ch";
+        li.append(blocFonction, avecSuggestions(lieu, suggestionsLieux), lienLieu, retirer);
         return li;
       }),
     );
@@ -1823,8 +1930,6 @@ function afficherContact(f: FicheContact): void {
     el("h2", "", "Rôles"),
     listeRoles,
     ajouterRole,
-    dlFonctions,
-    dlLieux,
     el("h2", "", `Dossiers (${f.dossiers.length})`),
     f.dossiers.length ? dossiers : el("p", "vide", "Dans aucun dossier (seulement dans des conversations à attribuer, ou retirée)."),
     el("p", "aide", f.mails ? `${f.mails} mail(s) dans les dossiers suivis, le dernier le ${dateCourte(f.dernier)}.` : ""),
@@ -2095,6 +2200,7 @@ const TYPES_CHAMP: { id: ChampPropre["type"]; label: string }[] = [
   { id: "lien", label: "Lien" },
   { id: "etablissement", label: "Établissement" },
   { id: "personne", label: "Personne" },
+  { id: "personnes", label: "Liste de personnes" },
 ];
 
 /** Un champ en cours d'édition ; `options` : une par ligne. */
@@ -2206,6 +2312,7 @@ dmDepart.addEventListener("change", () => {
     type: c.type,
     options: (c.options ?? []).join("\n"),
     echeance: c.echeance,
+    ecarte: "decoche" in c && c.decoche ? true : undefined,
   }));
   // Nom et description : proposés par un modèle, sans écraser ce que l'utilisateur a tapé.
   const suggestion = { nom: modele?.nom ?? "", description: modele?.description ?? "" };
@@ -2321,11 +2428,11 @@ function afficherChampsDomaine(): void {
         l.append(b, document.createTextNode("Échéance : rappeler dans Aujourd'hui à l'approche de la date"));
         li.append(l);
       }
-      if (c.type === "choix" || c.type === "choix_multiple") {
+      if (c.type === "choix" || c.type === "choix_multiple" || c.type === "personnes") {
         const options = el("textarea", "notes");
         options.rows = 3;
         options.value = c.options;
-        options.placeholder = "Une option par ligne";
+        options.placeholder = c.type === "personnes" ? "Rôles suggérés, un par ligne (facultatif : le rôle reste libre)" : "Une option par ligne";
         options.setAttribute("aria-label", `Options de « ${c.label || "champ"} »`);
         options.addEventListener("input", () => (c.options = options.value));
         li.append(options);
@@ -2365,7 +2472,7 @@ document.getElementById("dm-annuler")?.addEventListener("click", () => dlgDomain
         ...(c.id ? { id: c.id } : {}),
         label: c.label,
         type: c.type,
-        ...(c.type === "choix" || c.type === "choix_multiple" ? { options: c.options.split("\n") } : {}),
+        ...(c.type === "choix" || c.type === "choix_multiple" || c.type === "personnes" ? { options: c.options.split("\n") } : {}),
         ...(c.type === "date" && c.echeance ? { echeance: true } : {}),
       })),
   };

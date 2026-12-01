@@ -54,6 +54,7 @@
   --h-bouton: 30px;
   --h-petit: 24px;
   --ombre: none;
+  --ombre-menu: 0 4px 16px rgb(0 0 0 / .14);
   color-scheme: light;
 }
 
@@ -82,6 +83,7 @@
     --e-info: #8CC6FF;      --e-info-fond: #1D3A5C;
     --e-fait: #7EE2A0;      --e-fait-fond: #163A24;
     --infobulle: #3A3944;
+    --ombre-menu: 0 4px 16px rgb(0 0 0 / .5);
     color-scheme: dark;
   }
 }
@@ -119,6 +121,7 @@
   --h-bouton: 40px;
   --h-petit: 32px;
   --ombre: none;
+  --ombre-menu: 0 6px 18px rgb(0 0 18 / .16);
 }
 [data-theme="dsfr"] .barre { box-shadow: 0 2px 6px rgb(0 0 18 / .08); position: relative; z-index: 1; }
 [data-theme="dsfr"] .arbre { border-right-color: var(--ligne); }
@@ -166,6 +169,7 @@
   --h-bouton: 36px;
   --h-petit: 28px;
   --ombre: 0 1px 3px rgb(28 25 23 / .06), 0 0 0 1px #E7E5E4;
+  --ombre-menu: 0 8px 24px rgb(28 25 23 / .12);
 }
 [data-theme="moderne"] .barre { background: transparent; border-bottom: 0; }
 [data-theme="moderne"] .arbre { border-right: 0; }
