@@ -26,7 +26,7 @@ import { nomHorodate, telecharger } from "./sauvegarde";
 import { icone, type NomIcone } from "./icones";
 import { alerte, confirmer, installerInfobulles } from "./ui";
 import { appliquerApparence, installerApparence } from "./apparence";
-import { MODELES_DOMAINE } from "./modeles";
+import { MODELES_DOMAINE, type ModeleDomaine } from "./modeles";
 import { avecSuggestions } from "./suggestions";
 import {
   APPARENCES,
@@ -965,6 +965,14 @@ async function afficherContenu(): Promise<void> {
   if (selection === ACCUEIL) {
     await afficherAccueil();
     return;
+  }
+  if (etapeAffichee) {
+    // Accueil quitté sans terminer : l'apparence essayée n'est pas gardée.
+    etapeAffichee = 0; // en revenant à l'accueil, on repartira du haut
+    if (apparenceEssayee) {
+      apparenceEssayee = null;
+      void envoyer<Reglages>({ type: "lireReglages" }).then((r) => (document.documentElement.dataset.theme = r.apparence), erreur);
+    }
   }
   if (selection === ETABLISSEMENTS) {
     afficherEtablissements();
@@ -2246,6 +2254,7 @@ let dmChamps: ChampEdite[] = [];
 
 function ouvrirDomaine(dom?: Domaine): void {
   dmDomaine = dom ?? null;
+  dmAccueil = null;
   dmTitre.textContent = dom ? `Modifier le domaine « ${dom.nom} »` : "Nouveau domaine";
   dmValider.textContent = dom ? "Enregistrer" : "Créer le domaine";
   dmValider.disabled = false;
@@ -2371,7 +2380,7 @@ function afficherChampsDomaine(): void {
 
       const label = el("input");
       label.value = c.label;
-      label.placeholder = "Libellé (ex. Établissement)";
+      label.placeholder = "Libellé (ex. Intitulé)";
       label.setAttribute("aria-label", "Libellé du champ");
       label.addEventListener("input", () => (c.label = label.value));
 
@@ -2470,13 +2479,10 @@ document.getElementById("dm-ajouter")?.addEventListener("click", () => {
 });
 document.getElementById("dm-annuler")?.addEventListener("click", () => dlgDomaine.close());
 
-(document.getElementById("form-domaine") as HTMLFormElement).addEventListener("submit", async (ev) => {
-  ev.preventDefault();
-  const saisi: DomaineSaisi = {
-    nom: dmNom.value,
-    couleur: dmCouleur,
-    description: dmDescription.value,
-    champs: dmChamps
+/** Champs du formulaire tels qu'envoyés à l'arrière-plan. */
+function champsSaisis(champs: ChampEdite[]): DomaineSaisi["champs"] {
+  return (
+    champs
       // Une ligne laissée vide (ajoutée par erreur) ou décochée est ignorée.
       .filter((c) => (c.label.trim() && !c.ecarte) || c.id)
       .map((c) => ({
@@ -2485,8 +2491,17 @@ document.getElementById("dm-annuler")?.addEventListener("click", () => dlgDomain
         type: c.type,
         ...(c.type === "choix" || c.type === "choix_multiple" || c.type === "personnes" ? { options: c.options.split("\n") } : {}),
         ...(c.type === "date" && c.echeance ? { echeance: true } : {}),
-      })),
-  };
+      }))
+  );
+}
+
+(document.getElementById("form-domaine") as HTMLFormElement).addEventListener("submit", async (ev) => {
+  ev.preventDefault();
+  const saisi: DomaineSaisi = { nom: dmNom.value, couleur: dmCouleur, description: dmDescription.value, champs: champsSaisis(dmChamps) };
+  if (dmAccueil) {
+    await ajouterBrouillon(saisi);
+    return;
+  }
   const conversions = dmChamps.filter((c) => c.typeOrigine === "texte" && c.type === "etablissement");
   if (
     conversions.length &&
@@ -2514,8 +2529,13 @@ document.getElementById("dm-annuler")?.addEventListener("click", () => dlgDomain
       domaineId = (await envoyer<Domaine>({ type: "creerDomaine", domaine: saisi })).id;
     }
     dlgDomaine.close();
-    await charger();
-    choisir(DOMAINE + domaineId);
+    if (selection === ACCUEIL) {
+      // « Modifier » au récapitulatif : on reste sur l'accueil.
+      await charger();
+    } else {
+      await charger();
+      choisir(DOMAINE + domaineId);
+    }
   } catch (e) {
     // Les erreurs de validation de l'arrière-plan sont rédigées pour l'utilisateur.
     dmErreur.textContent = e instanceof Error ? e.message : "Enregistrement impossible : voir la console.";
@@ -2601,7 +2621,7 @@ const ACCUEIL = "accueil";
 const ACCUEIL_ESSAI = new URLSearchParams(location.search).get("accueil") === "1";
 if (ACCUEIL_ESSAI) selection = ACCUEIL;
 let etapeAccueil = 1;
-/** Apparence choisie à l'étape 2 (essayée en direct, enregistrée à « Suivant »). */
+/** Apparence choisie à l'étape 2 (essayée en direct, enregistrée au dernier bouton de l'accueil). */
 let apparenceEssayee: Apparence | null = null;
 
 async function afficherAccueil(): Promise<void> {
@@ -2609,7 +2629,7 @@ async function afficherAccueil(): Promise<void> {
   if (ACCUEIL_ESSAI) page.append(el("p", "accueil-essai", "Mode essai : rien n'est enregistré, aucun domaine n'est créé."));
 
   const etapes = el("ol", "accueil-etapes");
-  ["Bienvenue", "Apparence", "Premier domaine"].forEach((t, i) => {
+  ["Bienvenue", "Apparence", "Domaines", "Récapitulatif"].forEach((t, i) => {
     const li = el("li", i + 1 === etapeAccueil ? "actif" : i + 1 < etapeAccueil ? "fait" : "", t);
     if (i + 1 === etapeAccueil) li.setAttribute("aria-current", "step");
     etapes.append(li);
@@ -2619,7 +2639,8 @@ async function afficherAccueil(): Promise<void> {
   const corps = el("div", "accueil-corps");
   if (etapeAccueil === 1) corps.append(...accueilBienvenue());
   else if (etapeAccueil === 2) corps.append(...(await accueilApparence()));
-  else corps.append(...accueilDomaine());
+  else if (etapeAccueil === 3) corps.append(...accueilDomaine());
+  else corps.append(...(await accueilRecapitulatif()));
   page.append(corps);
 
   const nav = el("div", "accueil-nav");
@@ -2629,25 +2650,45 @@ async function afficherAccueil(): Promise<void> {
     nav.append(prec);
   }
   nav.append(el("span", "espace"));
-  if (etapeAccueil < 3) {
+  if (etapeAccueil < 4) {
+    // Rien n'est enregistré avant le dernier bouton ; à l'étape 3, il faut au moins un domaine (prévu ou existant).
     const suiv = el("button", "primaire", "Suivant →");
-    suiv.addEventListener("click", async () => {
-      if (etapeAccueil === 2 && apparenceEssayee && !ACCUEIL_ESSAI) {
+    if (etapeAccueil === 3 && !donnees.domaines.length && !domainesAcreer().length) {
+      suiv.disabled = true;
+      suiv.title = "Cochez au moins un domaine à créer";
+    }
+    suiv.addEventListener("click", () => allerEtape(etapeAccueil + 1));
+    nav.append(suiv);
+  } else {
+    // Seul enregistrement de l'accueil : apparence, puis domaines prévus ; ensuite, page du premier domaine.
+    const n = domainesAcreer().length;
+    const fin = el("button", "primaire", n ? `Créer ${n === 1 ? "1 domaine" : `${n} domaines`} et terminer` : "Terminer");
+    fin.disabled = ACCUEIL_ESSAI || (!n && !donnees.domaines.length);
+    if (ACCUEIL_ESSAI) fin.title = "Désactivé en mode essai : rien n'est enregistré";
+    fin.addEventListener("click", async () => {
+      fin.disabled = true;
+      if (apparenceEssayee) {
         await envoyer({ type: "modifierReglages", reglages: { apparence: apparenceEssayee } });
         appliquerApparence(apparenceEssayee); // retenue aussi pour l'affichage des autres pages
+        apparenceEssayee = null; // enregistrée : plus rien à rétablir en quittant l'accueil
       }
-      allerEtape(etapeAccueil + 1);
+      if (n && !(await creerDomainesCoches())) return; // étape 4 redessinée, erreur sous le domaine en cause
+      // Vers le premier domaine créé (encadré « Pour commencer »), sinon le premier domaine.
+      const premier = domainesCreesAccueil.find((id) => donnees.domaines.some((d) => d.id === id)) ?? donnees.domaines[0]?.id;
+      if (premier) choisir(DOMAINE + premier);
     });
-    nav.append(suiv);
-  } else if (donnees.domaines.length) {
-    const fin = el("button", "secondaire", "Terminer");
-    fin.addEventListener("click", () => choisir("aujourdhui"));
     nav.append(fin);
   }
   page.append(nav);
+  // Même étape redessinée (case cochée…) : on garde la position ; nouvelle étape : en haut.
+  const defilement = etapeAccueil === etapeAffichee ? contenu.scrollTop : 0;
   contenu.replaceChildren(page);
-  contenu.scrollTop = 0;
+  contenu.scrollTop = defilement;
+  etapeAffichee = etapeAccueil;
 }
+
+/** Étape actuellement à l'écran (0 : accueil pas encore affiché). */
+let etapeAffichee = 0;
 
 function allerEtape(n: number): void {
   etapeAccueil = n;
@@ -2702,7 +2743,7 @@ async function accueilApparence(): Promise<HTMLElement[]> {
     b.append(el("strong", "", a.label), el("span", "aide", a.aide));
     b.addEventListener("click", () => {
       apparenceEssayee = a.id;
-      // Essai en direct : toute la page prend l'apparence (enregistrée seulement à « Suivant »).
+      // Essai en direct : toute la page prend l'apparence (enregistrée seulement à la fin de l'accueil).
       document.documentElement.dataset.theme = a.id;
       allerEtape(2);
     });
@@ -2757,30 +2798,365 @@ function apercuFiche(): HTMLElement {
   return fiche;
 }
 
-function accueilDomaine(): HTMLElement[] {
-  const grille = el("div", "accueil-modeles");
-  const carte = (titre: string, texte: string, detail: string, ouvrir: () => void) => {
-    const b = el("button", "accueil-modele");
-    b.type = "button";
-    b.append(el("strong", "", titre), el("span", "", texte));
-    if (detail) b.append(el("span", "aide", detail));
-    b.addEventListener("click", ouvrir);
-    grille.append(b);
+/** Étape 3 : modèles cochés, créés tels quels. */
+const modelesCoches = new Set<string>();
+/** Domaines créés pendant cet accueil (récapitulatif de l'étape 4, « Terminer » mène au premier). */
+let domainesCreesAccueil: string[] = [];
+
+/**
+ * Domaine préparé avec le formulaire à l'étape 3 (« Ajouter à la liste des domaines ») : rien
+ * n'est créé avant « Créer N domaines et continuer ». L'état du formulaire est gardé tel quel
+ * (champs décochés compris) pour « Modifier… ». Perdu si l'onglet est fermé avant.
+ */
+interface BrouillonDomaine {
+  /** Modèle personnalisé : le brouillon prend la place de sa carte. */
+  modeleId?: string;
+  coche: boolean;
+  nom: string;
+  description: string;
+  couleur: string;
+  champs: ChampEdite[];
+}
+let brouillons: BrouillonDomaine[] = [];
+/** Formulaire ouvert depuis l'accueil (null : formulaire habituel) ; `brouillon` : celui qu'on modifie. */
+let dmAccueil: { brouillon?: BrouillonDomaine } | null = null;
+
+function nomPris(nom: string): boolean {
+  return donnees.domaines.some((d) => d.nom.toLowerCase() === nom.toLowerCase());
+}
+
+/** Champs d'un modèle tels qu'ils seront créés (les champs proposés décochés sont laissés de côté). */
+function champsDuModele(m: ModeleDomaine): DomaineSaisi["champs"] {
+  return m.champs.filter((c) => !c.decoche).map(({ decoche: _, ...c }) => c);
+}
+
+/** Brouillon qui remplace la carte de ce modèle (seulement si le modèle n'est pas déjà créé). */
+function brouillonDuModele(m: ModeleDomaine): BrouillonDomaine | undefined {
+  return nomPris(m.nom) ? undefined : brouillons.find((b) => b.modeleId === m.id);
+}
+
+/** Brouillons affichés dans leur propre carte (domaine vide, ou modèle déjà créé personnalisé à nouveau). */
+function brouillonsLibres(): BrouillonDomaine[] {
+  return brouillons.filter((b) => {
+    const m = MODELES_DOMAINE.find((x) => x.id === b.modeleId);
+    return !m || brouillonDuModele(m) !== b;
+  });
+}
+
+function saisieDuBrouillon(b: BrouillonDomaine): DomaineSaisi {
+  return { nom: b.nom, couleur: b.couleur, description: b.description, champs: champsSaisis(b.champs) };
+}
+
+interface DomaineAcreer {
+  saisi: DomaineSaisi;
+  /** Une fois créé : retire la carte de la liste (décoche le modèle, oublie le brouillon). */
+  retirer: () => void;
+  /** Récapitulatif, « Retirer » : décoche la carte (un brouillon reste à l'étape 3). */
+  decocher: () => void;
+  /** Récapitulatif, « Modifier… » : formulaire du brouillon, ou du modèle (qui devient personnalisé). */
+  modifier: () => void;
+}
+
+/**
+ * Tout ce qui sera créé au dernier bouton de l'accueil, dans l'ordre des cartes : brouillons cochés, modèles cochés.
+ * Un modèle coché reçoit la première couleur libre (ni prise, ni choisie pour un brouillon).
+ */
+function domainesAcreer(): DomaineAcreer[] {
+  const prises = new Set([...donnees.domaines.map((d) => d.couleur.toLowerCase()), ...brouillons.filter((b) => b.coche).map((b) => b.couleur)]);
+  const res: DomaineAcreer[] = [];
+  const duBrouillon = (b: BrouillonDomaine) => {
+    if (b.coche) {
+      res.push({
+        saisi: saisieDuBrouillon(b),
+        retirer: () => (brouillons = brouillons.filter((x) => x !== b)),
+        decocher: () => (b.coche = false),
+        modifier: () => ouvrirDomaineAccueil("", b),
+      });
+    }
   };
-  carte("Domaine vide", "Vous choisissez vous-même les champs.", "", () => ouvrirDomaineAccueil(""));
+  brouillonsLibres().forEach(duBrouillon);
   for (const m of MODELES_DOMAINE) {
-    const champs = m.champs.filter((c) => !c.decoche).map((c) => c.label);
-    carte(m.titre, m.description, champs.join(" · "), () => ouvrirDomaineAccueil(m.id));
+    const b = brouillonDuModele(m);
+    if (b) {
+      duBrouillon(b);
+    } else if (modelesCoches.has(m.id) && !nomPris(m.nom)) {
+      const couleur = (PALETTE.find((p) => !prises.has(p.couleur)) ?? PALETTE[prises.size % PALETTE.length]).couleur;
+      prises.add(couleur);
+      res.push({
+        saisi: { nom: m.nom, couleur, description: m.description, champs: champsDuModele(m) },
+        retirer: () => modelesCoches.delete(m.id),
+        decocher: () => modelesCoches.delete(m.id),
+        modifier: () => ouvrirDomaineAccueil(m.id, undefined, couleur),
+      });
+    }
   }
-  const res: HTMLElement[] = [
-    el("h1", "", "Créez votre premier domaine"),
-    el("p", "aide", "Un domaine regroupe des dossiers de même nature. Partez d'un modèle ou d'un domaine vide : tout reste modifiable avant de créer."),
-  ];
-  if (donnees.domaines.length) {
-    res.push(el("p", "accueil-fait", `Déjà créé(s) : ${donnees.domaines.map((d) => d.nom).join(", ")}. Vous pouvez en ajouter d'autres.`));
-  }
-  res.push(grille);
   return res;
+}
+
+/** Couleur proposée pour un nouveau brouillon : ni prise, ni prévue pour une autre carte. */
+function couleurLibreAccueil(): string {
+  const prises = new Set([
+    ...donnees.domaines.map((d) => d.couleur.toLowerCase()),
+    ...brouillons.map((b) => b.couleur),
+    ...domainesAcreer().map((d) => d.saisi.couleur),
+  ]);
+  return (PALETTE.find((p) => !prises.has(p.couleur)) ?? PALETTE[0]).couleur;
+}
+
+function accueilDomaine(): HTMLElement[] {
+  const res: HTMLElement[] = [el("h1", "", "Créez vos domaines")];
+  if (donnees.domaines.length) {
+    res.push(el("p", "accueil-fait", `Déjà créé(s) : ${donnees.domaines.map((d) => d.nom).join(", ")}.`));
+  }
+  return [...res, ...accueilChoixModeles()];
+}
+
+function accueilChoixModeles(): HTMLElement[] {
+  const grille = el("div", "accueil-modeles");
+
+  const vide = el("button", "accueil-modele");
+  vide.type = "button";
+  vide.append(el("strong", "", "Domaine vide"), el("span", "", "Vous choisissez vous-même les champs."));
+  vide.addEventListener("click", () => ouvrirDomaineAccueil(""));
+  grille.append(vide);
+
+  grille.append(...brouillonsLibres().map((b) => carteBrouillon(b)));
+
+  for (const m of MODELES_DOMAINE) {
+    const b = brouillonDuModele(m);
+    if (b) {
+      grille.append(carteBrouillon(b, m));
+      continue;
+    }
+    const pris = nomPris(m.nom);
+    const carte = el("div", pris ? "accueil-modele pris" : modelesCoches.has(m.id) ? "accueil-modele coche" : "accueil-modele");
+    const tete = el("label", "accueil-modele-tete");
+    const caseModele = el("input");
+    caseModele.type = "checkbox";
+    caseModele.checked = !pris && modelesCoches.has(m.id);
+    caseModele.disabled = pris;
+    caseModele.addEventListener("change", () => {
+      if (caseModele.checked) modelesCoches.add(m.id);
+      else modelesCoches.delete(m.id);
+      allerEtape(3);
+    });
+    tete.append(caseModele, el("strong", "", m.titre));
+    const champs = champsDuModele(m).map((c) => c.label);
+    carte.append(tete, el("span", "", m.description), el("span", "aide", champs.join(" · ")));
+    const pied = el("div", "accueil-modele-pied");
+    if (pris) pied.append(el("span", "accueil-cree", "Déjà créé ✓"));
+    const perso = el("button", "lien", "Personnaliser…");
+    perso.type = "button";
+    perso.title = pris ? "Préparer un autre domaine à partir de ce modèle, sous un autre nom" : "Ouvrir le formulaire complet (champs, noms…)";
+    perso.addEventListener("click", () => ouvrirDomaineAccueil(m.id));
+    pied.append(perso);
+    carte.append(pied);
+    grille.append(carte);
+  }
+
+  return [
+    el(
+      "p",
+      "aide",
+      "Cochez les modèles à créer tels quels, ou « Personnaliser… » pour adapter les champs : rien n'est créé avant la fin : le récapitulatif permet encore de modifier ou de retirer.",
+    ),
+    grille,
+  ];
+}
+
+/** Carte d'un domaine préparé avec le formulaire (à la place de son modèle `m`, s'il y en a un). */
+function carteBrouillon(b: BrouillonDomaine, m?: ModeleDomaine): HTMLElement {
+  const carte = el("div", b.coche ? "accueil-modele coche" : "accueil-modele");
+  const haut = el("div", "accueil-brouillon-haut");
+  const tete = el("label", "accueil-modele-tete");
+  const caseB = el("input");
+  caseB.type = "checkbox";
+  caseB.checked = b.coche;
+  caseB.addEventListener("change", () => {
+    b.coche = caseB.checked;
+    allerEtape(3);
+  });
+  const pastille = el("span", "pastille");
+  pastille.style.background = b.couleur;
+  tete.append(caseB, pastille, el("strong", "", b.nom));
+  const retirer = avecIcone(el("button", "retirer"), "x", 14);
+  retirer.type = "button";
+  retirer.title = m ? "Retirer la personnalisation (revenir au modèle)" : "Retirer ce domaine de la liste";
+  retirer.setAttribute("aria-label", `${retirer.title} : « ${b.nom} »`);
+  retirer.addEventListener("click", async () => {
+    const ok = await confirmer(
+      m
+        ? `Retirer la personnalisation de « ${b.nom} » ?\n\nLa carte redevient le modèle « ${m.titre} » d'origine.`
+        : `Retirer « ${b.nom} » de la liste des domaines à créer ?`,
+      { titre: "Retirer de la liste", ok: "Retirer" },
+    );
+    if (!ok) return;
+    brouillons = brouillons.filter((x) => x !== b);
+    if (m && b.coche) modelesCoches.add(m.id);
+    allerEtape(3);
+  });
+  haut.append(tete, retirer);
+  carte.append(haut, el("span", "accueil-badge", m ? `Personnalisé · modèle ${m.titre}` : "Personnalisé"));
+  if (b.description) carte.append(el("span", "", b.description));
+  const champs = champsSaisis(b.champs).map((c) => c.label);
+  carte.append(el("span", "aide", champs.length ? champs.join(" · ") : "Aucun champ propre"));
+  const pied = el("div", "accueil-modele-pied");
+  const modifier = el("button", "lien", "Modifier…");
+  modifier.type = "button";
+  modifier.addEventListener("click", () => ouvrirDomaineAccueil("", b));
+  pied.append(modifier);
+  carte.append(pied);
+  return carte;
+}
+
+/** Échec de création au dernier bouton : nom du domaine en cause et message (affiché au récapitulatif). */
+let erreurCreationAccueil: { nom: string; message: string } | null = null;
+
+/**
+ * Crée tous les domaines prévus (dernier bouton de l'accueil). En cas d'échec, ceux déjà
+ * créés le restent ; celui en cause reste prévu, avec l'erreur, pour être corrigé.
+ */
+async function creerDomainesCoches(): Promise<boolean> {
+  erreurCreationAccueil = null;
+  for (const { saisi, retirer } of domainesAcreer()) {
+    try {
+      const d = await envoyer<Domaine>({ type: "creerDomaine", domaine: saisi });
+      domainesCreesAccueil.push(d.id);
+      retirer();
+    } catch (e) {
+      console.error(e);
+      erreurCreationAccueil = { nom: saisi.nom, message: e instanceof Error ? e.message : "Création impossible : voir la console." };
+      await charger(); // redessine l'étape 4
+      return false;
+    }
+  }
+  await charger();
+  return true;
+}
+
+/**
+ * « Ajouter à la liste des domaines » (ou « Enregistrer » pour un brouillon modifié) :
+ * vérifié tout de suite (noms, champs), mais rien n'est créé.
+ */
+async function ajouterBrouillon(saisi: DomaineSaisi): Promise<void> {
+  const edite = dmAccueil?.brouillon;
+  // Nouveau brouillon parti d'un modèle : il prend la place de sa carte (si elle est libre).
+  const depart = dmDepart.value.startsWith(DEPART_MODELE) ? MODELES_DOMAINE.find((m) => DEPART_MODELE + m.id === dmDepart.value) : undefined;
+  const modeleId = edite ? edite.modeleId : depart && !brouillonDuModele(depart) ? depart.id : undefined;
+  const nom = saisi.nom.trim();
+  const dejaListe = [
+    ...brouillons.filter((b) => b !== edite).map((b) => b.nom),
+    // Modèles cochés tels quels (sauf celui que ce brouillon remplace).
+    ...MODELES_DOMAINE.filter((m) => m.id !== modeleId && modelesCoches.has(m.id) && !brouillonDuModele(m)).map((m) => m.nom),
+  ];
+  try {
+    if (dejaListe.some((n) => n.toLowerCase() === nom.toLowerCase())) {
+      throw new Error(`« ${nom} » est déjà dans la liste des domaines à créer.`);
+    }
+    await envoyer({ type: "verifierDomaine", domaine: saisi });
+  } catch (e) {
+    dmErreur.textContent = e instanceof Error ? e.message : "Vérification impossible : voir la console.";
+    dmErreur.hidden = false;
+    return;
+  }
+  const etat = { nom, description: (saisi.description ?? "").trim(), couleur: saisi.couleur, champs: dmChamps.map((c) => ({ ...c })) };
+  if (edite) {
+    Object.assign(edite, etat);
+  } else {
+    brouillons.push({ ...etat, modeleId, coche: true });
+    if (modeleId) modelesCoches.delete(modeleId);
+  }
+  dlgDomaine.close();
+  allerEtape(etapeAccueil); // étape 3 ou récapitulatif
+}
+
+/** Résumé des champs d'un domaine (récapitulatif). */
+function resumeChamps(champs: DomaineSaisi["champs"]): string {
+  const texte = champs
+    .map((c) => `${c.label} (${TYPES_CHAMP.find((t) => t.id === c.type)?.label.toLowerCase() ?? c.type}${c.echeance ? ", échéance" : ""})`)
+    .join(" · ");
+  return texte ? `Champs : ${texte}` : "Aucun champ propre (notes et conversations seulement).";
+}
+
+/** Une ligne du récapitulatif : pastille, nom, actions, description, champs. */
+function ligneRecap(nom: string, couleur: string, description: string | undefined, champs: string, actions: HTMLElement[]): HTMLLIElement {
+  const li = el("li");
+  const tete = el("div", "accueil-recap-tete");
+  const pastille = el("span", "pastille");
+  pastille.style.background = couleur;
+  tete.append(pastille, el("strong", "", nom), ...actions);
+  li.append(tete);
+  if (description) li.append(el("span", "", description));
+  li.append(el("span", "aide", champs));
+  return li;
+}
+
+/** Étape 4 : apparence choisie et domaines prévus (rien n'est encore enregistré). */
+async function accueilRecapitulatif(): Promise<HTMLElement[]> {
+  const apparence = apparenceEssayee ?? (await envoyer<Reglages>({ type: "lireReglages" })).apparence;
+  const blocApparence = el("div", "accueil-recap-ligne");
+  const changer = el("button", "lien", "Changer");
+  changer.type = "button";
+  changer.addEventListener("click", () => allerEtape(2));
+  blocApparence.append(el("span", "", APPARENCES.find((a) => a.id === apparence)?.label ?? apparence), changer);
+
+  const prevus = el("ul", "accueil-recap");
+  for (const d of domainesAcreer()) {
+    const modifier = el("button", "lien", "Modifier…");
+    modifier.type = "button";
+    modifier.addEventListener("click", d.modifier);
+    const retirer = el("button", "lien danger-lien", "Retirer");
+    retirer.type = "button";
+    retirer.title = "Ne pas créer ce domaine (il reste proposé, décoché, à l'étape précédente)";
+    retirer.addEventListener("click", () => {
+      d.decocher();
+      allerEtape(4);
+    });
+    const li = ligneRecap(d.saisi.nom, d.saisi.couleur, d.saisi.description, resumeChamps(d.saisi.champs), [modifier, retirer]);
+    if (erreurCreationAccueil?.nom === d.saisi.nom) li.append(el("p", "conv-erreur", erreurCreationAccueil.message));
+    prevus.append(li);
+  }
+
+  const existants = el("ul", "accueil-recap");
+  for (const dom of donnees.domaines) {
+    const champs = dom.champs.filter((c) => !c.masque);
+    existants.append(ligneRecap(dom.nom, dom.couleur, dom.description, resumeChamps(champs), []));
+  }
+
+  const res: HTMLElement[] = [
+    el("h1", "", "Récapitulatif"),
+    el("p", "aide", "Rien n'est encore enregistré : vérifiez, puis créez. Tout reste modifiable ensuite (Options, « Modifier le domaine »)."),
+    el("h2", "", "Apparence"),
+    blocApparence,
+    el("h2", "", `Domaines à créer (${prevus.children.length})`),
+    prevus.children.length ? prevus : el("p", "vide", "Aucun domaine à créer : revenez à l'étape précédente pour en cocher."),
+  ];
+  if (donnees.domaines.length) res.push(el("h2", "", `Déjà créés (${donnees.domaines.length})`), existants);
+  return res;
+}
+
+/** Formulaire de domaine habituel, déjà rempli par le modèle choisi (« » : domaine vide). */
+function ouvrirDomaineAccueil(modeleId: string, brouillon?: BrouillonDomaine, couleur?: string): void {
+  ouvrirDomaine();
+  dmAccueil = { brouillon };
+  // Rien n'est créé ici (y compris en mode essai) : le domaine rejoint la liste des domaines prévus.
+  dmValider.textContent = brouillon ? "Enregistrer" : "Ajouter à la liste des domaines";
+  if (brouillon) {
+    dmTitre.textContent = `Modifier « ${brouillon.nom} »`;
+    dmNom.value = brouillon.nom;
+    dmDescription.value = brouillon.description;
+    dmCouleur = brouillon.couleur;
+    dmChamps = brouillon.champs.map((c) => ({ ...c }));
+    dmDepartBloc.hidden = true;
+    afficherChampsDomaine();
+  } else {
+    dmCouleur = couleur ?? couleurLibreAccueil();
+    if (modeleId) {
+      dmDepart.value = DEPART_MODELE + modeleId;
+      dmDepart.dispatchEvent(new Event("change"));
+    }
+  }
+  afficherPalette();
 }
 
 /** Page d'un domaine encore vide : comment y faire entrer des mails. */
@@ -2798,21 +3174,12 @@ function pourCommencer(): HTMLElement {
   return encadre;
 }
 
-/** Formulaire de domaine habituel, déjà rempli par le modèle choisi (« » : domaine vide). */
-function ouvrirDomaineAccueil(modeleId: string): void {
-  ouvrirDomaine();
-  if (modeleId) {
-    dmDepart.value = DEPART_MODELE + modeleId;
-    dmDepart.dispatchEvent(new Event("change"));
-  }
-  if (ACCUEIL_ESSAI) {
-    dmValider.disabled = true;
-    dmValider.textContent = "Créer (désactivé en mode essai)";
-  }
-}
-
 document.getElementById("presentation")?.addEventListener("click", () => {
   etapeAccueil = 1;
+  modelesCoches.clear();
+  brouillons = [];
+  domainesCreesAccueil = [];
+  erreurCreationAccueil = null;
   apparenceEssayee = null;
   choisir(ACCUEIL);
 });

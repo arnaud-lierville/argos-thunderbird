@@ -705,6 +705,11 @@ async function traiter(req: Requete, sender: { tab?: { id: number } }): Promise<
       return { conversations: conversations.size, erreurs };
     }
 
+    case "verifierDomaine": {
+      await validerDomaine(req.domaine, await getAll("domaines"));
+      return true;
+    }
+
     case "creerDomaine": {
       const domaines = await getAll("domaines");
       const saisi = await validerDomaine(req.domaine, domaines);

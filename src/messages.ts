@@ -42,6 +42,8 @@ export type Requete =
   | { type: "rattacherPlusieurs"; messageIds: number[]; dossierId: string; etat: EtatRattachement }
   | { type: "prendreSelection" }
   | { type: "creerDomaine"; domaine: DomaineSaisi }
+  /** Vérifie un domaine saisi sans rien enregistrer (accueil : domaine ajouté à la liste, créé plus tard). */
+  | { type: "verifierDomaine"; domaine: DomaineSaisi }
   | { type: "modifierDomaine"; domaineId: string; domaine: DomaineSaisi }
   | { type: "decrireDomaine"; domaineId: string; description: string }
   | { type: "supprimerDossier"; dossierId: string }

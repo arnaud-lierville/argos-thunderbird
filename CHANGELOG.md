@@ -9,7 +9,7 @@ Rubriques : **Ajouté**, **Modifié**, **Corrigé**, **Retiré**, **Données** (
 ## [Non publié]
 
 ### Ajouté
-- Accueil d'une installation neuve, dans l'onglet « Mes dossiers » : présentation d'Argos et de la confidentialité de vos données, choix de l'apparence avec essai en direct et aperçu, création du premier domaine (vide ou à partir d'un modèle). Bouton « Présentation » pour y revenir. Adresse d'essai `dossiers.html?accueil=1` (rien n'est enregistré).
+- Accueil d'une installation neuve, dans l'onglet « Mes dossiers » : présentation d'Argos et de la confidentialité de vos données, choix de l'apparence avec essai en direct et aperçu, choix des domaines (modèles cochés tels quels, domaines personnalisés ajoutés à la liste), puis récapitulatif (modifier, retirer). Rien n'est enregistré avant le dernier bouton, « Créer N domaines et terminer ». Bouton « Présentation » pour y revenir. Adresse d'essai `dossiers.html?accueil=1` (rien n'est enregistré).
 - Page d'un domaine encore vide : encadré « Pour commencer » (comment y rattacher des mails).
 
 ### Modifié

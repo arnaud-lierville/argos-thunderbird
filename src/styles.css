@@ -358,6 +358,24 @@ input, select, textarea { color: var(--texte); }
 .accueil-theme:hover, .accueil-modele:hover { border-color: var(--accent); }
 .accueil-theme.actif { border: 2px solid var(--accent); background: var(--accent-fond); }
 .accueil-modele .aide { font-size: 12px; }
+div.accueil-modele { cursor: default; }
+.accueil-modele.coche { border: 2px solid var(--accent); background: var(--accent-fond); }
+.accueil-modele.pris { opacity: .7; }
+.accueil-modele-tete { display: flex; align-items: center; gap: 8px; cursor: pointer; }
+.accueil-modele-tete input { margin: 0; accent-color: var(--accent); }
+.accueil-modele-pied { display: flex; align-items: center; gap: 10px; margin-top: auto; padding-top: 4px; }
+.accueil-brouillon-haut { display: flex; align-items: center; gap: 4px; width: 100%; }
+.accueil-brouillon-haut .accueil-modele-tete { flex: 1; min-width: 0; }
+.accueil-badge { font-size: 12px; font-weight: 600; color: var(--accent); }
+.accueil-cree { color: var(--accent); font-weight: 600; font-size: 13px; }
+.accueil-barre { display: flex; align-items: center; gap: 8px; }
+.accueil-barre .espace { flex: 1; }
+.accueil-recap { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
+.accueil-recap li { display: flex; flex-direction: column; gap: 4px; padding: 12px 14px; background: var(--surface); border: 1px solid var(--ligne); border-radius: var(--rayon-grand); }
+.accueil-recap-tete { display: flex; align-items: center; gap: 8px; }
+.accueil-recap-tete strong { flex: 1; }
+.accueil-recap-ligne { display: flex; align-items: center; gap: 12px; }
+.lien.danger-lien { color: var(--danger); }
 .accueil-apercu { padding: 16px; background: var(--fond); border: 1px dashed var(--bord); border-radius: var(--rayon-grand); display: flex; flex-direction: column; gap: 8px; }
 .accueil-apercu h1 { font-size: 20px; margin: 0; }
 .accueil-apercu .ligne-titre { display: flex; align-items: center; gap: 8px; }
