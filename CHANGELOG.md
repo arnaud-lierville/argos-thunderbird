@@ -8,6 +8,10 @@ Rubriques : **Ajouté**, **Modifié**, **Corrigé**, **Retiré**, **Données** (
 
 ## [Non publié]
 
+## [1.0.0-rc.6] — 2026-12-01 (manifest 0.99.6)
+
+Accueil d'une installation neuve. Une installation existante ne voit que le bouton « Présentation » et l'encadré « Pour commencer » ; format des données inchangé (2).
+
 ### Ajouté
 - Accueil d'une installation neuve, dans l'onglet « Mes dossiers » : présentation d'Argos et de la confidentialité de vos données, choix de l'apparence avec essai en direct et aperçu, choix des domaines (modèles cochés tels quels, domaines personnalisés ajoutés à la liste), puis récapitulatif (modifier, retirer). Rien n'est enregistré avant le dernier bouton, « Créer N domaines et terminer ». Bouton « Présentation » pour y revenir. Adresse d'essai `dossiers.html?accueil=1` (rien n'est enregistré).
 - Page d'un domaine encore vide : encadré « Pour commencer » (comment y rattacher des mails).
