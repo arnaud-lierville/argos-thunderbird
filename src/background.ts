@@ -675,6 +675,7 @@ async function traiter(req: Requete, sender: { tab?: { id: number } }): Promise<
         nom: saisi.nom,
         couleur: saisi.couleur,
         champs: champsAvecIds(saisi.champs, []),
+        ...(saisi.description ? { description: saisi.description } : {}),
         ordre: Math.max(0, ...domaines.map((d) => d.ordre)) + 1,
       };
       await put("domaines", dom);
@@ -709,6 +710,7 @@ async function traiter(req: Requete, sender: { tab?: { id: number } }): Promise<
         nom: saisi.nom,
         couleur: saisi.couleur,
         champs: [...visibles, ...masques],
+        ...(saisi.description !== undefined ? { description: saisi.description } : {}),
       };
       await put("domaines", modifie);
       const res: DomaineModifie = { domaine: modifie };
@@ -1696,11 +1698,18 @@ async function validerDomaine(d: DomaineSaisi, autres: Domaine[]): Promise<Domai
     throw new Error(`Un domaine « ${nom} » existe déjà.`);
   }
   if (!/^#[0-9a-f]{6}$/i.test(d.couleur)) throw new Error("Couleur invalide.");
-  const champs = d.champs.map((c) => ({
-    ...c,
-    label: c.label.trim(),
-    options: c.type === "choix" ? (c.options ?? []).map((o) => o.trim()).filter(Boolean) : undefined,
-  }));
+  const champs = d.champs.map((c) => {
+    const label = c.label.trim();
+    // Règle du 01/12/2026 : un champ « Établissement » est toujours de type Établissement
+    // (un champ texte existant renommé ainsi est converti par modifierDomaine).
+    const type = c.type === "texte" && idDeLibelle(label) === "etablissement" ? "etablissement" : c.type;
+    return {
+      ...c,
+      label,
+      type,
+      options: type === "choix" ? (c.options ?? []).map((o) => o.trim()).filter(Boolean) : undefined,
+    };
+  });
   for (const c of champs) {
     if (!c.label) throw new Error("Chaque champ doit avoir un libellé.");
     if (!["texte", "date", "choix", "etablissement"].includes(c.type)) throw new Error(`Type de champ inconnu : ${c.type}`);
@@ -1708,7 +1717,12 @@ async function validerDomaine(d: DomaineSaisi, autres: Domaine[]): Promise<Domai
   }
   const libelles = champs.map((c) => c.label.toLowerCase());
   if (new Set(libelles).size !== libelles.length) throw new Error("Deux champs ont le même libellé.");
-  return { nom, couleur: d.couleur.toLowerCase(), champs };
+  return {
+    nom,
+    couleur: d.couleur.toLowerCase(),
+    champs,
+    ...(d.description !== undefined ? { description: d.description.trim() } : {}),
+  };
 }
 
 /** « Date du bilan » → « date_du_bilan » (identifiant stable d'un champ). */

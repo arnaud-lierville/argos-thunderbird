@@ -21,6 +21,8 @@ import type {
 export interface DomaineSaisi {
   nom: string;
   couleur: string;
+  /** Description du domaine (affichée sur sa page). */
+  description?: string;
   champs: (Omit<ChampPropre, "id"> & { id?: string })[];
 }
 

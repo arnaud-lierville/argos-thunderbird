@@ -637,7 +637,7 @@ function afficherArbre(): void {
     // Ligne du domaine : son nom (ouvre sa page) et un « + » (nouveau dossier dans ce domaine).
     const ligne = el("div", selection === cle ? "ligne-domaine actif" : "ligne-domaine");
     const titre = el("button", selection === cle ? "noeud domaine actif" : "noeud domaine");
-    titre.title = `Page du domaine ${dom.nom} : présentation, à attribuer, dossiers`;
+    titre.title = `Page du domaine ${dom.nom} : description, à attribuer, dossiers`;
     const p = el("span", "pastille");
     p.style.background = dom.couleur;
     titre.append(p, document.createTextNode(dom.nom));
@@ -741,7 +741,7 @@ function titreAvecAction(titre: string, action: string, surClic: () => void): HT
 }
 
 /**
- * Page d'un domaine : présentation, conversations à attribuer (son dossier Général,
+ * Page d'un domaine : description, conversations à attribuer (son dossier Général,
  * jamais affiché comme un dossier) et liste de ses dossiers.
  */
 function afficherDomaine(domaineId: string, resume: ResumeDossier[], aAttribuer: LigneConversation[]): void {
@@ -761,14 +761,14 @@ function afficherDomaine(domaineId: string, resume: ResumeDossier[], aAttribuer:
   ligneTitre.append(el("h1", "", dom.nom), modifier, supprimer, statut);
   entete.append(sur, ligneTitre);
 
-  // Présentation libre du domaine, enregistrée au fil de la saisie.
-  const presentation = el("textarea", "notes");
-  presentation.value = dom.description ?? "";
-  presentation.rows = 4;
-  presentation.placeholder = "Présentation du domaine : objet, interlocuteurs, liens, calendrier…";
-  presentation.setAttribute("aria-label", "Présentation du domaine");
-  presentation.addEventListener("input", () => {
-    const description = presentation.value;
+  // Description libre du domaine, enregistrée au fil de la saisie.
+  const zoneDescription = el("textarea", "notes");
+  zoneDescription.value = dom.description ?? "";
+  zoneDescription.rows = 4;
+  zoneDescription.placeholder = "Description du domaine : objet, interlocuteurs, liens, calendrier…";
+  zoneDescription.setAttribute("aria-label", "Description du domaine");
+  zoneDescription.addEventListener("input", () => {
+    const description = zoneDescription.value;
     planifier(`domaine:${dom.id}:description`, async () => {
       const maj = await envoyer<Domaine>({ type: "decrireDomaine", domaineId: dom.id, description });
       donnees.domaines = donnees.domaines.map((x) => (x.id === maj.id ? maj : x));
@@ -832,8 +832,8 @@ function afficherDomaine(domaineId: string, resume: ResumeDossier[], aAttribuer:
 
   contenu.replaceChildren(
     entete,
-    el("h2", "", "Présentation"),
-    presentation,
+    el("h2", "", "Description"),
+    zoneDescription,
     blocCarte,
     el("h2", "", `À attribuer à un dossier (${aAttribuer.length})`),
     listeConversations(aAttribuer, {
@@ -1906,6 +1906,7 @@ interface ChampEdite {
 const dlgDomaine = document.getElementById("dlg-domaine") as HTMLDialogElement;
 const dmTitre = document.getElementById("dm-titre") as HTMLElement;
 const dmNom = document.getElementById("dm-nom") as HTMLInputElement;
+const dmDescription = document.getElementById("dm-description") as HTMLTextAreaElement;
 const dmCouleurs = document.getElementById("dm-couleurs") as HTMLElement;
 const dmChampsListe = document.getElementById("dm-champs") as HTMLOListElement;
 const dmErreur = document.getElementById("dm-erreur") as HTMLElement;
@@ -1920,6 +1921,7 @@ function ouvrirDomaine(dom?: Domaine): void {
   dmTitre.textContent = dom ? `Modifier le domaine « ${dom.nom} »` : "Nouveau domaine";
   dmValider.textContent = dom ? "Enregistrer" : "Créer le domaine";
   dmNom.value = dom?.nom ?? "";
+  dmDescription.value = dom?.description ?? "";
   // Nouvelle couleur par défaut : la première de la palette pas encore prise.
   const prises = new Set(donnees.domaines.map((d) => d.couleur.toLowerCase()));
   dmCouleur = dom?.couleur.toLowerCase() ?? (PALETTE.find((p) => !prises.has(p.couleur)) ?? PALETTE[0]).couleur;
@@ -1956,12 +1958,18 @@ function afficherPalette(): void {
   );
 }
 
+/** Ligne fixe en tête des champs : les notes existent sur chaque dossier, sans champ à créer. */
+function ligneNotes(): HTMLElement {
+  const li = el("li", "champ-edit champ-fixe");
+  const ligne = el("div", "champ-edit-ligne");
+  ligne.append(el("span", "champ-fixe-nom", "Notes"), el("span", "aide", "sur chaque dossier, toujours présentes"));
+  li.append(ligne);
+  return li;
+}
+
 function afficherChampsDomaine(): void {
-  if (!dmChamps.length) {
-    dmChampsListe.replaceChildren(el("li", "vide", "Aucun champ : les fiches n'auront que les notes et les conversations."));
-    return;
-  }
   dmChampsListe.replaceChildren(
+    ligneNotes(),
     ...dmChamps.map((c, i) => {
       const li = el("li", "champ-edit");
 
@@ -2035,7 +2043,7 @@ function deplacerChamp(i: number, sens: -1 | 1): void {
   [dmChamps[i], dmChamps[j]] = [dmChamps[j], dmChamps[i]];
   afficherChampsDomaine();
   // Garder le focus sur le même bouton, sur la ligne déplacée.
-  const boutons = dmChampsListe.children[j]?.querySelectorAll("button");
+  const boutons = dmChampsListe.children[j + 1]?.querySelectorAll("button"); // +1 : ligne « Notes »
   (boutons?.[sens < 0 ? 0 : 1] as HTMLButtonElement | undefined)?.focus();
 }
 
@@ -2051,6 +2059,7 @@ document.getElementById("dm-annuler")?.addEventListener("click", () => dlgDomain
   const saisi: DomaineSaisi = {
     nom: dmNom.value,
     couleur: dmCouleur,
+    description: dmDescription.value,
     champs: dmChamps
       // Une ligne laissée vide (ajoutée par erreur) est ignorée.
       .filter((c) => c.label.trim() || c.id)

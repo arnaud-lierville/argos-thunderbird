@@ -152,6 +152,8 @@ button { font: inherit; cursor: pointer; }
 .champ-edit-ligne input, .champ-edit-ligne select { font: inherit; padding: 6px 8px; border: 1px solid var(--bord); border-radius: var(--rayon); background: var(--surface); color: var(--texte); }
 .champ-edit .notes { margin-left: 56px; width: calc(100% - 56px); }
 .deplier:disabled { opacity: .3; cursor: default; }
+.champ-fixe .champ-edit-ligne { padding: 6px 8px; border: 1px dashed var(--bord); border-radius: var(--rayon); gap: 10px; }
+.champ-fixe-nom { font-weight: 600; }
 
 /* Actions destructrices */
 .danger { height: var(--h-bouton); padding: 0 16px; border: 1px solid var(--danger); border-radius: var(--rayon); background: var(--surface); color: var(--danger); font-weight: 600; }
