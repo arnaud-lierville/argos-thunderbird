@@ -8,6 +8,13 @@ Rubriques : **Ajouté**, **Modifié**, **Corrigé**, **Retiré**, **Données** (
 
 ## [Non publié]
 
+### Ajouté
+- Accueil d'une installation neuve, dans l'onglet « Mes dossiers » : présentation d'Argos et de la confidentialité de vos données, choix de l'apparence avec essai en direct et aperçu, création du premier domaine (vide ou à partir d'un modèle). Bouton « Présentation » pour y revenir. Adresse d'essai `dossiers.html?accueil=1` (rien n'est enregistré).
+- Page d'un domaine encore vide : encadré « Pour commencer » (comment y rattacher des mails).
+
+### Modifié
+- Plus aucun domaine n'est créé au premier lancement. RPDM2 et PPCR deviennent des modèles (« Partir de »), comme Labomaths.
+
 ## [1.0.0-rc.5] — 2026-12-01 (manifest 0.99.5)
 
 Champs des domaines : nouveaux types, échéances, modèles de domaine. Les données passent au format 2 (copie automatique avant).

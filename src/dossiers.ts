@@ -20,15 +20,18 @@ import {
   type ResumeDossier,
   type VueAujourdhui,
   type LigneEcheance,
+  type Reglages,
 } from "./messages";
 import { nomHorodate, telecharger } from "./sauvegarde";
 import { icone, type NomIcone } from "./icones";
 import { alerte, confirmer, installerInfobulles } from "./ui";
-import { installerApparence } from "./apparence";
+import { appliquerApparence, installerApparence } from "./apparence";
 import { MODELES_DOMAINE } from "./modeles";
 import { avecSuggestions } from "./suggestions";
 import {
+  APPARENCES,
   ETATS_RATTACHEMENT,
+  type Apparence,
   type ChampPropre,
   type Contact,
   type Domaine,
@@ -959,6 +962,10 @@ async function afficherContenu(): Promise<void> {
   const monTour = ++tour;
   carteActive?.detruire();
   carteActive = null;
+  if (selection === ACCUEIL) {
+    await afficherAccueil();
+    return;
+  }
   if (selection === ETABLISSEMENTS) {
     afficherEtablissements();
     return;
@@ -1118,6 +1125,7 @@ function afficherDomaine(domaineId: string, resume: ResumeDossier[], aAttribuer:
 
   contenu.replaceChildren(
     entete,
+    ...(resume.length || aAttribuer.length ? [] : [pourCommencer()]),
     el("h2", "", "Description"),
     zoneDescription,
     blocCarte,
@@ -2015,6 +2023,8 @@ async function charger(): Promise<void> {
   ]);
   definirEtablissements(liste);
   majListePersonnes();
+  // Installation neuve (aucun domaine) : l'accueil à la place de la vue Aujourd'hui.
+  if (!donnees.domaines.length && selection === "aujourdhui") selection = ACCUEIL;
   afficherArbre();
   await afficherContenu();
 }
@@ -2238,6 +2248,7 @@ function ouvrirDomaine(dom?: Domaine): void {
   dmDomaine = dom ?? null;
   dmTitre.textContent = dom ? `Modifier le domaine « ${dom.nom} »` : "Nouveau domaine";
   dmValider.textContent = dom ? "Enregistrer" : "Créer le domaine";
+  dmValider.disabled = false;
   dmNom.value = dom?.nom ?? "";
   dmDescription.value = dom?.description ?? "";
   // Nouvelle couleur par défaut : la première de la palette pas encore prise.
@@ -2579,6 +2590,231 @@ document.getElementById("sd-annuler")?.addEventListener("click", () => dlgSupprD
     sdBilan.textContent = "Suppression impossible : voir la console.";
     console.error(e);
   }
+});
+
+// ---------------------------------------------------------------------------
+// Accueil : présentation, apparence, premier domaine
+// ---------------------------------------------------------------------------
+
+const ACCUEIL = "accueil";
+/** dossiers.html?accueil=1 : l'accueil en mode essai (rien n'est enregistré, aucun domaine créé). */
+const ACCUEIL_ESSAI = new URLSearchParams(location.search).get("accueil") === "1";
+if (ACCUEIL_ESSAI) selection = ACCUEIL;
+let etapeAccueil = 1;
+/** Apparence choisie à l'étape 2 (essayée en direct, enregistrée à « Suivant »). */
+let apparenceEssayee: Apparence | null = null;
+
+async function afficherAccueil(): Promise<void> {
+  const page = el("div", "accueil");
+  if (ACCUEIL_ESSAI) page.append(el("p", "accueil-essai", "Mode essai : rien n'est enregistré, aucun domaine n'est créé."));
+
+  const etapes = el("ol", "accueil-etapes");
+  ["Bienvenue", "Apparence", "Premier domaine"].forEach((t, i) => {
+    const li = el("li", i + 1 === etapeAccueil ? "actif" : i + 1 < etapeAccueil ? "fait" : "", t);
+    if (i + 1 === etapeAccueil) li.setAttribute("aria-current", "step");
+    etapes.append(li);
+  });
+  page.append(etapes);
+
+  const corps = el("div", "accueil-corps");
+  if (etapeAccueil === 1) corps.append(...accueilBienvenue());
+  else if (etapeAccueil === 2) corps.append(...(await accueilApparence()));
+  else corps.append(...accueilDomaine());
+  page.append(corps);
+
+  const nav = el("div", "accueil-nav");
+  if (etapeAccueil > 1) {
+    const prec = el("button", "secondaire", "← Précédent");
+    prec.addEventListener("click", () => allerEtape(etapeAccueil - 1));
+    nav.append(prec);
+  }
+  nav.append(el("span", "espace"));
+  if (etapeAccueil < 3) {
+    const suiv = el("button", "primaire", "Suivant →");
+    suiv.addEventListener("click", async () => {
+      if (etapeAccueil === 2 && apparenceEssayee && !ACCUEIL_ESSAI) {
+        await envoyer({ type: "modifierReglages", reglages: { apparence: apparenceEssayee } });
+        appliquerApparence(apparenceEssayee); // retenue aussi pour l'affichage des autres pages
+      }
+      allerEtape(etapeAccueil + 1);
+    });
+    nav.append(suiv);
+  } else if (donnees.domaines.length) {
+    const fin = el("button", "secondaire", "Terminer");
+    fin.addEventListener("click", () => choisir("aujourdhui"));
+    nav.append(fin);
+  }
+  page.append(nav);
+  contenu.replaceChildren(page);
+  contenu.scrollTop = 0;
+}
+
+function allerEtape(n: number): void {
+  etapeAccueil = n;
+  void afficherAccueil().catch(erreur);
+}
+
+function accueilBienvenue(): HTMLElement[] {
+  const atouts: [NomIcone, string, string][] = [
+    ["dossier", "Domaines et dossiers", "Rangez vos conversations par domaine (Labomaths, inspections…) et par dossier (un collège, un labo, un rendez-vous)."],
+    ["horloge", "Rien ne se perd", "Chaque conversation a un état : À traiter, En attente, Pour info, Fait. Une réponse reçue la fait remonter toute seule."],
+    ["droite", "Aujourd'hui", "Ce qui reste à traiter, les relances sans réponse et les échéances qui approchent."],
+    ["plus", "En un clic", "Le bandeau en haut du mail affiché, le bouton Argos ou Ctrl+Maj+D pour rattacher ; clic droit pour rattacher plusieurs mails."],
+    ["personnes", "Annuaire", "Les personnes et les établissements de l'académie, reliés à vos dossiers."],
+  ];
+  const liste = el("ul", "accueil-atouts");
+  for (const [ic, titre, texte] of atouts) {
+    const li = el("li");
+    const tete = el("strong");
+    tete.append(icone(ic, 18), document.createTextNode(titre));
+    li.append(tete, el("span", "", texte));
+    liste.append(li);
+  }
+  const securite = el("section", "accueil-securite");
+  securite.setAttribute("aria-labelledby", "accueil-donnees");
+  const titreSecurite = el("h2", "", "Vos données");
+  titreSecurite.id = "accueil-donnees";
+  const points = el("ul");
+  for (const [fort, suite] of [
+    ["Tout reste sur cet ordinateur,", " dans Thunderbird. Rien n'est envoyé ailleurs."],
+    ["Vos mails ne sont jamais modifiés :", " Argos les lit, il ne peut ni les déplacer, ni les supprimer, ni en envoyer."],
+    ["Seules données téléchargées :", " l'annuaire public des établissements, le fond de carte et les mises à jour d'Argos."],
+    ["Pensez à exporter une sauvegarde", " de temps en temps (Options)."],
+  ]) {
+    const li = el("li");
+    li.append(el("strong", "", fort), document.createTextNode(suite));
+    points.append(li);
+  }
+  securite.append(titreSecurite, points);
+  return [el("h1", "", "Argos suit vos dossiers à partir de vos mails"), liste, securite];
+}
+
+async function accueilApparence(): Promise<HTMLElement[]> {
+  if (!apparenceEssayee) apparenceEssayee = (await envoyer<Reglages>({ type: "lireReglages" })).apparence;
+  const choix = el("div", "accueil-themes");
+  choix.setAttribute("role", "radiogroup");
+  choix.setAttribute("aria-label", "Apparence");
+  for (const a of APPARENCES) {
+    const b = el("button", a.id === apparenceEssayee ? "accueil-theme actif" : "accueil-theme");
+    b.type = "button";
+    b.setAttribute("role", "radio");
+    b.setAttribute("aria-checked", String(a.id === apparenceEssayee));
+    b.append(el("strong", "", a.label), el("span", "aide", a.aide));
+    b.addEventListener("click", () => {
+      apparenceEssayee = a.id;
+      // Essai en direct : toute la page prend l'apparence (enregistrée seulement à « Suivant »).
+      document.documentElement.dataset.theme = a.id;
+      allerEtape(2);
+    });
+    choix.append(b);
+  }
+  return [
+    el("h1", "", "Choisissez l'apparence"),
+    el("p", "aide", "Cliquez pour essayer : toute la page change. Modifiable ensuite dans Options."),
+    choix,
+    el("h2", "", "Aperçu"),
+    apercuFiche(),
+  ];
+}
+
+/** Fausse fiche de dossier, pour juger d'une apparence sur un vrai contenu (rien n'est enregistré). */
+function apercuFiche(): HTMLElement {
+  const fiche = el("div", "accueil-apercu");
+  const titre = el("div", "ligne-titre");
+  const pastille = el("span", "pastille");
+  pastille.style.background = PALETTE[0].couleur;
+  titre.append(pastille, el("h1", "", "Collège Jean Moulin"));
+  const champs = el("div", "champs souples");
+  const champ = (label: string, taille: string, saisie: HTMLElement) => {
+    const l = el("label", `champ ${taille}`);
+    l.append(el("span", "libelle", label), saisie);
+    champs.append(l);
+  };
+  const etab = el("input");
+  etab.value = "Collège Jean Moulin — Orléans";
+  const date = el("input");
+  date.type = "date";
+  date.value = new Date(Date.now() + 5 * JOUR_MS).toISOString().slice(0, 10);
+  const etape = el("select");
+  etape.append(new Option("En cours"));
+  champ("Établissement", "taille-longue", etab);
+  champ("Prochaine visite", "taille-courte", date);
+  champ("Étape", "taille-courte", etape);
+  const etats = el("div", "etats-dossier");
+  for (const e of ETATS_RATTACHEMENT) {
+    const b = el("button", e.id === "a_traiter" ? "etat actif" : "etat", e.label);
+    b.type = "button";
+    b.dataset.etat = e.id;
+    etats.append(b);
+  }
+  const conv = el("div", "accueil-apercu-conv");
+  conv.append(el("strong", "", "Visite du 12 mars : ordre du jour"), etats);
+  const boutons = el("div", "actions");
+  boutons.append(el("button", "secondaire", "Annuler"), el("button", "primaire", "Enregistrer"));
+  fiche.append(titre, champs, conv, boutons);
+  // Aperçu seulement : rien ne réagit.
+  fiche.inert = true;
+  return fiche;
+}
+
+function accueilDomaine(): HTMLElement[] {
+  const grille = el("div", "accueil-modeles");
+  const carte = (titre: string, texte: string, detail: string, ouvrir: () => void) => {
+    const b = el("button", "accueil-modele");
+    b.type = "button";
+    b.append(el("strong", "", titre), el("span", "", texte));
+    if (detail) b.append(el("span", "aide", detail));
+    b.addEventListener("click", ouvrir);
+    grille.append(b);
+  };
+  carte("Domaine vide", "Vous choisissez vous-même les champs.", "", () => ouvrirDomaineAccueil(""));
+  for (const m of MODELES_DOMAINE) {
+    const champs = m.champs.filter((c) => !c.decoche).map((c) => c.label);
+    carte(m.titre, m.description, champs.join(" · "), () => ouvrirDomaineAccueil(m.id));
+  }
+  const res: HTMLElement[] = [
+    el("h1", "", "Créez votre premier domaine"),
+    el("p", "aide", "Un domaine regroupe des dossiers de même nature. Partez d'un modèle ou d'un domaine vide : tout reste modifiable avant de créer."),
+  ];
+  if (donnees.domaines.length) {
+    res.push(el("p", "accueil-fait", `Déjà créé(s) : ${donnees.domaines.map((d) => d.nom).join(", ")}. Vous pouvez en ajouter d'autres.`));
+  }
+  res.push(grille);
+  return res;
+}
+
+/** Page d'un domaine encore vide : comment y faire entrer des mails. */
+function pourCommencer(): HTMLElement {
+  const encadre = el("section", "pour-commencer");
+  const etapes = el("ol");
+  for (const t of [
+    "Ouvrez un mail qui concerne ce domaine.",
+    "Cliquez sur le bouton Argos de la barre du mail (ou Ctrl+Maj+D), ou sur le bandeau en haut du mail.",
+    "Choisissez le dossier, ou créez-le : la conversation entière y est rattachée.",
+  ]) {
+    etapes.append(el("li", "", t));
+  }
+  encadre.append(el("h2", "", "Pour commencer"), etapes, el("p", "aide", "Plusieurs mails à la fois : sélectionnez-les dans la liste, puis clic droit → « Rattacher à un dossier… »."));
+  return encadre;
+}
+
+/** Formulaire de domaine habituel, déjà rempli par le modèle choisi (« » : domaine vide). */
+function ouvrirDomaineAccueil(modeleId: string): void {
+  ouvrirDomaine();
+  if (modeleId) {
+    dmDepart.value = DEPART_MODELE + modeleId;
+    dmDepart.dispatchEvent(new Event("change"));
+  }
+  if (ACCUEIL_ESSAI) {
+    dmValider.disabled = true;
+    dmValider.textContent = "Créer (désactivé en mode essai)";
+  }
+}
+
+document.getElementById("presentation")?.addEventListener("click", () => {
+  etapeAccueil = 1;
+  apparenceEssayee = null;
+  choisir(ACCUEIL);
 });
 
 // Options (délai de relance, sauvegarde) : page à part.

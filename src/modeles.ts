@@ -20,10 +20,10 @@ export interface ModeleDomaine {
 
 export const MODELES_DOMAINE: ModeleDomaine[] = [
   {
-    id: "accompagnement",
-    titre: "Accompagnement d'établissement",
-    nom: "Accompagnement",
-    description: "Un dossier par établissement ou équipe accompagnée : visites, bilan, interlocuteurs.",
+    id: "rpdm2",
+    titre: "RPDM2",
+    nom: "RPDM2",
+    description: "Accompagnement d'établissement : un dossier par collège ou équipe accompagnée (visites, bilan, interlocuteurs).",
     champs: [
       { label: "Établissement", type: "etablissement" },
       { label: "Référent", type: "personne" },
@@ -47,10 +47,10 @@ export const MODELES_DOMAINE: ModeleDomaine[] = [
     ],
   },
   {
-    id: "rendez_vous",
-    titre: "Rendez-vous individuel (PPCR)",
-    nom: "Rendez-vous de carrière",
-    description: "Un dossier par rendez-vous de carrière : personne, date, étapes jusqu'au compte rendu.",
+    id: "ppcr",
+    titre: "PPCR",
+    nom: "PPCR",
+    description: "Rendez-vous de carrière : un dossier par rendez-vous (personne, date, étapes jusqu'au compte rendu).",
     champs: [
       { label: "Personne", type: "personne" },
       { label: "Établissement", type: "etablissement" },

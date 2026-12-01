@@ -118,6 +118,10 @@ messenger.runtime.onInstalled.addListener((details: { reason: string; previousVe
     title: "Rattacher à un dossier…",
     contexts: ["message_list"],
   });
+  // Installation neuve : l'onglet s'ouvre sur l'accueil (aucun domaine n'existe encore).
+  if (details.reason === "install") {
+    void demarrage.then(ouvrirOnglet).catch((e) => console.error("Argos : ouverture de l'accueil", e));
+  }
   if (details.reason === "update" && details.previousVersion) {
     void noterMiseAJour(details.previousVersion).catch((e) => console.error("Argos : mise à jour", e));
   }
@@ -153,7 +157,7 @@ messenger.menus.onClicked.addListener(async (info: { menuItemId: string; selecte
   });
 });
 
-demarrer();
+const demarrage = demarrer();
 
 // ---------------------------------------------------------------------------
 // Mails et conversations

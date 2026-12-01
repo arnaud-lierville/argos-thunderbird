@@ -1,68 +1,24 @@
-// Domaines créés au premier lancement, avec leurs champs propres (validés le 29/11/2026).
+// Préparation des données au démarrage : dossier « Général » de chaque domaine, reprise
+// des anciens rattachements au domaine seul.
+//
+// Depuis le 01/12/2026, aucun domaine n'est créé au premier lancement : l'accueil de l'onglet
+// propose d'en créer un (libre ou à partir d'un modèle, voir modeles.ts). Les anciens domaines
+// initiaux (RPDM2, Labomaths, PPCR) sont devenus des modèles.
 
 import { get, getAll, newId, put, remove } from "./db";
 import type { Domaine, Dossier } from "./types";
-
-const DOMAINES_INITIAUX: Domaine[] = [
-  {
-    id: "rpdm2",
-    nom: "RPDM2",
-    couleur: "#1D6FD8",
-    ordre: 1,
-    champs: [
-      { id: "etablissement", label: "Établissement", type: "etablissement" },
-      { id: "contacts", label: "Contacts (coordonnateur, chef d'établissement)", type: "texte" },
-      { id: "prochaine", label: "Prochaine réunion ou visite", type: "date" },
-      { id: "bilan", label: "Date du bilan", type: "date" },
-      { id: "ia_ipr", label: "Point IA-IPR", type: "date" },
-    ],
-  },
-  {
-    id: "labomaths",
-    nom: "Labomaths",
-    couleur: "#C2410C",
-    ordre: 2,
-    champs: [
-      { id: "etablissement", label: "Établissement", type: "etablissement" },
-      { id: "referent", label: "Référent du labo", type: "texte" },
-      { id: "niveau", label: "Niveau du labo", type: "texte" },
-      { id: "axes", label: "Axes travaillés", type: "texte" },
-    ],
-  },
-  {
-    id: "ppcr",
-    nom: "PPCR",
-    couleur: "#7C3AED",
-    ordre: 3,
-    champs: [
-      { id: "personne", label: "Personne", type: "texte" },
-      { id: "etablissement", label: "Établissement", type: "etablissement" },
-      { id: "date_rdv", label: "Date du rendez-vous", type: "date" },
-      {
-        id: "etape",
-        label: "Étape",
-        type: "choix",
-        options: ["À planifier", "Planifié", "Réalisé", "Compte rendu rédigé"],
-      },
-    ],
-  },
-];
 
 /** Nom du dossier créé dans chaque domaine pour les mails qui ne visent aucun dossier particulier. */
 export const NOM_DOSSIER_GENERAL = "Général";
 
 /**
- * À chaque démarrage : domaines initiaux (premier lancement), dossier « Général » de
+ * À chaque démarrage : marque du premier lancement, dossier « Général » de
  * chaque domaine, et reprise des anciens rattachements au domaine seul.
  * Tout est idempotent : relancer ne crée rien en double.
  */
 export async function preparerDonnees(): Promise<void> {
-  // Les domaines initiaux ne sont créés qu'au tout premier lancement : si l'utilisateur
-  // supprime ensuite tous ses domaines, ils ne reviennent pas.
+  // Marque du premier lancement (gardée pour les installations existantes et les sauvegardes).
   if (!(await get("reglages", "initialise"))) {
-    if ((await getAll("domaines")).length === 0) {
-      for (const d of DOMAINES_INITIAUX) await put("domaines", d);
-    }
     await put("reglages", { cle: "initialise", valeur: new Date().toISOString() });
   }
   for (const dom of await getAll("domaines")) await assurerDossierGeneral(dom);
