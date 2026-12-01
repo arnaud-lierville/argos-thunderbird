@@ -8,6 +8,10 @@ Rubriques : **Ajouté**, **Modifié**, **Corrigé**, **Retiré**, **Données** (
 
 ## [Non publié]
 
+### Ajouté
+- Nouveaux types de champ : Texte long, Liste à choix multiples, Oui / non, Lien (ouvert dans le navigateur), Personne (une adresse de l'annuaire, avec lien vers sa fiche).
+- Champ date « échéance » : le dossier remonte dans la vue Aujourd'hui (nouvelle section « Échéances ») de 7 jours avant la date à 7 jours après ; délai réglable dans Options. L'option se coche ou se décoche à tout moment.
+
 ### Modifié
 - Options : la section « Version et mises à jour » se rafraîchit quand on revient sur l'onglet, et signale une mise à jour installée depuis l'ouverture de la page.
 - Un champ « Établissement » désigne toujours un établissement de l'annuaire : les champs texte de ce nom passent en type Établissement, y compris ceux des domaines créés au premier lancement (RPDM2, Labomaths, PPCR).
@@ -15,6 +19,7 @@ Rubriques : **Ajouté**, **Modifié**, **Corrigé**, **Retiré**, **Données** (
 - Un nouveau champ nommé « Établissement » est toujours créé de type Établissement, même si « Texte » est choisi.
 - Page du domaine : « Présentation » devient « Description ». La description se saisit aussi dans le formulaire du domaine (création et modification).
 - Formulaire du domaine : une ligne fixe « Notes » rappelle que chaque dossier a ses notes, sans champ à créer.
+- Fiche d'une personne ou d'un établissement ouverte depuis un dossier (ou une autre page) : le bouton « ← » ramène à cette page (« ← Nom du dossier ») au lieu de la liste.
 
 ### Données
 - Format des données 2 : migration des champs texte « Établissement » (copie automatique avant). Une sauvegarde au format 2 ne peut pas être relue par la RC4 ou une version antérieure.

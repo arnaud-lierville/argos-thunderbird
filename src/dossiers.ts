@@ -19,6 +19,7 @@ import {
   type ModifsDossier,
   type ResumeDossier,
   type VueAujourdhui,
+  type LigneEcheance,
 } from "./messages";
 import { nomHorodate, telecharger } from "./sauvegarde";
 import { icone, type NomIcone } from "./icones";
@@ -72,6 +73,8 @@ let etablissementsMajLe: string | null = null;
 let etabParUai = new Map<string, Etablissement>();
 /** Libellé de choix dans les listes → UAI. */
 let uaiParLibelle = new Map<string, string>();
+/** « Prénom Nom <adresse> » → adresse, pour les champs « Personne » (liste dl-personnes). */
+let emailParLibelle = new Map<string, string>();
 
 /** Carte affichée dans le contenu (une seule à la fois) : détruite à chaque changement de vue. */
 let carteActive: { detruire(): void } | null = null;
@@ -102,6 +105,30 @@ function el<K extends keyof HTMLElementTagNameMap>(tag: K, cls = "", txt = ""): 
 // ---------------------------------------------------------------------------
 // Mise en forme
 // ---------------------------------------------------------------------------
+
+/** Vue Aujourd'hui : dates « échéance » des dossiers, de la plus proche à la plus lointaine. */
+function listeEcheances(lignes: LigneEcheance[]): HTMLElement {
+  if (!lignes.length) return el("p", "vide", "Aucune échéance proche.");
+  const ul = el("ul", "echeances");
+  for (const l of lignes) {
+    const li = el("li", l.jours < 0 ? "depassee" : "");
+    const nom = el("button", "lien", l.dossier.nom);
+    nom.addEventListener("click", () => choisir(l.dossier.id));
+    const pastille = el("span", "pastille");
+    pastille.style.background = l.domaine.couleur;
+    const quand =
+      l.jours === 0 ? "aujourd'hui" : l.jours > 0 ? `dans ${l.jours} j` : `dépassée de ${-l.jours} j`;
+    li.append(
+      el("span", "echeance-date", new Date(`${l.date}T12:00`).toLocaleDateString("fr-FR", { weekday: "short", day: "numeric", month: "short" })),
+      el("span", l.jours < 0 ? "echeance-quand fort" : "echeance-quand", quand),
+      pastille,
+      nom,
+      el("span", "aide", `${l.domaine.nom} · ${l.champ}`),
+    );
+    ul.append(li);
+  }
+  return ul;
+}
 
 const JOUR_MS = 24 * 60 * 60 * 1000;
 
@@ -533,33 +560,164 @@ async function viderEnAttente(): Promise<void> {
   await Promise.all(liste.map((m) => m.envoyer()));
 }
 
+/** Saisie d'un champ propre : ce qui s'affiche, la valeur à enregistrer, quand l'enregistrer. */
+interface SaisieChamp {
+  element: HTMLElement;
+  /** Valeur à enregistrer (chaîne, voir ChampPropre.type). */
+  lire(): string;
+  /** Appelle `f` à chaque modification à enregistrer. */
+  surChangement(f: () => void): void;
+  /** Le libellé peut-il entourer la saisie (un seul contrôle) ? */
+  simple: boolean;
+}
+
 /** Contrôle de saisie adapté au type du champ propre. */
-function champSaisie(c: ChampPropre, valeur: string): HTMLInputElement | HTMLSelectElement {
+function champSaisie(c: ChampPropre, valeur: string): SaisieChamp {
   if (c.type === "choix") {
     const s = el("select");
     s.append(new Option("—", ""), ...(c.options ?? []).map((o) => new Option(o, o)));
     // Une valeur qui n'est plus dans la liste reste visible.
     if (valeur && !(c.options ?? []).includes(valeur)) s.append(new Option(valeur, valeur));
     s.value = valeur;
-    return s;
+    return { element: s, lire: () => s.value, surChangement: (f) => s.addEventListener("change", f), simple: true };
+  }
+  if (c.type === "choix_multiple") {
+    const coches = new Set(valeur.split("\n").filter(Boolean));
+    // Une option cochée puis retirée de la liste reste visible.
+    const options = [...(c.options ?? []), ...[...coches].filter((v) => !(c.options ?? []).includes(v))];
+    const groupe = el("span", "cases");
+    groupe.setAttribute("role", "group");
+    groupe.setAttribute("aria-label", c.label);
+    const boites = options.map((o) => {
+      const l = el("label", "case");
+      const b = el("input");
+      b.type = "checkbox";
+      b.value = o;
+      b.checked = coches.has(o);
+      l.append(b, document.createTextNode(o));
+      groupe.append(l);
+      return b;
+    });
+    return {
+      element: groupe,
+      lire: () => boites.filter((b) => b.checked).map((b) => b.value).join("\n"),
+      surChangement: (f) => groupe.addEventListener("change", f),
+      simple: false,
+    };
+  }
+  if (c.type === "ouinon") {
+    const l = el("label", "case");
+    const b = el("input");
+    b.type = "checkbox";
+    b.checked = valeur === "oui";
+    b.setAttribute("aria-label", c.label);
+    l.append(b, document.createTextNode("Oui"));
+    return { element: l, lire: () => (b.checked ? "oui" : ""), surChangement: (f) => b.addEventListener("change", f), simple: false };
+  }
+  if (c.type === "texte_long") {
+    const t = el("textarea", "notes");
+    t.rows = 3;
+    t.value = valeur;
+    return { element: t, lire: () => t.value, surChangement: (f) => t.addEventListener("input", f), simple: true };
   }
   const i = el("input");
+  i.autocomplete = "off";
   i.type = c.type === "date" ? "date" : "text";
-  // Établissement : on affiche son libellé, on enregistre son UAI (voir valeurSaisie).
-  i.value = c.type === "etablissement" ? libelleUai(valeur) : valeur;
+  i.value = valeur;
+  let lire = () => i.value;
   if (c.type === "etablissement") {
+    // On affiche son libellé, on enregistre son UAI.
+    i.value = libelleUai(valeur);
     i.setAttribute("list", "dl-etablissements");
     i.placeholder = "Nom, commune ou UAI…";
+    lire = () => {
+      const t = i.value.trim();
+      return uaiParLibelle.get(t) ?? (etabParUai.has(t.toUpperCase()) ? t.toUpperCase() : t);
+    };
+  } else if (c.type === "personne") {
+    // On affiche « Nom <adresse> », on enregistre l'adresse.
+    i.value = libellePersonne(valeur);
+    i.setAttribute("list", "dl-personnes");
+    i.placeholder = "Nom ou adresse e-mail…";
+    lire = () => {
+      const t = i.value.trim();
+      const connue = emailParLibelle.get(t);
+      if (connue) return connue;
+      const m = t.match(/<([^<>\s]+@[^<>\s]+)>$/);
+      if (m) return m[1].toLowerCase();
+      // Une adresse tapée est gardée (en minuscules) ; un autre texte reste « à revoir ».
+      return /^[^\s@]+@[^\s@]+$/.test(t) ? t.toLowerCase() : t;
+    };
+  } else if (c.type === "lien") {
+    i.type = "url";
+    i.placeholder = "https://…";
+    lire = () => normaliserLien(i.value);
   }
-  i.autocomplete = "off";
-  return i;
+  // Texte et lien : à chaque frappe ; date, établissement, personne : une fois la saisie choisie.
+  const evenement = c.type === "texte" || c.type === "lien" ? "input" : "change";
+  return { element: i, lire, surChangement: (f) => i.addEventListener(evenement, f), simple: true };
 }
 
-/** Valeur à enregistrer pour une saisie : l'UAI pour un établissement reconnu, sinon le texte. */
-function valeurSaisie(c: ChampPropre, saisie: HTMLInputElement | HTMLSelectElement): string {
-  if (c.type !== "etablissement") return saisie.value;
-  const t = saisie.value.trim();
-  return uaiParLibelle.get(t) ?? (etabParUai.has(t.toUpperCase()) ? t.toUpperCase() : t);
+/** « www.exemple.fr/page » → « https://www.exemple.fr/page » ; le reste tel quel (espaces retirés). */
+function normaliserLien(v: string): string {
+  const t = v.trim();
+  if (!t || /^[a-z][a-z0-9+.-]*:/i.test(t)) return t;
+  return /^[\w-]+(\.[\w-]+)+(\/|$)/.test(t) ? `https://${t}` : t;
+}
+
+/** Adresse web ouvrable dans le navigateur (http ou https seulement). */
+function lienOuvrable(v: string): string | undefined {
+  try {
+    const u = new URL(v);
+    return u.protocol === "https:" || u.protocol === "http:" ? u.href : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+/**
+ * Indication sous une saisie : lien vers la fiche (établissement, personne), bouton « Ouvrir »
+ * (lien), ou valeur à revoir. Rien pour les autres types.
+ */
+function noteDeSaisie(c: ChampPropre, saisie: SaisieChamp): HTMLElement | null {
+  if (c.type !== "etablissement" && c.type !== "personne" && c.type !== "lien") return null;
+  const note = el("span", "aide");
+  const bouton = (texte: string, action: () => void) => {
+    const b = el("button", "lien", texte);
+    b.type = "button";
+    b.addEventListener("click", (ev) => {
+      ev.preventDefault();
+      action();
+    });
+    note.replaceChildren(b);
+  };
+  const maj = () => {
+    const v = saisie.lire();
+    note.replaceChildren();
+    if (!v) return;
+    if (c.type === "etablissement") {
+      const e = etabParUai.get(v);
+      if (e) bouton("Voir la fiche de l'établissement", () => choisir(ETAB + e.uai));
+      else note.textContent = "Non reconnu : choisissez dans la liste";
+    } else if (c.type === "personne") {
+      const p = contacts.find((x) => x.email === v);
+      if (p) bouton("Voir la fiche de la personne", () => choisir(CONTACT + p.email));
+      else note.textContent = v.includes("@") ? "Adresse hors annuaire" : "Non reconnu : choisissez dans la liste ou tapez une adresse";
+    } else {
+      const url = lienOuvrable(v);
+      if (url) bouton("Ouvrir dans le navigateur", () => void messenger.windows.openDefaultBrowser(url));
+      else note.textContent = "Adresse web invalide (https://…)";
+    }
+  };
+  saisie.surChangement(maj);
+  maj();
+  return note;
+}
+
+/** « Prénom Nom <adresse> » pour une adresse de l'annuaire, sinon la valeur telle quelle. */
+function libellePersonne(email: string): string {
+  const c = contacts.find((x) => x.email === email);
+  return c ? `${nomComplet(c)} <${c.email}>` : email;
 }
 
 /** « Collège Pasteur — Orléans (0450049X) » pour un UAI connu, sinon la valeur telle quelle. */
@@ -576,6 +734,18 @@ function libelleEtablissement(e: Etablissement): string {
 function uaiDeAdresse(email: string): string | undefined {
   const m = email.match(/^ce\.(\d{7}[a-z])@ac-orleans-tours\.fr$/i);
   return m ? m[1].toUpperCase() : undefined;
+}
+
+/** Liste de choix partagée par tous les champs « Personne » : les fiches de l'annuaire. */
+function majListePersonnes(): void {
+  let dl = document.getElementById("dl-personnes") as HTMLDataListElement | null;
+  if (!dl) {
+    dl = el("datalist");
+    dl.id = "dl-personnes";
+    document.body.append(dl);
+  }
+  emailParLibelle = new Map(contacts.map((c) => [libellePersonne(c.email), c.email]));
+  dl.replaceChildren(...[...emailParLibelle.keys()].sort((a, b) => a.localeCompare(b, "fr")).map((l) => new Option(l)));
 }
 
 /** Liste de choix partagée par tous les champs « Établissement » et les lieux des rôles. */
@@ -705,6 +875,8 @@ async function afficherContenu(): Promise<void> {
       el("h1", "", "Aujourd'hui"),
       el("h2", "", `À traiter (${vue.aTraiter.length})`),
       listeConversations(vue.aTraiter, { dossier: true, vide: "Rien à traiter." }),
+      el("h2", "", `Échéances — dans les ${vue.delaiEcheanceJours} jours ou dépassées (${vue.echeances.length})`),
+      listeEcheances(vue.echeances),
       el("h2", "", `Relances — en attente depuis plus de ${vue.delaiJours} jours (${vue.relances.length})`),
       listeConversations(vue.relances, { dossier: true, relance: true, vide: "Aucune relance." }),
     );
@@ -883,33 +1055,13 @@ function afficherFiche(d: Dossier, convs: LigneConversation[]): void {
   // Champs propres au domaine, enregistrés au fil de la saisie.
   const champs = el("div", "champs");
   for (const c of (dom?.champs ?? []).filter((x) => !x.masque)) {
-    const bloc = el("label", "champ");
     const saisie = champSaisie(c, d.valeurs[c.id] ?? "");
-    const maj = () => enregistrerBientot(`${d.id}:${c.id}`, d.id, { valeurs: { [c.id]: valeurSaisie(c, saisie) } });
-    saisie.addEventListener(c.type === "texte" ? "input" : "change", maj);
-    bloc.append(el("span", "libelle", c.label), saisie);
-    if (c.type === "etablissement") {
-      // Lien vers la fiche si l'établissement est reconnu ; sinon, valeur à revoir.
-      const note = el("span", "aide");
-      const majNote = () => {
-        const v = valeurSaisie(c, saisie);
-        const e = etabParUai.get(v);
-        if (e) {
-          const lien = el("button", "lien", "Voir la fiche de l'établissement");
-          lien.type = "button";
-          lien.addEventListener("click", (ev) => {
-            ev.preventDefault();
-            choisir(ETAB + e.uai);
-          });
-          note.replaceChildren(lien);
-        } else {
-          note.textContent = v ? "Non reconnu : choisissez dans la liste" : "";
-        }
-      };
-      saisie.addEventListener("change", majNote);
-      majNote();
-      bloc.append(note);
-    }
+    // Plusieurs cases (choix multiples, oui / non) : pas de <label> autour.
+    const bloc = el(saisie.simple ? "label" : "div", c.type === "texte_long" || c.type === "choix_multiple" ? "champ large" : "champ");
+    saisie.surChangement(() => enregistrerBientot(`${d.id}:${c.id}`, d.id, { valeurs: { [c.id]: saisie.lire() } }));
+    bloc.append(el("span", "libelle", c.label), saisie.element);
+    const note = noteDeSaisie(c, saisie);
+    if (note) bloc.append(note);
     champs.append(bloc);
   }
 
@@ -1205,8 +1357,7 @@ function lienNavigateur(libelle: string, url: string): HTMLButtonElement {
 function afficherEtablissement(f: FicheEtablissement): void {
   const e = f.etablissement;
   const entete = el("div", "entete");
-  const retour = el("button", "lien", "← Établissements");
-  retour.addEventListener("click", () => choisir(ETABLISSEMENTS));
+  const retour = boutonRetour(ETABLISSEMENTS);
   const sur = el("div", "surtitre", `${e.type}${e.statut ? ` ${e.statut.toLowerCase()}` : ""} — ${e.nature.toLowerCase()}`);
   sur.style.color = couleurEtablissement(e);
   entete.append(retour, sur, el("h1", "", e.nom), el("p", "aide", `UAI ${e.uai}`));
@@ -1519,8 +1670,7 @@ function versVcard(lignes: LigneAnnuaire[]): string {
 function afficherContact(f: FicheContact): void {
   const c = f.contact;
   const entete = el("div", "entete");
-  const retour = el("button", "lien", "← Annuaire");
-  retour.addEventListener("click", () => choisir(ANNUAIRE));
+  const retour = boutonRetour(ANNUAIRE);
   const statut = el("span", "statut");
   statut.id = "statut";
   statut.setAttribute("aria-live", "polite");
@@ -1688,10 +1838,55 @@ async function envoyerModifs(c: Contact, modifs: Partial<Pick<Contact, "nom" | "
   contacts = contacts.map((x) => (x.email === maj.email ? maj : x));
 }
 
+/**
+ * Pages d'où l'on est venu sur la fiche d'une personne ou d'un établissement : leur bouton
+ * « ← » y ramène (dossier, domaine, autre fiche…). Toute autre navigation repart de zéro.
+ */
+let pileRetour: string[] = [];
+
+/** Fiche d'une personne ou d'un établissement (pas les listes). */
+function estFiche(id: string): boolean {
+  return id.startsWith(CONTACT) || id.startsWith(ETAB);
+}
+
 function choisir(id: string): void {
   // Le dossier Général s'affiche comme la page de son domaine.
   const domGeneral = domaineDuGeneral(id);
   if (domGeneral) id = DOMAINE + domGeneral.id;
+  if (estFiche(id) && id !== selection) pileRetour.push(selection);
+  else if (!estFiche(id)) pileRetour = [];
+  aller(id);
+}
+
+/** Revient à la page d'où l'on a ouvert la fiche affichée. */
+function revenir(): void {
+  const id = pileRetour.pop();
+  if (id) aller(id);
+}
+
+/** Libellé d'une page, pour le bouton « ← ». */
+function libelleSelection(id: string): string {
+  if (id === "aujourdhui") return "Aujourd'hui";
+  if (id === ANNUAIRE) return "Annuaire";
+  if (id === ETABLISSEMENTS) return "Établissements";
+  if (id.startsWith(DOMAINE)) return donnees.domaines.find((d) => DOMAINE + d.id === id)?.nom ?? "Domaine";
+  if (id.startsWith(CONTACT)) {
+    const c = contacts.find((x) => x.email === id.slice(CONTACT.length));
+    return c ? nomComplet(c) : id.slice(CONTACT.length);
+  }
+  if (id.startsWith(ETAB)) return etabParUai.get(id.slice(ETAB.length))?.nom ?? "Établissement";
+  return donnees.dossiers.find((d) => d.id === id)?.nom ?? "Retour";
+}
+
+/** Bouton « ← » d'une fiche : vers la page d'origine, sinon vers la liste par défaut. */
+function boutonRetour(defaut: string): HTMLButtonElement {
+  const origine = pileRetour.at(-1);
+  const b = el("button", "lien", `← ${libelleSelection(origine ?? defaut)}`);
+  b.addEventListener("click", () => (origine ? revenir() : choisir(defaut)));
+  return b;
+}
+
+function aller(id: string): void {
   void viderEnAttente().then(() => {
     selection = id;
     afficherArbre();
@@ -1713,6 +1908,7 @@ async function charger(): Promise<void> {
     envoyer<ListeEtablissements>({ type: "listerEtablissements" }),
   ]);
   definirEtablissements(liste);
+  majListePersonnes();
   afficherArbre();
   await afficherContenu();
 }
@@ -1733,15 +1929,17 @@ window.addEventListener("pagehide", () => void viderEnAttente());
 // ---------------------------------------------------------------------------
 
 /** Saisies des champs propres du domaine choisi dans le formulaire. */
-let nvSaisies: { champ: ChampPropre; saisie: HTMLInputElement | HTMLSelectElement }[] = [];
+let nvSaisies: { champ: ChampPropre; saisie: SaisieChamp }[] = [];
 
 function afficherChampsNouveau(): void {
   const dom = donnees.domaines.find((x) => x.id === nvDomaine.value);
   nvSaisies = (dom?.champs ?? []).filter((x) => !x.masque).map((champ) => ({ champ, saisie: champSaisie(champ, "") }));
   nvChamps.replaceChildren(
     ...nvSaisies.map(({ champ, saisie }) => {
-      const l = el("label", "saisie");
-      l.append(el("span", "", champ.label), saisie);
+      const l = el(saisie.simple ? "label" : "div", "saisie");
+      l.append(el("span", "", champ.label), saisie.element);
+      const note = noteDeSaisie(champ, saisie);
+      if (note) l.append(note);
       return l;
     }),
   );
@@ -1783,7 +1981,7 @@ formNouveau.addEventListener("submit", async (ev) => {
   }
   const valeurs: Record<string, string> = {};
   for (const { champ, saisie } of nvSaisies) {
-    const v = valeurSaisie(champ, saisie);
+    const v = saisie.lire();
     if (v) valeurs[champ.id] = v;
   }
   try {
@@ -1888,9 +2086,14 @@ const PALETTE = [
 ];
 const TYPES_CHAMP: { id: ChampPropre["type"]; label: string }[] = [
   { id: "texte", label: "Texte" },
+  { id: "texte_long", label: "Texte long" },
   { id: "date", label: "Date" },
   { id: "choix", label: "Liste" },
+  { id: "choix_multiple", label: "Liste à choix multiples" },
+  { id: "ouinon", label: "Oui / non" },
+  { id: "lien", label: "Lien" },
   { id: "etablissement", label: "Établissement" },
+  { id: "personne", label: "Personne" },
 ];
 
 /** Un champ en cours d'édition ; `options` : une par ligne. */
@@ -1901,6 +2104,8 @@ interface ChampEdite {
   /** Type enregistré (champ existant) : seul « texte » peut encore devenir « établissement ». */
   typeOrigine?: ChampPropre["type"];
   options: string;
+  /** Champ date : rappel dans Aujourd'hui (modifiable même après la création). */
+  echeance?: boolean;
 }
 
 const dlgDomaine = document.getElementById("dlg-domaine") as HTMLDialogElement;
@@ -1927,7 +2132,14 @@ function ouvrirDomaine(dom?: Domaine): void {
   dmCouleur = dom?.couleur.toLowerCase() ?? (PALETTE.find((p) => !prises.has(p.couleur)) ?? PALETTE[0]).couleur;
   dmChamps = (dom?.champs ?? [])
     .filter((c) => !c.masque)
-    .map((c) => ({ id: c.id, label: c.label, type: c.type, typeOrigine: c.type, options: (c.options ?? []).join("\n") }));
+    .map((c) => ({
+      id: c.id,
+      label: c.label,
+      type: c.type,
+      typeOrigine: c.type,
+      options: (c.options ?? []).join("\n"),
+      echeance: c.echeance,
+    }));
   dmErreur.hidden = true;
   afficherPalette();
   afficherChampsDomaine();
@@ -2023,7 +2235,16 @@ function afficherChampsDomaine(): void {
       else ligne.append(el("span", "retirer-place"));
       li.append(ligne);
 
-      if (c.type === "choix") {
+      if (c.type === "date") {
+        const l = el("label", "case option-champ");
+        const b = el("input");
+        b.type = "checkbox";
+        b.checked = !!c.echeance;
+        b.addEventListener("change", () => (c.echeance = b.checked));
+        l.append(b, document.createTextNode("Échéance : rappeler dans Aujourd'hui à l'approche de la date"));
+        li.append(l);
+      }
+      if (c.type === "choix" || c.type === "choix_multiple") {
         const options = el("textarea", "notes");
         options.rows = 3;
         options.value = c.options;
@@ -2067,7 +2288,8 @@ document.getElementById("dm-annuler")?.addEventListener("click", () => dlgDomain
         ...(c.id ? { id: c.id } : {}),
         label: c.label,
         type: c.type,
-        ...(c.type === "choix" ? { options: c.options.split("\n") } : {}),
+        ...(c.type === "choix" || c.type === "choix_multiple" ? { options: c.options.split("\n") } : {}),
+        ...(c.type === "date" && c.echeance ? { echeance: true } : {}),
       })),
   };
   const conversions = dmChamps.filter((c) => c.typeOrigine === "texte" && c.type === "etablissement");

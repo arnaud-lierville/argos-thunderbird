@@ -133,6 +133,8 @@ export interface ContenuMail {
 /** Réglages modifiables dans la page Options. */
 export interface Reglages {
   delaiRelanceJours: number;
+  /** Une date « échéance » remonte dans Aujourd'hui ce nombre de jours avant (et reste autant après). */
+  delaiEcheanceJours: number;
   /** Au-delà de ce nombre de destinataires, les destinataires d'un mail ne sont pas collectés. */
   seuilDiffusion: number;
   apparence: Apparence;
@@ -264,6 +266,19 @@ export interface VueAujourdhui {
   /** « En attente » sans réponse depuis plus de `delaiJours`. */
   relances: LigneConversation[];
   delaiJours: number;
+  /** Dates « échéance » des dossiers non clos, de `delaiEcheanceJours` avant à autant après. */
+  echeances: LigneEcheance[];
+  delaiEcheanceJours: number;
+}
+
+export interface LigneEcheance {
+  dossier: Dossier;
+  domaine: Domaine;
+  champ: string;
+  /** AAAA-MM-JJ */
+  date: string;
+  /** Jours restants (0 = aujourd'hui, négatif = dépassée). */
+  jours: number;
 }
 
 /**

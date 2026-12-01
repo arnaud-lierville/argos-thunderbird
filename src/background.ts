@@ -40,10 +40,18 @@ import type {
   LigneConversation,
   Requete,
   VueAujourdhui,
+  LigneEcheance,
 } from "./messages";
 import { CLE_SCHEMA, SCHEMA_DONNEES, comparerVersions, migrerDonnees } from "./migrations";
 import { assurerDossierGeneral, preparerDonnees } from "./seed";
-import { APPARENCE_DEFAUT, APPARENCES, DELAI_RELANCE_JOURS_DEFAUT, SEUIL_DIFFUSION_DEFAUT } from "./types";
+import {
+  APPARENCE_DEFAUT,
+  APPARENCES,
+  DELAI_ECHEANCE_JOURS_DEFAUT,
+  DELAI_RELANCE_JOURS_DEFAUT,
+  SEUIL_DIFFUSION_DEFAUT,
+  TYPES_CHAMP,
+} from "./types";
 import type { Apparence, ChampPropre, Contact, Conversation, Domaine, Dossier, Etablissement, Rattachement } from "./types";
 
 // Nom d'espace : lettres, chiffres et « _ » uniquement (sinon spaces.create échoue).
@@ -263,7 +271,8 @@ async function lignes(ratts: Rattachement[]): Promise<LigneConversation[]> {
 }
 
 async function vueAujourdhui(): Promise<VueAujourdhui> {
-  const delaiJours = (await lireReglages()).delaiRelanceJours;
+  const reglages = await lireReglages();
+  const delaiJours = reglages.delaiRelanceJours;
   const limite = new Date(Date.now() - delaiJours * JOUR_MS).toISOString();
   const tous = await getAll("rattachements");
   // Un rattachement à un dossier clos ne remonte plus.
@@ -277,7 +286,32 @@ async function vueAujourdhui(): Promise<VueAujourdhui> {
     // donc « en attente depuis plus de N jours » = « sans réponse depuis N jours ».
     relances: await lignes(ouverts.filter((r) => r.etat === "en_attente" && r.etatDepuis < limite)),
     delaiJours,
+    echeances: await echeances(reglages.delaiEcheanceJours),
+    delaiEcheanceJours: reglages.delaiEcheanceJours,
   };
+}
+
+/**
+ * Dates des champs « échéance » des dossiers non clos, de `delai` jours avant à `delai` jours
+ * après (dépassées) : une date n'a pas d'état « fait », elle sort donc d'elle-même de la vue.
+ */
+async function echeances(delai: number): Promise<LigneEcheance[]> {
+  const domaines = new Map((await getAll("domaines")).map((d) => [d.id, d]));
+  const maintenant = new Date();
+  const aujourdhui = Date.UTC(maintenant.getFullYear(), maintenant.getMonth(), maintenant.getDate());
+  const res: LigneEcheance[] = [];
+  for (const dossier of await getAll("dossiers")) {
+    const domaine = domaines.get(dossier.domaineId);
+    if (!domaine || dossier.etat === "clos") continue;
+    for (const c of domaine.champs.filter((x) => x.type === "date" && x.echeance && !x.masque)) {
+      const date = dossier.valeurs[c.id] ?? "";
+      const m = date.match(/^(\d{4})-(\d{2})-(\d{2})$/);
+      if (!m) continue;
+      const jours = Math.round((Date.UTC(+m[1], +m[2] - 1, +m[3]) - aujourdhui) / JOUR_MS);
+      if (Math.abs(jours) <= delai) res.push({ dossier, domaine, champ: c.label, date, jours });
+    }
+  }
+  return res.sort((a, b) => a.date.localeCompare(b.date) || a.dossier.nom.localeCompare(b.dossier.nom, "fr"));
 }
 
 /**
@@ -865,6 +899,11 @@ async function traiter(req: Requete, sender: { tab?: { id: number } }): Promise<
         if (!Number.isInteger(n) || n < 1 || n > 90) throw new Error("Le délai de relance doit être entre 1 et 90 jours.");
         await put("reglages", { cle: "delaiRelanceJours", valeur: n });
       }
+      const ne = req.reglages.delaiEcheanceJours;
+      if (ne !== undefined) {
+        if (!Number.isInteger(ne) || ne < 1 || ne > 90) throw new Error("Le délai des échéances doit être entre 1 et 90 jours.");
+        await put("reglages", { cle: "delaiEcheanceJours", valeur: ne });
+      }
       const seuil = req.reglages.seuilDiffusion;
       if (seuil !== undefined) {
         if (!Number.isInteger(seuil) || seuil < 2 || seuil > 500) throw new Error("Le seuil de diffusion large doit être entre 2 et 500.");
@@ -1434,11 +1473,13 @@ async function reconnaitreEtablissements(): Promise<void> {
 /** Réglages, avec leurs valeurs par défaut. */
 async function lireReglages(): Promise<Reglages> {
   const delai = (await get("reglages", "delaiRelanceJours"))?.valeur;
+  const delaiEcheance = (await get("reglages", "delaiEcheanceJours"))?.valeur;
   const seuil = (await get("reglages", "seuilDiffusion"))?.valeur;
   const apparence = (await get("reglages", "apparence"))?.valeur;
   return {
     apparence: APPARENCES.some((a) => a.id === apparence) ? (apparence as Apparence) : APPARENCE_DEFAUT,
     delaiRelanceJours: typeof delai === "number" && delai >= 1 ? delai : DELAI_RELANCE_JOURS_DEFAUT,
+    delaiEcheanceJours: typeof delaiEcheance === "number" && delaiEcheance >= 1 ? delaiEcheance : DELAI_ECHEANCE_JOURS_DEFAUT,
     seuilDiffusion: typeof seuil === "number" && seuil >= 2 ? seuil : SEUIL_DIFFUSION_DEFAUT,
   };
 }
@@ -1703,17 +1744,19 @@ async function validerDomaine(d: DomaineSaisi, autres: Domaine[]): Promise<Domai
     // Règle du 01/12/2026 : un champ « Établissement » est toujours de type Établissement
     // (un champ texte existant renommé ainsi est converti par modifierDomaine).
     const type = c.type === "texte" && idDeLibelle(label) === "etablissement" ? "etablissement" : c.type;
+    const liste = type === "choix" || type === "choix_multiple";
     return {
       ...c,
       label,
       type,
-      options: type === "choix" ? (c.options ?? []).map((o) => o.trim()).filter(Boolean) : undefined,
+      options: liste ? [...new Set((c.options ?? []).map((o) => o.trim()).filter(Boolean))] : undefined,
+      echeance: type === "date" && c.echeance ? true : undefined,
     };
   });
   for (const c of champs) {
     if (!c.label) throw new Error("Chaque champ doit avoir un libellé.");
-    if (!["texte", "date", "choix", "etablissement"].includes(c.type)) throw new Error(`Type de champ inconnu : ${c.type}`);
-    if (c.type === "choix" && !c.options?.length) throw new Error(`Le champ « ${c.label} » (liste) doit avoir au moins une option.`);
+    if (!TYPES_CHAMP.includes(c.type)) throw new Error(`Type de champ inconnu : ${c.type}`);
+    if (c.options && !c.options.length) throw new Error(`Le champ « ${c.label} » (liste) doit avoir au moins une option.`);
   }
   const libelles = champs.map((c) => c.label.toLowerCase());
   if (new Set(libelles).size !== libelles.length) throw new Error("Deux champs ont le même libellé.");
@@ -1753,6 +1796,7 @@ function champsAvecIds(champs: DomaineSaisi["champs"], anciens: ChampPropre[]): 
       label: c.label,
       type: c.type,
       ...(c.options ? { options: c.options } : {}),
+      ...(c.echeance ? { echeance: true } : {}),
     });
     if (connu(c.id)) return propre(c.id!);
     // Même libellé et même type : sinon les anciennes valeurs ne seraient pas lisibles.

@@ -1,4 +1,4 @@
-// Page Options : apparence, relances, annuaire, sauvegarde (export / import JSON), mises à jour.
+// Page Options : apparence, relances, échéances, annuaire, sauvegarde (export / import JSON), mises à jour.
 
 import { envoyer, type BilanImport, type InfosMiseAJour, type Reglages, type VerificationMiseAJour } from "./messages";
 import { exporter, importerFichier, nomHorodate, telecharger } from "./sauvegarde";
@@ -11,6 +11,8 @@ installerApparence();
 
 const delai = document.getElementById("delai") as HTMLInputElement;
 const statut = document.getElementById("statut-delai") as HTMLElement;
+const delaiEcheance = document.getElementById("delai-echeance") as HTMLInputElement;
+const statutEcheance = document.getElementById("statut-echeance") as HTMLElement;
 const seuil = document.getElementById("seuil") as HTMLInputElement;
 const statutSeuil = document.getElementById("statut-seuil") as HTMLElement;
 const statutRecalcul = document.getElementById("statut-recalcul") as HTMLElement;
@@ -53,6 +55,7 @@ async function charger(): Promise<void> {
   const r = await envoyer<Reglages>({ type: "lireReglages" });
   afficherApparences(r.apparence);
   delai.value = String(r.delaiRelanceJours);
+  delaiEcheance.value = String(r.delaiEcheanceJours);
   seuil.value = String(r.seuilDiffusion);
 }
 
@@ -87,6 +90,7 @@ function reglageNumerique(
 }
 
 reglageNumerique(delai, statut, 1, 90, "jours", (n) => ({ delaiRelanceJours: n }));
+reglageNumerique(delaiEcheance, statutEcheance, 1, 90, "jours", (n) => ({ delaiEcheanceJours: n }));
 reglageNumerique(seuil, statutSeuil, 2, 500, "destinataires", (n) => ({ seuilDiffusion: n }));
 
 document.getElementById("recalculer")?.addEventListener("click", async () => {

@@ -23,9 +23,18 @@ export const ETATS_RATTACHEMENT: { id: EtatRattachement; label: string }[] = [
 export interface ChampPropre {
   id: string;
   label: string;
-  /** « etablissement » : la valeur est l'UAI d'un établissement de l'annuaire de l'éducation. */
-  type: "texte" | "date" | "choix" | "etablissement";
+  /**
+   * Toutes les valeurs sont des chaînes (Dossier.valeurs) :
+   * - « etablissement » : l'UAI d'un établissement de l'annuaire de l'éducation ;
+   * - « personne » : une adresse e-mail (fiche de l'annuaire si elle existe) ;
+   * - « choix_multiple » : les options cochées, une par ligne ;
+   * - « ouinon » : « oui » ou rien ; « date » : AAAA-MM-JJ ; « lien » : une adresse web.
+   */
+  type: TypeChamp;
+  /** Options d'une liste (« choix », « choix_multiple »). */
   options?: string[];
+  /** Champ date : remonte dans la vue Aujourd'hui à l'approche de la date (modifiable après création). */
+  echeance?: boolean;
   /** Champ retiré par l'utilisateur : plus affiché, mais ses valeurs restent dans les dossiers. */
   masque?: boolean;
 }
@@ -154,3 +163,17 @@ export interface Rattachement {
 
 /** Délai, en jours, au-delà duquel une conversation « En attente » remonte dans Aujourd'hui. */
 export const DELAI_RELANCE_JOURS_DEFAUT = 7;
+export const DELAI_ECHEANCE_JOURS_DEFAUT = 7;
+
+export const TYPES_CHAMP = [
+  "texte",
+  "texte_long",
+  "date",
+  "choix",
+  "choix_multiple",
+  "ouinon",
+  "lien",
+  "etablissement",
+  "personne",
+] as const;
+export type TypeChamp = (typeof TYPES_CHAMP)[number];
