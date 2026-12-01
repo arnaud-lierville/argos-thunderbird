@@ -8,12 +8,16 @@ Rubriques : **Ajouté**, **Modifié**, **Corrigé**, **Retiré**, **Données** (
 
 ## [Non publié]
 
+## [1.0.0-rc.5] — 2026-12-01 (manifest 0.99.5)
+
+Champs des domaines : nouveaux types, échéances, modèles de domaine. Les données passent au format 2 (copie automatique avant).
+
 ### Ajouté
-- Nouveau domaine, « Partir de » : onze modèles (Accompagnement d'établissement, Labomaths, Rendez-vous individuel, Inspection individuelle, Stagiaires, Mes formations, Groupe de travail, Examens et concours, Événement, RMD, Inspé) ou les champs d'un domaine existant. Nom, description et champs sont pré-remplis et restent modifiables ; certains champs sont proposés décochés.
-- Type de champ « Liste de personnes » : des participants (personne de l'annuaire + rôle libre, avec des rôles suggérés propres au champ).
-- Formulaire du domaine : chaque nouveau champ a une case pour le créer ou non, et un bouton pour le dupliquer (« Personne (2) »…).
 - Nouveaux types de champ : Texte long, Liste à choix multiples, Oui / non, Lien (ouvert dans le navigateur), Personne (une adresse de l'annuaire, avec lien vers sa fiche).
+- Type de champ « Liste de personnes » : des participants (personne de l'annuaire + rôle libre, avec des rôles suggérés propres au champ).
 - Champ date « échéance » : le dossier remonte dans la vue Aujourd'hui (nouvelle section « Échéances ») de 7 jours avant la date à 7 jours après ; délai réglable dans Options. L'option se coche ou se décoche à tout moment.
+- Nouveau domaine, « Partir de » : onze modèles (Accompagnement d'établissement, Labomaths, Rendez-vous individuel, Inspection individuelle, Stagiaires, Mes formations, Groupe de travail, Examens et concours, Événement, RMD, Inspé) ou les champs d'un domaine existant. Nom, description et champs sont pré-remplis et restent modifiables ; certains champs sont proposés décochés.
+- Formulaire du domaine : chaque nouveau champ a une case pour le créer ou non, et un bouton pour le dupliquer (« Personne (2) »…).
 
 ### Modifié
 - Options : la section « Version et mises à jour » se rafraîchit quand on revient sur l'onglet, et signale une mise à jour installée depuis l'ouverture de la page.
