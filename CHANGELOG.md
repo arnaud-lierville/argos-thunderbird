@@ -10,6 +10,11 @@ Rubriques : **Ajouté**, **Modifié**, **Corrigé**, **Retiré**, **Données** (
 
 ### Modifié
 - Options : la section « Version et mises à jour » se rafraîchit quand on revient sur l'onglet, et signale une mise à jour installée depuis l'ouverture de la page.
+- Un champ « Établissement » désigne toujours un établissement de l'annuaire : les champs texte de ce nom passent en type Établissement, y compris ceux des domaines créés au premier lancement (RPDM2, Labomaths, PPCR).
+- Les valeurs « à revoir » d'un champ Établissement sont reconnues automatiquement dès que possible (démarrage, mise à jour de la liste des établissements, import).
+
+### Données
+- Format des données 2 : migration des champs texte « Établissement » (copie automatique avant). Une sauvegarde au format 2 ne peut pas être relue par la RC4 ou une version antérieure.
 
 ## [1.0.0-rc.4] — 2026-11-30 (manifest 0.99.4)
 

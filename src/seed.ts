@@ -10,7 +10,7 @@ const DOMAINES_INITIAUX: Domaine[] = [
     couleur: "#1D6FD8",
     ordre: 1,
     champs: [
-      { id: "etablissement", label: "Établissement", type: "texte" },
+      { id: "etablissement", label: "Établissement", type: "etablissement" },
       { id: "contacts", label: "Contacts (coordonnateur, chef d'établissement)", type: "texte" },
       { id: "prochaine", label: "Prochaine réunion ou visite", type: "date" },
       { id: "bilan", label: "Date du bilan", type: "date" },
@@ -23,7 +23,7 @@ const DOMAINES_INITIAUX: Domaine[] = [
     couleur: "#C2410C",
     ordre: 2,
     champs: [
-      { id: "etablissement", label: "Établissement", type: "texte" },
+      { id: "etablissement", label: "Établissement", type: "etablissement" },
       { id: "referent", label: "Référent du labo", type: "texte" },
       { id: "niveau", label: "Niveau du labo", type: "texte" },
       { id: "axes", label: "Axes travaillés", type: "texte" },
@@ -36,7 +36,7 @@ const DOMAINES_INITIAUX: Domaine[] = [
     ordre: 3,
     champs: [
       { id: "personne", label: "Personne", type: "texte" },
-      { id: "etablissement", label: "Établissement", type: "texte" },
+      { id: "etablissement", label: "Établissement", type: "etablissement" },
       { id: "date_rdv", label: "Date du rendez-vous", type: "date" },
       {
         id: "etape",

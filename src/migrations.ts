@@ -14,8 +14,12 @@
 
 import type { Donnees } from "./db";
 
-/** Format actuel des données. 1 = format de la 1.0 (sauvegardes « version: 1 »). */
-export const SCHEMA_DONNEES = 1;
+/**
+ * Format actuel des données.
+ * 1 = format des RC 1 à 4 (sauvegardes « version: 1 ») ;
+ * 2 = champs « Établissement » toujours de type Établissement (1.0.0-rc.5).
+ */
+export const SCHEMA_DONNEES = 2;
 
 /** Clé du réglage qui retient le format des données de la base locale. */
 export const CLE_SCHEMA = "schemaDonnees";
@@ -28,8 +32,36 @@ interface Migration {
   appliquer(d: Donnees): Donnees;
 }
 
-/** Dans l'ordre des formats. Vide tant que le format n'a pas changé depuis la 1.0. */
-const MIGRATIONS: Migration[] = [];
+/** « Établissement » → « etablissement » (comparaison des libellés). */
+function sansAccents(s: string): string {
+  return s
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .toLowerCase()
+    .trim();
+}
+
+/** Dans l'ordre des formats. */
+const MIGRATIONS: Migration[] = [
+  {
+    vers: 2,
+    description: "champs texte « Établissement » passés en type Établissement",
+    // Décidé le 01/12/2026 : un champ « Établissement » désigne toujours un établissement de
+    // l'annuaire (valeur = UAI). Seul le type change ici (pas de réseau dans une migration) ;
+    // les valeurs sont reconnues ensuite par l'arrière-plan (reconnaitreEtablissements), dès
+    // que la liste des établissements est disponible. Les autres restent « à revoir ».
+    appliquer(d) {
+      for (const dom of d.domaines) {
+        for (const c of dom.champs) {
+          if (c.type === "texte" && !c.masque && (c.id === "etablissement" || sansAccents(c.label) === "etablissement")) {
+            c.type = "etablissement";
+          }
+        }
+      }
+      return d;
+    },
+  },
+];
 
 /** Met des données au format actuel. Lève une erreur si elles viennent d'une version plus récente. */
 export function migrerDonnees(donnees: Donnees, depuis: number): Donnees {

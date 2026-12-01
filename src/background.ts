@@ -60,6 +60,7 @@ const MENU_RATTACHER = "argos-rattacher";
  */
 const donneesPretes: Promise<void> = migrerSiBesoin()
   .then(preparerDonnees)
+  .then(reconnaitreEtablissements)
   .catch((e) => console.error("Argos : préparation des données", e));
 
 async function demarrer(): Promise<void> {
@@ -1320,6 +1321,7 @@ async function telechargerEtablissements(): Promise<ListeEtablissements> {
   await remplacerStore("etablissements", etablissements);
   const majLe = new Date().toISOString();
   await put("reglages", { cle: "etablissementsMajLe", valeur: majLe });
+  await reconnaitreEtablissements();
   console.info(`Argos : ${etablissements.length} établissements téléchargés`);
   return { etablissements, majLe };
 }
@@ -1373,17 +1375,19 @@ function normaliserNom(s: string): string {
 }
 
 /**
- * Conversion unique d'un champ texte en champ « Établissement » : chaque valeur est remplacée
- * par l'UAI de l'établissement qu'elle désigne sans ambiguïté (UAI tapé, ou nom [+ commune]).
- * Les autres valeurs restent en texte : la fiche les signale « à revoir ».
+ * Remplace par leur UAI les valeurs d'un champ « Établissement » qui désignent sans ambiguïté
+ * un établissement (UAI tapé, ou nom [+ commune]). Les valeurs déjà reconnues sont laissées ;
+ * les autres restent en texte : la fiche les signale « à revoir ».
+ * Sert à la conversion d'un champ texte (modifierDomaine) et à reconnaitreEtablissements.
  */
 async function convertirEnEtablissement(domaineId: string, champ: ChampPropre): Promise<DomaineModifie["conversion"]> {
   const etabs = (await getAll("etablissements")).filter((e) => !e.section);
+  const connus = new Set(etabs.map((e) => e.uai));
   let reconnus = 0;
   let aRevoir = 0;
   for (const d of await getByIndex("dossiers", "domaineId", domaineId)) {
     const brut = (d.valeurs[champ.id] ?? "").trim();
-    if (!brut) continue;
+    if (!brut || connus.has(brut)) continue;
     const uaiTape = brut.toUpperCase().match(/\b\d{7}[A-Z]\b/)?.[0];
     let trouves = uaiTape ? etabs.filter((e) => e.uai === uaiTape) : [];
     if (!trouves.length) {
@@ -1403,6 +1407,22 @@ async function convertirEnEtablissement(domaineId: string, champ: ChampPropre): 
     }
   }
   return { champ: champ.label, reconnus, aRevoir };
+}
+
+/**
+ * Reconnaît les valeurs encore en texte de tous les champs « Établissement » (champs convertis
+ * par la migration vers le format 2, sauvegarde importée…). Appelée au démarrage, après un
+ * import ou une restauration, et après chaque téléchargement de la liste des établissements :
+ * une valeur « à revoir » peut être reconnue plus tard. Sans liste, ne fait rien.
+ */
+async function reconnaitreEtablissements(): Promise<void> {
+  if (!(await getAll("etablissements")).length) return;
+  for (const dom of await getAll("domaines")) {
+    for (const c of dom.champs.filter((x) => x.type === "etablissement" && !x.masque)) {
+      const res = await convertirEnEtablissement(dom.id, c);
+      if (res?.reconnus) console.info(`Argos : ${dom.nom} / ${c.label} : ${res.reconnus} établissement(s) reconnu(s), ${res.aRevoir} à revoir`);
+    }
+  }
 }
 
 // ---------------------------------------------------------------------------
@@ -1534,6 +1554,7 @@ async function restaurerInstantane(id: string): Promise<BilanImport> {
   await prendreInstantane("avant une restauration");
   await toutRemplacer(donnees);
   await preparerDonnees();
+  await reconnaitreEtablissements();
   return {
     domaines: donnees.domaines.length,
     dossiers: donnees.dossiers.length,
@@ -1615,6 +1636,7 @@ async function importer(contenu: unknown): Promise<BilanImport> {
   await toutRemplacer(donnees);
   // Mise à niveau éventuelle d'une sauvegarde ancienne (dossier Général, rattachements au domaine seul).
   await preparerDonnees();
+  await reconnaitreEtablissements();
   return {
     domaines: donnees.domaines.length,
     dossiers: donnees.dossiers.length,
