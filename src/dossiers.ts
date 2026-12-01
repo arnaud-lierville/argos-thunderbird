@@ -25,6 +25,7 @@ import { nomHorodate, telecharger } from "./sauvegarde";
 import { icone, type NomIcone } from "./icones";
 import { alerte, confirmer, installerInfobulles } from "./ui";
 import { installerApparence } from "./apparence";
+import { MODELES_DOMAINE } from "./modeles";
 import {
   ETATS_RATTACHEMENT,
   type ChampPropre,
@@ -2106,12 +2107,18 @@ interface ChampEdite {
   options: string;
   /** Champ date : rappel dans Aujourd'hui (modifiable même après la création). */
   echeance?: boolean;
+  /** Nouveau champ décoché : il n'est pas créé (un champ enregistré est toujours gardé). */
+  ecarte?: boolean;
 }
 
 const dlgDomaine = document.getElementById("dlg-domaine") as HTMLDialogElement;
 const dmTitre = document.getElementById("dm-titre") as HTMLElement;
 const dmNom = document.getElementById("dm-nom") as HTMLInputElement;
 const dmDescription = document.getElementById("dm-description") as HTMLTextAreaElement;
+const dmDepartBloc = document.getElementById("dm-depart-bloc") as HTMLElement;
+const dmDepart = document.getElementById("dm-depart") as HTMLSelectElement;
+/** Nom et description proposés par le dernier modèle choisi (remplacés au changement de modèle s'ils n'ont pas été retouchés). */
+let dmSuggestion = { nom: "", description: "" };
 const dmCouleurs = document.getElementById("dm-couleurs") as HTMLElement;
 const dmChampsListe = document.getElementById("dm-champs") as HTMLOListElement;
 const dmErreur = document.getElementById("dm-erreur") as HTMLElement;
@@ -2141,6 +2148,10 @@ function ouvrirDomaine(dom?: Domaine): void {
       echeance: c.echeance,
     }));
   dmErreur.hidden = true;
+  // « Partir de » : seulement à la création.
+  dmDepartBloc.hidden = !!dom;
+  dmSuggestion = { nom: "", description: "" };
+  if (!dom) remplirDeparts();
   afficherPalette();
   afficherChampsDomaine();
   dlgDomaine.showModal();
@@ -2170,6 +2181,50 @@ function afficherPalette(): void {
   );
 }
 
+const DEPART_MODELE = "modele:";
+const DEPART_DOMAINE = "domaine:";
+
+/** Liste « Partir de » : domaine vide, modèles, ou champs d'un domaine existant. */
+function remplirDeparts(): void {
+  const modeles = el("optgroup");
+  modeles.label = "Modèles";
+  modeles.append(...MODELES_DOMAINE.map((m) => new Option(m.titre, DEPART_MODELE + m.id)));
+  const domaines = el("optgroup");
+  domaines.label = "Copier les champs d'un domaine";
+  domaines.append(...donnees.domaines.map((d) => new Option(d.nom, DEPART_DOMAINE + d.id)));
+  dmDepart.replaceChildren(new Option("Domaine vide", ""), modeles, ...(donnees.domaines.length ? [domaines] : []));
+  dmDepart.value = "";
+}
+
+dmDepart.addEventListener("change", () => {
+  const v = dmDepart.value;
+  const modele = MODELES_DOMAINE.find((m) => DEPART_MODELE + m.id === v);
+  const domaine = donnees.domaines.find((d) => DEPART_DOMAINE + d.id === v);
+  const champs = modele?.champs ?? domaine?.champs.filter((c) => !c.masque) ?? [];
+  dmChamps = champs.map((c) => ({
+    label: c.label,
+    type: c.type,
+    options: (c.options ?? []).join("\n"),
+    echeance: c.echeance,
+  }));
+  // Nom et description : proposés par un modèle, sans écraser ce que l'utilisateur a tapé.
+  const suggestion = { nom: modele?.nom ?? "", description: modele?.description ?? "" };
+  if (dmNom.value.trim() === dmSuggestion.nom) dmNom.value = suggestion.nom;
+  if (dmDescription.value.trim() === dmSuggestion.description) dmDescription.value = suggestion.description;
+  dmSuggestion = suggestion;
+  dmErreur.hidden = true;
+  afficherChampsDomaine();
+});
+
+/** « Personne » → « Personne (2) », ou le premier numéro libre parmi les champs du formulaire. */
+function libelleCopie(label: string): string {
+  const base = label.replace(/\s*\(\d+\)$/, "").trim() || "Champ";
+  const pris = new Set(dmChamps.map((c) => c.label.trim().toLowerCase()));
+  let n = 2;
+  while (pris.has(`${base} (${n})`.toLowerCase())) n++;
+  return `${base} (${n})`;
+}
+
 /** Ligne fixe en tête des champs : les notes existent sur chaque dossier, sans champ à créer. */
 function ligneNotes(): HTMLElement {
   const li = el("li", "champ-edit champ-fixe");
@@ -2183,7 +2238,7 @@ function afficherChampsDomaine(): void {
   dmChampsListe.replaceChildren(
     ligneNotes(),
     ...dmChamps.map((c, i) => {
-      const li = el("li", "champ-edit");
+      const li = el("li", c.ecarte ? "champ-edit ecarte" : "champ-edit");
 
       const monter = el("button", "deplier", "↑");
       monter.type = "button";
@@ -2221,18 +2276,40 @@ function afficherChampsDomaine(): void {
         afficherChampsDomaine();
       });
 
-      const retirer = avecIcone(el("button", "retirer"), "x", 14);
-      retirer.type = "button";
-      retirer.setAttribute("aria-label", `Retirer « ${c.label || "champ"} »`);
-      retirer.addEventListener("click", () => {
-        dmChamps.splice(i, 1);
+      // Nouveau champ : une case pour le garder ou non (décoché = pas créé).
+      // Un champ déjà enregistré ne se retire pas : pas de case.
+      let garder: HTMLElement = el("span", "garder-place");
+      if (!existant) {
+        const b = el("input");
+        b.type = "checkbox";
+        b.checked = !c.ecarte;
+        b.title = "Décocher pour ne pas créer ce champ";
+        b.setAttribute("aria-label", `Créer le champ « ${c.label || "sans nom"} »`);
+        b.addEventListener("change", () => {
+          c.ecarte = !b.checked;
+          li.classList.toggle("ecarte", !!c.ecarte);
+        });
+        garder = el("label", "garder");
+        garder.append(b);
+      }
+
+      const dupliquer = avecIcone(el("button", "retirer"), "copie", 14);
+      dupliquer.type = "button";
+      dupliquer.title = "Dupliquer ce champ";
+      dupliquer.setAttribute("aria-label", `Dupliquer « ${c.label || "champ"} »`);
+      dupliquer.addEventListener("click", () => {
+        dmChamps.splice(i + 1, 0, {
+          label: libelleCopie(c.label),
+          type: c.type,
+          options: c.options,
+          echeance: c.echeance,
+        });
         afficherChampsDomaine();
+        (dmChampsListe.children[i + 2]?.querySelector("input:not([type=checkbox])") as HTMLInputElement | null)?.select();
       });
 
       const ligne = el("div", "champ-edit-ligne");
-      ligne.append(monter, descendre, label, type);
-      if (!existant) ligne.append(retirer);
-      else ligne.append(el("span", "retirer-place"));
+      ligne.append(garder, monter, descendre, label, type, dupliquer);
       li.append(ligne);
 
       if (c.type === "date") {
@@ -2282,8 +2359,8 @@ document.getElementById("dm-annuler")?.addEventListener("click", () => dlgDomain
     couleur: dmCouleur,
     description: dmDescription.value,
     champs: dmChamps
-      // Une ligne laissée vide (ajoutée par erreur) est ignorée.
-      .filter((c) => c.label.trim() || c.id)
+      // Une ligne laissée vide (ajoutée par erreur) ou décochée est ignorée.
+      .filter((c) => (c.label.trim() && !c.ecarte) || c.id)
       .map((c) => ({
         ...(c.id ? { id: c.id } : {}),
         label: c.label,

@@ -1,0 +1,173 @@
+// Modèles de domaine proposés à la création (validés le 01/12/2026).
+// Un modèle ne fait que pré-remplir le formulaire « Nouveau domaine » : nom, description, champs.
+// Tout reste modifiable avant de créer le domaine (champs décochés, dupliqués, renommés…),
+// et le domaine créé ne garde aucun lien avec son modèle.
+
+import type { ChampPropre } from "./types";
+
+export interface ModeleDomaine {
+  id: string;
+  /** Nom du modèle dans la liste « Partir de ». */
+  titre: string;
+  /** Nom proposé pour le domaine. */
+  nom: string;
+  description: string;
+  champs: Omit<ChampPropre, "id">[];
+}
+
+const NIVEAUX_COLLEGE_LYCEE = ["6e", "5e", "4e", "3e", "2de", "1re", "Tle"];
+
+export const MODELES_DOMAINE: ModeleDomaine[] = [
+  {
+    id: "accompagnement",
+    titre: "Accompagnement d'établissement",
+    nom: "Accompagnement",
+    description: "Un dossier par établissement ou équipe accompagnée : visites, bilan, interlocuteurs.",
+    champs: [
+      { label: "Établissement", type: "etablissement" },
+      { label: "Coordonnateur", type: "personne" },
+      { label: "Chef d'établissement", type: "personne" },
+      { label: "Prochaine visite", type: "date", echeance: true },
+      { label: "Date du bilan", type: "date", echeance: true },
+      { label: "Étape", type: "choix", options: ["À lancer", "En cours", "Bilan fait"] },
+    ],
+  },
+  {
+    id: "reseau",
+    titre: "Réseau ou laboratoire",
+    nom: "Laboratoires",
+    description: "Un dossier par laboratoire ou réseau : référent, niveaux, axes de travail, séances.",
+    champs: [
+      { label: "Établissement", type: "etablissement" },
+      { label: "Référent", type: "personne" },
+      { label: "Niveaux", type: "choix_multiple", options: NIVEAUX_COLLEGE_LYCEE },
+      { label: "Axes travaillés", type: "texte_long" },
+      { label: "Prochaine séance", type: "date", echeance: true },
+      { label: "Espace partagé", type: "lien" },
+    ],
+  },
+  {
+    id: "rendez_vous",
+    titre: "Rendez-vous individuel (PPCR)",
+    nom: "Rendez-vous de carrière",
+    description: "Un dossier par rendez-vous de carrière : personne, date, étapes jusqu'au compte rendu.",
+    champs: [
+      { label: "Personne", type: "personne" },
+      { label: "Établissement", type: "etablissement" },
+      { label: "Date du rendez-vous", type: "date", echeance: true },
+      { label: "Étape", type: "choix", options: ["À planifier", "Planifié", "Réalisé", "Compte rendu rédigé"] },
+      { label: "Compte rendu transmis le", type: "date" },
+    ],
+  },
+  {
+    id: "inspection",
+    titre: "Inspection individuelle",
+    nom: "Inspections",
+    description: "Un dossier par inspection : motif, visite, rapport et suites.",
+    champs: [
+      { label: "Personne inspectée", type: "personne" },
+      { label: "Établissement", type: "etablissement" },
+      {
+        label: "Motif",
+        type: "choix",
+        options: [
+          "Titularisation",
+          "Demande de l'intéressé",
+          "Demande du chef d'établissement",
+          "Accompagnement",
+          "Contractuel",
+          "Autre",
+        ],
+      },
+      { label: "Date de la visite", type: "date", echeance: true },
+      { label: "Étape", type: "choix", options: ["À planifier", "Prévenu", "Visite faite", "Rapport rédigé", "Rapport transmis"] },
+      { label: "Rapport transmis le", type: "date" },
+      { label: "Suite prévue", type: "texte_long" },
+    ],
+  },
+  {
+    id: "stagiaires",
+    titre: "Suivi des stagiaires et néo-titulaires",
+    nom: "Stagiaires",
+    description: "Un dossier par stagiaire ou néo-titulaire : tuteur, visites, avis.",
+    champs: [
+      { label: "Stagiaire", type: "personne" },
+      { label: "Tuteur", type: "personne" },
+      { label: "Établissement", type: "etablissement" },
+      { label: "Prochaine visite", type: "date", echeance: true },
+      { label: "Avis", type: "choix", options: ["Favorable", "Réservé", "Défavorable"] },
+      { label: "Espace partagé", type: "lien" },
+    ],
+  },
+  {
+    id: "formation",
+    titre: "Formation (PAF, animations)",
+    nom: "Formations",
+    description: "Un dossier par dispositif de formation : sessions, formateurs, frais.",
+    champs: [
+      { label: "Dispositif (code ou intitulé)", type: "texte" },
+      { label: "Lieu", type: "etablissement" },
+      { label: "Prochaine session", type: "date", echeance: true },
+      { label: "Formateurs", type: "texte" },
+      { label: "Étape", type: "choix", options: ["Conception", "Ouvert", "Réalisé", "Bilan"] },
+      { label: "Frais", type: "choix", options: ["À faire", "En cours", "Fait"] },
+      { label: "Lien", type: "lien" },
+    ],
+  },
+  {
+    id: "projet",
+    titre: "Groupe de travail ou projet",
+    nom: "Groupes de travail",
+    description: "Un dossier par groupe ou projet : pilote, objectif, réunions, livrable.",
+    champs: [
+      { label: "Pilote", type: "personne" },
+      { label: "Objectif", type: "texte_long" },
+      { label: "Prochaine réunion", type: "date", echeance: true },
+      { label: "Livrable attendu le", type: "date", echeance: true },
+      { label: "Espace partagé", type: "lien" },
+    ],
+  },
+  {
+    id: "examens",
+    titre: "Examens et concours",
+    nom: "Examens et concours",
+    description: "Un dossier par session ou épreuve : rôle tenu, échéances.",
+    champs: [
+      { label: "Session", type: "texte" },
+      { label: "Rôle", type: "choix", options: ["Concepteur", "Relecteur", "Jury", "Commission"] },
+      { label: "Échéance", type: "date", echeance: true },
+      { label: "Lien", type: "lien" },
+    ],
+  },
+  {
+    id: "evenement",
+    titre: "Événement",
+    nom: "Événements",
+    description: "Un dossier par événement (Semaine des maths, olympiades…) : date, participants.",
+    champs: [
+      { label: "Date de l'événement", type: "date", echeance: true },
+      { label: "Établissements participants", type: "texte_long" },
+      { label: "Lien", type: "lien" },
+    ],
+  },
+  {
+    id: "rmd",
+    titre: "RMD",
+    nom: "RMD",
+    description: "Un dossier par référent mathématiques : son secteur (circonscription).",
+    champs: [
+      { label: "Référent", type: "personne" },
+      { label: "Secteur (circonscription)", type: "texte" },
+    ],
+  },
+  {
+    id: "inspe",
+    titre: "Inspé",
+    nom: "Inspé",
+    description: "Interventions à l'Inspé Centre-Val de Loire : un dossier par module ou intervention.",
+    champs: [
+      { label: "Site", type: "choix", options: ["Orléans", "Tours", "Blois", "Bourges", "Chartres", "Châteauroux"] },
+      { label: "Public", type: "choix_multiple", options: ["L1", "M1", "M2"] },
+    ],
+  },
+];

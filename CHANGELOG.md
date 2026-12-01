@@ -9,6 +9,8 @@ Rubriques : **Ajouté**, **Modifié**, **Corrigé**, **Retiré**, **Données** (
 ## [Non publié]
 
 ### Ajouté
+- Nouveau domaine, « Partir de » : onze modèles (Accompagnement d'établissement, Réseau ou laboratoire, Rendez-vous individuel, Inspection individuelle, Stagiaires, Formation, Groupe de travail, Examens et concours, Événement, RMD, Inspé) ou les champs d'un domaine existant. Nom, description et champs sont pré-remplis et restent modifiables.
+- Formulaire du domaine : chaque nouveau champ a une case pour le créer ou non, et un bouton pour le dupliquer (« Personne (2) »…).
 - Nouveaux types de champ : Texte long, Liste à choix multiples, Oui / non, Lien (ouvert dans le navigateur), Personne (une adresse de l'annuaire, avec lien vers sa fiche).
 - Champ date « échéance » : le dossier remonte dans la vue Aujourd'hui (nouvelle section « Échéances ») de 7 jours avant la date à 7 jours après ; délai réglable dans Options. L'option se coche ou se décoche à tout moment.
 

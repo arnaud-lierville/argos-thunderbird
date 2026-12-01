@@ -79,7 +79,7 @@ button { font: inherit; cursor: pointer; }
 .cases { display: flex; flex-wrap: wrap; gap: 4px 14px; }
 .case { display: inline-flex; align-items: center; gap: 6px; cursor: pointer; }
 .case input { margin: 0; accent-color: var(--accent); }
-.champ-edit .option-champ { margin-left: 56px; font-size: 13px; color: var(--gris); }
+.champ-edit .option-champ { margin-left: 82px; font-size: 13px; color: var(--gris); }
 /* Aujourd'hui : échéances */
 .echeances { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
 .echeances li { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; padding: 8px 12px; background: var(--surface); border: 1px solid var(--ligne); border-radius: var(--rayon); }
@@ -162,10 +162,14 @@ button { font: inherit; cursor: pointer; }
 .champ-edit-ligne { display: flex; align-items: center; gap: 6px; }
 .champ-edit-ligne input { flex: 1; min-width: 0; }
 .champ-edit-ligne input, .champ-edit-ligne select { font: inherit; padding: 6px 8px; border: 1px solid var(--bord); border-radius: var(--rayon); background: var(--surface); color: var(--texte); }
-.champ-edit .notes { margin-left: 56px; width: calc(100% - 56px); }
+.champ-edit .notes { margin-left: 82px; width: calc(100% - 82px); }
 .deplier:disabled { opacity: .3; cursor: default; }
 .champ-fixe .champ-edit-ligne { padding: 6px 8px; border: 1px dashed var(--bord); border-radius: var(--rayon); gap: 10px; }
 .champ-fixe-nom { font-weight: 600; }
+.champ-edit .garder, .champ-edit .garder-place { width: 20px; flex: none; display: inline-flex; justify-content: center; }
+.champ-edit .garder input { margin: 0; accent-color: var(--accent); }
+.champ-edit.ecarte .champ-edit-ligne > :not(.garder), .champ-edit.ecarte > :not(.champ-edit-ligne) { opacity: .45; }
+.champ-fixe .champ-edit-ligne { padding-left: 34px; }
 
 /* Actions destructrices */
 .danger { height: var(--h-bouton); padding: 0 16px; border: 1px solid var(--danger); border-radius: var(--rayon); background: var(--surface); color: var(--danger); font-weight: 600; }

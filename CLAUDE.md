@@ -47,6 +47,7 @@ Rattacher les conversations de la messagerie académique à des **dossiers** et 
 | `dossiers.html` + `src/dossiers.ts` | Onglet « Mes dossiers » : arbre domaines → dossiers, fiche |
 | `options.html` + `src/options.ts` | Page Options (`options_ui`) : délai de relance (réglage `delaiRelanceJours`), sauvegarde |
 | `src/carte.ts` | Carte MapLibre (fond OpenFreeMap, regroupement des points), importée dynamiquement |
+| `src/modeles.ts` | Modèles de domaine proposés à la création (« Partir de ») : pré-remplissent le formulaire, sans lien gardé |
 | `src/sauvegarde.ts` | Export / import JSON côté page (téléchargement, confirmation, sauvegarde avant import) |
 | `src/themes.css` | Les trois apparences (native, DSFR, moderne) en variables CSS, plus quelques règles propres à chacune ; polices incluses |
 | `src/apparence.ts` + `public/apparence-init.js` | Applique l'apparence (`data-theme` sur `<html>`) : avant l'affichage depuis `localStorage`, puis recalée sur le réglage `apparence` |
