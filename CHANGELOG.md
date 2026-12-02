@@ -8,6 +8,28 @@ Rubriques : **Ajouté**, **Modifié**, **Corrigé**, **Retiré**, **Données** (
 
 ## [Non publié]
 
+Prévu pour 1.1.0 (première RC : manifest 1.0.99.1), après la sortie de 1.0.0.
+
+### Ajouté
+- Vue « À classer » (arbre, sous Aujourd'hui, avec un compteur) : les mails des boîtes de réception et des dossiers Envoyés des 14 derniers jours qui ne sont dans aucun dossier, regroupés en fils. Pour chaque fil :
+  - jusqu'à trois dossiers proposés, classés d'un clic. Ils sont déduits de l'adresse d'un établissement, d'un rôle dans un établissement ou d'une personne déjà présente dans un dossier ;
+  - « Classer… » pour choisir le dossier (ou « à attribuer plus tard ») et l'état ;
+  - « Écarter » : le fil ne revient que si un nouveau mail y arrive ;
+  - lecture des mails sur place, ouverture dans Thunderbird.
+- « À classer » : sélection de plusieurs fils, raccourcis clavier (↑↓, Entrée, C, E, Espace). Les diffusions et envois automatiques sont repliés à part, avec la règle rappelée en tête et la raison sur chaque fil (« Liste de diffusion », « Automatique », « 42 destinataires »).
+- Aujourd'hui : rappel du nombre de conversations à classer, avec un lien vers la vue.
+- Options : période relue par « À classer » (14 jours par défaut, de 1 à 60).
+- « À classer » : date de début (« Classer à partir du … »), dans la vue ou dans Options. Les fils antérieurs ne sont plus proposés, même dans la période ; elle se change ou se retire à tout moment.
+
+### Modifié
+- Les options s'affichent dans l'onglet « Mes dossiers », sans ouvrir d'autre onglet : le bouton « Options » change de vue, le sommaire des options remplace l'arbre (« ← Retour aux dossiers »). L'entrée « Options » du gestionnaire des modules y renvoie.
+- Options réorganisées : sommaire (l'entrée de la section affichée est surlignée), réglages regroupés en quatre familles colorées (Démarrage, Suivi des mails, Annuaire, Données), cartes avec icône ; une seule colonne dans une fenêtre étroite.
+- Le bouton « Présentation » quitte la barre de l'onglet : il devient « Revoir les premiers pas », dans Options (section Démarrage).
+- Un mail d'une conversation suivie arrivé pendant que Thunderbird était fermé est rattrapé (état mis à jour comme à sa réception) quand la vue « À classer » est calculée.
+
+### Données
+- Format inchangé. Trois nouveaux réglages, inclus dans les sauvegardes : `joursAClasser`, `debutAClasser` et `ecartes` (Message-ID écartés, oubliés après 90 jours). Rien n'est stocké des mails eux-mêmes.
+
 ## [1.0.0-rc.6] — 2026-12-01 (manifest 0.99.6)
 
 Accueil d'une installation neuve. Une installation existante ne voit que le bouton « Présentation » et l'encadré « Pour commencer » ; format des données inchangé (2).

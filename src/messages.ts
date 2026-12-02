@@ -70,6 +70,8 @@ export type Requete =
   | { type: "modifierDossier"; dossierId: string; modifs: ModifsDossier }
   | { type: "changerEtat"; rattachementId: string; etat: EtatRattachement }
   | { type: "ouvrirMesDossiers" }
+  /** Ouvre l'onglet « Mes dossiers » sur la vue Options (entrée du gestionnaire des modules). */
+  | { type: "ouvrirOptions" }
   | { type: "ouvrirFiche"; dossierId: string }
   | { type: "prendreFicheDemandee" }
   | { type: "ouvrirPopupRattachement" }
@@ -80,6 +82,12 @@ export type Requete =
   | { type: "contenuDuMail"; headerMessageId: string }
   | { type: "ouvrirMail"; headerMessageId: string }
   | { type: "vueAujourdhui" }
+  /** Mails récents (réception et envoyés) hors des conversations suivies. */
+  | { type: "aClasser" }
+  /** Rattache les conversations de ces mails à un dossier (« À classer »). */
+  | { type: "classer"; headerMessageIds: string[]; dossierId: string; etat: EtatRattachement }
+  /** Écarte des mails de « À classer » (ou les y remet, avec `ecarter: false`). */
+  | { type: "ecarter"; headerMessageIds: string[]; ecarter: boolean }
   | { type: "conversationsDuDossier"; dossierId: string }
   | { type: "ouvrirConversation"; conversationId: string };
 
@@ -140,6 +148,10 @@ export interface Reglages {
   /** Au-delà de ce nombre de destinataires, les destinataires d'un mail ne sont pas collectés. */
   seuilDiffusion: number;
   apparence: Apparence;
+  /** « À classer » : mails reçus ou envoyés depuis ce nombre de jours. */
+  joursAClasser: number;
+  /** « À classer » : rien d'antérieur à cette date (AAAA-MM-JJ, à 0 h), ou "" (pas de limite). */
+  debutAClasser: string;
 }
 
 export type ModifsContact = Partial<Pick<Contact, "nom" | "prenom" | "telephone" | "roles" | "ignore">>;
@@ -271,6 +283,58 @@ export interface VueAujourdhui {
   /** Dates « échéance » des dossiers non clos, de `delaiEcheanceJours` avant à autant après. */
   echeances: LigneEcheance[];
   delaiEcheanceJours: number;
+}
+
+/** Un mail de « À classer ». */
+export interface MailAClasser {
+  headerMessageId: string;
+  auteur: string;
+  /** À et Cc. */
+  destinataires: string[];
+  date: string;
+  sujet: string;
+  /** Envoyé depuis une des identités de l'utilisateur. */
+  deMoi: boolean;
+}
+
+/** Dossier proposé pour un fil de « À classer », avec la raison en clair. */
+export interface SuggestionClassement {
+  dossierId: string;
+  raison: string;
+}
+
+/** Un fil de « À classer » : des mails liés par leurs références, hors conversations suivies. */
+export interface GroupeAClasser {
+  /** Message-ID du plus ancien mail du fil (stable d'un affichage à l'autre). */
+  cle: string;
+  sujet: string;
+  /** Du plus ancien au plus récent. */
+  mails: MailAClasser[];
+  dernier: string;
+  /** Liste de diffusion, envoi en masse ou adresse automatique, sans réponse de l'utilisateur. */
+  diffusion: boolean;
+  /** Pourquoi le fil est une diffusion (« Liste de diffusion », « Automatique », « 42 destinataires »). */
+  raisonDiffusion?: string;
+  /** Tous les mails du fil ont été écartés. */
+  ecarte: boolean;
+  suggestions: SuggestionClassement[];
+}
+
+export interface VueAClasser {
+  groupes: GroupeAClasser[];
+  jours: number;
+  /** Date de début (AAAA-MM-JJ) si elle limite la période plus que `jours`, sinon "". */
+  debutEffectif: string;
+  /** Date de début réglée (AAAA-MM-JJ), ou "". */
+  debut: string;
+  /** Seuil de diffusion large (réglage de l'annuaire), rappelé dans la vue. */
+  seuilDiffusion: number;
+}
+
+/** Résultat d'un classement : nombre de conversations rattachées, mails en erreur. */
+export interface BilanClassement {
+  conversations: number;
+  erreurs: number;
 }
 
 export interface LigneEcheance {

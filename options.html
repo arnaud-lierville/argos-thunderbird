@@ -7,84 +7,9 @@
   <link rel="stylesheet" href="./src/styles.css">
 </head>
 <body class="onglet">
-  <main class="page-options">
-    <h1>Options d'Argos</h1>
-
-    <section aria-labelledby="t-apparence">
-      <h2 id="t-apparence">Apparence</h2>
-      <p>Le style des pages d'Argos et du bandeau des mails. Le changement s'applique tout de suite, partout.</p>
-      <fieldset id="apparences" class="apparences" aria-labelledby="t-apparence"></fieldset>
-      <span id="statut-apparence" class="statut" aria-live="polite"></span>
-    </section>
-
-    <section aria-labelledby="t-relance">
-      <h2 id="t-relance">Relances</h2>
-      <p>Une conversation « En attente » sans réponse depuis ce délai remonte dans la vue Aujourd'hui.</p>
-      <div class="ligne-reglage">
-        <label for="delai">Délai de relance</label>
-        <input id="delai" type="number" min="1" max="90" step="1" inputmode="numeric">
-        <span>jours</span>
-        <span id="statut-delai" class="statut" aria-live="polite"></span>
-      </div>
-    </section>
-
-    <section aria-labelledby="t-echeance">
-      <h2 id="t-echeance">Échéances</h2>
-      <p>Un champ date marqué « échéance » fait remonter le dossier dans la vue Aujourd'hui ce nombre de jours avant la date. Une date dépassée y reste autant de jours après. Les dossiers clos ne remontent pas.</p>
-      <div class="ligne-reglage">
-        <label for="delai-echeance">Rappel</label>
-        <input id="delai-echeance" type="number" min="1" max="90" step="1" inputmode="numeric">
-        <span>jours</span>
-        <span id="statut-echeance" class="statut" aria-live="polite"></span>
-      </div>
-    </section>
-
-    <section aria-labelledby="t-annuaire">
-      <h2 id="t-annuaire">Annuaire</h2>
-      <p>Les adresses des mails rattachés alimentent l'annuaire. Pour une diffusion large (liste de diffusion, ou plus de destinataires que ce seuil), seul l'expéditeur est retenu.</p>
-      <div class="ligne-reglage">
-        <label for="seuil">Diffusion large au-delà de</label>
-        <input id="seuil" type="number" min="2" max="500" step="1" inputmode="numeric">
-        <span>destinataires</span>
-        <span id="statut-seuil" class="statut" aria-live="polite"></span>
-      </div>
-      <p class="aide-options">Un nouveau seuil s'applique aux mails suivis à partir de maintenant. Pour l'appliquer aussi aux mails déjà collectés :</p>
-      <div class="boutons">
-        <button id="recalculer" type="button" class="secondaire">Recalculer les protagonistes</button>
-        <span id="statut-recalcul" class="statut" aria-live="polite"></span>
-      </div>
-    </section>
-
-    <section aria-labelledby="t-sauvegarde">
-      <h2 id="t-sauvegarde">Sauvegarde</h2>
-      <p>Toutes les données Argos (domaines, dossiers, conversations, rattachements, réglages) dans un fichier JSON. Il sert aussi à passer d'un ordinateur à l'autre. Les mails eux-mêmes ne sont pas dans le fichier.</p>
-      <div class="boutons">
-        <button id="exporter" type="button" class="secondaire">Exporter les données…</button>
-        <button id="importer" type="button" class="secondaire">Importer une sauvegarde…</button>
-        <input id="fichier-import" type="file" accept=".json,application/json" hidden>
-      </div>
-    </section>
-
-    <section aria-labelledby="t-maj">
-      <h2 id="t-maj">Version et mises à jour</h2>
-      <div id="maj-faite" class="maj-en-attente" hidden>
-        <p id="texte-maj-faite"></p>
-        <button id="recharger-page" type="button">Recharger la page</button>
-      </div>
-      <p id="version-argos"></p>
-      <p>Thunderbird vérifie chaque jour s'il existe une nouvelle version d'Argos (publiée sur GitHub) et la télécharge. Elle s'installe au démarrage suivant de Thunderbird. Vos données sont conservées, et une copie en est faite juste avant.</p>
-      <div id="maj-en-attente" class="maj-en-attente" hidden>
-        <p id="texte-en-attente"></p>
-        <button id="installer-maj" type="button">Installer maintenant</button>
-      </div>
-      <div class="boutons">
-        <button id="verifier-maj" type="button" class="secondaire">Vérifier maintenant</button>
-        <span id="statut-maj" class="statut" aria-live="polite"></span>
-      </div>
-      <h3>Copies automatiques des données</h3>
-      <p class="aide-options">Prises avant chaque mise à jour et avant toute réorganisation des données. Les cinq dernières sont gardées dans Thunderbird.</p>
-      <ul id="instantanes" class="instantanes"></ul>
-    </section>
+  <main class="renvoi-options">
+    <p id="renvoi-texte">Ouverture des options dans l'onglet « Mes dossiers »…</p>
+    <button id="renvoi-ouvrir" type="button" class="secondaire" hidden>Ouvrir les options dans Argos</button>
   </main>
   <script type="module" src="./src/options.ts"></script>
 </body>

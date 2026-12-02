@@ -166,6 +166,9 @@ export interface Rattachement {
 /** Délai, en jours, au-delà duquel une conversation « En attente » remonte dans Aujourd'hui. */
 export const DELAI_RELANCE_JOURS_DEFAUT = 7;
 export const DELAI_ECHEANCE_JOURS_DEFAUT = 7;
+/** « À classer » : période relue dans Thunderbird, en jours. */
+export const JOURS_A_CLASSER_DEFAUT = 14;
+export const JOURS_A_CLASSER_MAX = 60;
 
 export const TYPES_CHAMP = [
   "texte",

@@ -21,6 +21,9 @@ import {
   type VueAujourdhui,
   type LigneEcheance,
   type Reglages,
+  type BilanClassement,
+  type GroupeAClasser,
+  type VueAClasser,
 } from "./messages";
 import { nomHorodate, telecharger } from "./sauvegarde";
 import { icone, type NomIcone } from "./icones";
@@ -28,6 +31,7 @@ import { alerte, confirmer, installerInfobulles } from "./ui";
 import { appliquerApparence, installerApparence } from "./apparence";
 import { MODELES_DOMAINE, type ModeleDomaine } from "./modeles";
 import { avecSuggestions } from "./suggestions";
+import { afficherOptions, enregistrerOptionsEnAttente, optionsAffichees, rafraichirMisesAJour } from "./vue-options";
 import {
   APPARENCES,
   ETATS_RATTACHEMENT,
@@ -61,6 +65,9 @@ const dlgDeplacer = document.getElementById("dlg-classer") as HTMLDialogElement;
 const clSujet = document.getElementById("cl-sujet") as HTMLElement;
 const clQ = document.getElementById("cl-q") as HTMLInputElement;
 const clListe = document.getElementById("cl-liste") as HTMLUListElement;
+const clTitre = document.getElementById("cl-titre") as HTMLElement;
+const clEtatsBloc = document.getElementById("cl-etats-bloc") as HTMLFieldSetElement;
+const clEtats = document.getElementById("cl-etats") as HTMLElement;
 
 /** Préfixe des sélections « vue d'ensemble d'un domaine » (les autres sont des id de dossier ou « aujourdhui »). */
 const DOMAINE = "domaine:";
@@ -882,12 +889,19 @@ function majListeEtablissements(): void {
 // ---------------------------------------------------------------------------
 
 function afficherArbre(): void {
+  if (selection === OPTIONS) return; // le sommaire des options est dessiné par la vue elle-même
   const t = q.value.trim().toLowerCase();
   const items: HTMLElement[] = [];
 
   const auj = el("button", selection === "aujourdhui" ? "noeud actif" : "noeud", "Aujourd'hui");
   auj.addEventListener("click", () => choisir("aujourdhui"));
   items.push(auj);
+  const acl = el("button", selection === A_CLASSER ? "noeud actif" : "noeud", "À classer");
+  acl.title = "Mails récents qui ne sont dans aucun dossier";
+  const n = nombreAClasser();
+  if (n) acl.append(el("span", "compteur", String(n)));
+  acl.addEventListener("click", () => choisir(A_CLASSER));
+  items.push(acl);
 
   const dansAnnuaire = selection === ANNUAIRE || selection.startsWith(CONTACT);
   const dansEtabs = selection === ETABLISSEMENTS || selection.startsWith(ETAB);
@@ -974,6 +988,22 @@ async function afficherContenu(): Promise<void> {
       void envoyer<Reglages>({ type: "lireReglages" }).then((r) => (document.documentElement.dataset.theme = r.apparence), erreur);
     }
   }
+  if (selection === OPTIONS) {
+    // Retour sur l'onglet : la vue reste telle quelle (saisies, défilement), seules les mises à jour sont relues.
+    if (optionsAffichees()) return void rafraichirMisesAJour().catch(console.error);
+    afficherOptions(arbre, contenu, {
+      retour: () => choisir(avantOptions),
+      premiersPas: () => revoirPremiersPas(),
+      donneesChangees: async () => {
+        [donnees, contacts] = await Promise.all([
+          envoyer<DomainesEtDossiers>({ type: "listerDomainesEtDossiers" }),
+          envoyer<Contact[]>({ type: "listerContacts" }),
+        ]);
+        vueAClasser = null;
+      },
+    });
+    return;
+  }
   if (selection === ETABLISSEMENTS) {
     afficherEtablissements();
     return;
@@ -997,11 +1027,19 @@ async function afficherContenu(): Promise<void> {
     afficherContact(fiche);
     return;
   }
+  if (selection === A_CLASSER) {
+    if (!vueAClasser) contenu.replaceChildren(el("h1", "", "À classer"), el("p", "vide", "Lecture des mails récents…"));
+    await chargerAClasser();
+    if (monTour !== tour) return;
+    afficherAClasser();
+    return;
+  }
   if (selection === "aujourdhui") {
     const vue = await envoyer<VueAujourdhui>({ type: "vueAujourdhui" });
     if (monTour !== tour) return;
     contenu.replaceChildren(
       el("h1", "", "Aujourd'hui"),
+      infoAClasser(),
       el("h2", "", `À traiter (${vue.aTraiter.length})`),
       listeConversations(vue.aTraiter, { dossier: true, vide: "Rien à traiter." }),
       el("h2", "", `Échéances — dans les ${vue.delaiEcheanceJours} jours ou dépassées (${vue.echeances.length})`),
@@ -1989,6 +2027,8 @@ function revenir(): void {
 /** Libellé d'une page, pour le bouton « ← ». */
 function libelleSelection(id: string): string {
   if (id === "aujourdhui") return "Aujourd'hui";
+  if (id === OPTIONS) return "Options";
+  if (id === A_CLASSER) return "À classer";
   if (id === ANNUAIRE) return "Annuaire";
   if (id === ETABLISSEMENTS) return "Établissements";
   if (id.startsWith(DOMAINE)) return donnees.domaines.find((d) => DOMAINE + d.id === id)?.nom ?? "Domaine";
@@ -2009,7 +2049,8 @@ function boutonRetour(defaut: string): HTMLButtonElement {
 }
 
 function aller(id: string): void {
-  void viderEnAttente().then(() => {
+  void Promise.all([viderEnAttente(), enregistrerOptionsEnAttente()]).then(() => {
+    if (id === OPTIONS && selection !== OPTIONS) avantOptions = selection;
     selection = id;
     afficherArbre();
     return afficherContenu();
@@ -2035,6 +2076,15 @@ async function charger(): Promise<void> {
   if (!donnees.domaines.length && selection === "aujourdhui") selection = ACCUEIL;
   afficherArbre();
   await afficherContenu();
+  // Le compteur « À classer » (arbre, Aujourd'hui) arrive après : la lecture des mails peut être longue.
+  if (selection !== A_CLASSER && donnees.domaines.length) {
+    void chargerAClasser()
+      .then(() => {
+        afficherArbre();
+        majInfoAClasser();
+      })
+      .catch((e) => console.error("Argos : À classer", e));
+  }
 }
 
 q.addEventListener("input", afficherArbre);
@@ -2044,9 +2094,498 @@ q.addEventListener("input", afficherArbre);
 // Une saisie en cours est envoyée avant de quitter l'onglet.
 document.addEventListener("visibilitychange", () => {
   if (document.visibilityState === "visible") void charger().catch(erreur);
-  else void viderEnAttente();
+  else {
+    void viderEnAttente();
+    void enregistrerOptionsEnAttente();
+  }
 });
-window.addEventListener("pagehide", () => void viderEnAttente());
+window.addEventListener("pagehide", () => {
+  void viderEnAttente();
+  void enregistrerOptionsEnAttente();
+});
+
+// ---------------------------------------------------------------------------
+// « À classer » : mails récents (réception et envoyés) qui ne sont dans aucun dossier
+// ---------------------------------------------------------------------------
+
+const A_CLASSER = "a-classer";
+/** Vue Options, et la page d'où on y est venu (« ← Retour aux dossiers »). */
+const OPTIONS = "options";
+let avantOptions = "aujourdhui";
+/** Dernière lecture (null : pas encore lue). Gardée pour le compteur de l'arbre et d'Aujourd'hui. */
+let vueAClasser: VueAClasser | null = null;
+/** Fils cochés (clé du fil). */
+const cochesAClasser = new Set<string>();
+/** Fils dépliés (clé du fil). */
+const depliesAClasser = new Set<string>();
+/** Position du fil qui avait le focus clavier, pour le rendre au même endroit après un nouvel affichage. */
+let indexFocusAClasser: number | null = null;
+/** Message affiché après un classement (« Classé dans … »). */
+let avisAClasser = "";
+
+async function chargerAClasser(): Promise<void> {
+  vueAClasser = await envoyer<VueAClasser>({ type: "aClasser" });
+}
+
+/** Fils à classer (ni écartés, ni diffusions). */
+function aTrier(): GroupeAClasser[] {
+  return (vueAClasser?.groupes ?? []).filter((g) => !g.ecarte && !g.diffusion);
+}
+
+function nombreAClasser(): number {
+  return aTrier().length;
+}
+
+/** Ligne d'Aujourd'hui : « N conversations à classer → Classer » (vide s'il n'y en a pas). */
+function infoAClasser(): HTMLElement {
+  const zone = el("div", "info-a-classer");
+  zone.id = "info-a-classer";
+  remplirInfoAClasser(zone);
+  return zone;
+}
+
+function remplirInfoAClasser(zone: HTMLElement): void {
+  const n = nombreAClasser();
+  zone.hidden = !n;
+  if (!n) return zone.replaceChildren();
+  const b = el("button", "secondaire petit", "Classer");
+  b.addEventListener("click", () => choisir(A_CLASSER));
+  zone.replaceChildren(
+    el("span", "", n === 1 ? "1 conversation récente n'est dans aucun dossier." : `${n} conversations récentes ne sont dans aucun dossier.`),
+    b,
+  );
+}
+
+function majInfoAClasser(): void {
+  const zone = document.getElementById("info-a-classer");
+  if (zone) remplirInfoAClasser(zone);
+}
+
+/** État proposé : « En attente » si j'ai écrit le dernier mail du fil, sinon « À traiter ». */
+function etatParDefaut(g: GroupeAClasser): EtatRattachement {
+  return g.mails[g.mails.length - 1].deMoi ? "en_attente" : "a_traiter";
+}
+
+function idsDuFil(g: GroupeAClasser): string[] {
+  return g.mails.map((m) => m.headerMessageId);
+}
+
+/** Correspondants d'un fil : expéditeurs des mails reçus, destinataires de mes mails. */
+function correspondantsDuFil(g: GroupeAClasser): string {
+  const noms: string[] = [];
+  for (const m of g.mails) {
+    if (m.deMoi) noms.push(...m.destinataires.slice(0, 3).map((d) => `→ ${nomParticipant(d)}`));
+    else noms.push(nomParticipant(m.auteur));
+  }
+  return participants([...new Set(noms)]);
+}
+
+/** Met à jour la liste après un classement (fils retirés) ou un écart (fils déplacés), et l'arbre. */
+function retirerFils(cles: string[], quoi: "classes" | "ecartes" | "remis"): void {
+  if (!vueAClasser) return;
+  if (quoi === "classes") vueAClasser.groupes = vueAClasser.groupes.filter((g) => !cles.includes(g.cle));
+  else for (const g of vueAClasser.groupes) if (cles.includes(g.cle)) g.ecarte = quoi === "ecartes";
+  for (const c of cles) cochesAClasser.delete(c);
+  afficherArbre();
+  if (selection === A_CLASSER) afficherAClasser();
+}
+
+function nomDossier(dossierId: string): string {
+  const dom = domaineDuGeneral(dossierId);
+  if (dom) return `${dom.nom} (à attribuer plus tard)`;
+  return donnees.dossiers.find((d) => d.id === dossierId)?.nom ?? "le dossier";
+}
+
+function annoncerClassement(b: BilanClassement, dossierId: string): void {
+  const n = b.conversations;
+  avisAClasser =
+    (n === 1 ? `1 conversation classée dans ${nomDossier(dossierId)}.` : `${n} conversations classées dans ${nomDossier(dossierId)}.`) +
+    (b.erreurs ? ` ${b.erreurs} mail(s) introuvable(s) ou en erreur : voir la console.` : "");
+}
+
+async function classerFils(fils: GroupeAClasser[], dossierId: string, etat: EtatRattachement): Promise<void> {
+  const b = await envoyer<BilanClassement>({ type: "classer", headerMessageIds: fils.flatMap(idsDuFil), dossierId, etat });
+  annoncerClassement(b, dossierId);
+  retirerFils(fils.map((g) => g.cle), "classes");
+}
+
+function ouvrirClasserFils(fils: GroupeAClasser[]): void {
+  if (!fils.length) return;
+  const description =
+    fils.length === 1
+      ? `« ${fils[0].sujet || "(sans objet)"} » : le fil entier sera rattaché.`
+      : `${fils.length} fils sélectionnés : chacun sera rattaché en entier.`;
+  // Plusieurs fils : « En attente » seulement si j'ai écrit le dernier mail de chacun.
+  const etat = fils.every((g) => etatParDefaut(g) === "en_attente") ? "en_attente" : "a_traiter";
+  ouvrirClasser(fils.flatMap(idsDuFil), description, etat, (b, dossierId) => {
+    annoncerClassement(b, dossierId);
+    retirerFils(fils.map((g) => g.cle), "classes");
+  });
+}
+
+async function ecarterFils(fils: GroupeAClasser[], oui: boolean): Promise<void> {
+  await envoyer({ type: "ecarter", headerMessageIds: fils.flatMap(idsDuFil), ecarter: oui });
+  avisAClasser = oui
+    ? fils.length === 1 ? "Fil écarté (il reviendra si un nouveau mail y arrive)." : `${fils.length} fils écartés.`
+    : "Fil remis à classer.";
+  retirerFils(fils.map((g) => g.cle), oui ? "ecartes" : "remis");
+}
+
+/** Une ligne de « À classer » : un fil de mails, avec ses dossiers proposés. */
+function ligneAClasser(g: GroupeAClasser): HTMLElement {
+  const li = el("li", "conv a-classer");
+  li.tabIndex = 0;
+  li.dataset.cle = g.cle;
+  const fil = el("div", "fil");
+  fil.id = `fil-acl-${g.cle}`;
+
+  const haut = el("div", "conv-haut");
+  if (!g.ecarte) {
+    const coche = el("input", "coche-fil");
+    coche.type = "checkbox";
+    coche.checked = cochesAClasser.has(g.cle);
+    coche.setAttribute("aria-label", "Sélectionner ce fil");
+    coche.addEventListener("change", () => {
+      if (coche.checked) cochesAClasser.add(g.cle);
+      else cochesAClasser.delete(g.cle);
+      majBarreAClasser();
+    });
+    haut.append(coche);
+  }
+  const deplier = el("button", "deplier");
+  deplier.setAttribute("aria-controls", fil.id);
+  const basculer = (ouvert: boolean) => {
+    deplier.replaceChildren(icone(ouvert ? "bas" : "droite", 14));
+    deplier.setAttribute("aria-expanded", String(ouvert));
+    deplier.setAttribute("aria-label", ouvert ? "Replier le fil" : "Déplier le fil");
+    deplier.title = ouvert ? "Replier le fil" : "Afficher les mails du fil";
+    fil.hidden = !ouvert;
+    if (ouvert) afficherFilAClasser(g, fil);
+  };
+  deplier.addEventListener("click", () => {
+    const ouvert = !depliesAClasser.has(g.cle);
+    if (ouvert) depliesAClasser.add(g.cle);
+    else depliesAClasser.delete(g.cle);
+    basculer(ouvert);
+  });
+  basculer(depliesAClasser.has(g.cle));
+  haut.append(deplier);
+
+  const sujet = el("button", "conv-sujet", g.sujet || "(sans objet)");
+  sujet.title = "Ouvrir le dernier mail du fil dans Thunderbird";
+  sujet.addEventListener("click", async () => {
+    const ok = await envoyer<boolean>({ type: "ouvrirMail", headerMessageId: g.mails[g.mails.length - 1].headerMessageId });
+    if (!ok && !li.querySelector(".conv-erreur")) li.append(el("p", "conv-erreur", "Ce mail n'est plus dans Thunderbird."));
+  });
+  haut.append(sujet);
+  if (g.mails.every((m) => m.deMoi)) haut.append(el("span", "marque", "Envoyé"));
+  if (g.raisonDiffusion) {
+    const marque = el("span", "marque", g.raisonDiffusion);
+    marque.title = "Raison du classement parmi les diffusions et envois automatiques";
+    haut.append(marque);
+  }
+  if (g.mails.length > 1) haut.append(el("span", "conv-nb", `${g.mails.length} mails`));
+  haut.append(el("span", "conv-date", dateCourte(g.dernier)));
+
+  const bas = el("div", "conv-bas");
+  bas.append(el("span", "conv-qui", correspondantsDuFil(g)));
+  const actions = el("div", "conv-actions");
+  if (g.ecarte) {
+    const remettre = el("button", "secondaire petit", "Remettre à classer");
+    remettre.addEventListener("click", () => void ecarterFils([g], false).catch(erreur));
+    actions.append(remettre);
+  } else {
+    for (const s of g.suggestions) {
+      const d = donnees.dossiers.find((x) => x.id === s.dossierId);
+      const dom = d && donnees.domaines.find((x) => x.id === d.domaineId);
+      if (!d || !dom) continue;
+      const b = el("button", "suggestion");
+      const p = el("span", "pastille");
+      p.style.background = dom.couleur;
+      b.append(p, document.createTextNode(d.nom));
+      b.title = `Classer dans ${dom.nom} › ${d.nom} (${s.raison})`;
+      b.addEventListener("click", () => void classerFils([g], d.id, etatParDefaut(g)).catch(erreur));
+      actions.append(b);
+    }
+    const classer = el("button", "secondaire petit", "Classer…");
+    classer.title = "Choisir le dossier et l'état (touche C)";
+    classer.addEventListener("click", () => ouvrirClasserFils([g]));
+    const ecarter = el("button", "secondaire petit", "Écarter");
+    ecarter.title = "Ce n'est pas pour un dossier : ne plus le proposer (touche E). Le mail n'est pas modifié.";
+    ecarter.addEventListener("click", () => void ecarterFils([g], true).catch(erreur));
+    actions.append(classer, ecarter);
+  }
+  bas.append(actions);
+  li.append(haut, bas, fil);
+  return li;
+}
+
+/** Les mails d'un fil de « À classer », lisibles sur place (comme le fil d'une conversation). */
+function afficherFilAClasser(g: GroupeAClasser, fil: HTMLElement): void {
+  const base = sujetDeBase(g.sujet);
+  const ol = el("ol", "fil-mails");
+  for (const m of g.mails) {
+    const li = el("li");
+    const b = el("button", m.deMoi ? "fil-mail moi" : "fil-mail");
+    b.append(
+      el("span", "fil-date", dateHeure(m.date)),
+      el("span", "fil-auteur", m.deMoi ? "Moi" : nomParticipant(m.auteur)),
+    );
+    if (m.deMoi && m.destinataires.length) b.append(el("span", "fil-sujet", `à ${participants(m.destinataires)}`));
+    if (sujetDeBase(m.sujet) !== base) b.append(el("span", "fil-sujet", m.sujet));
+    b.title = "Lire ce mail ici";
+    b.setAttribute("aria-expanded", "false");
+    const ouvrir = avecIcone(el("button", "fil-ouvrir"), "externe", 14);
+    ouvrir.title = "Ouvrir dans Thunderbird";
+    ouvrir.setAttribute("aria-label", "Ouvrir dans Thunderbird");
+    ouvrir.addEventListener("click", async () => {
+      const ok = await envoyer<boolean>({ type: "ouvrirMail", headerMessageId: m.headerMessageId });
+      if (!ok) b.append(el("span", "conv-erreur", " introuvable"));
+    });
+    const zone = el("div", "fil-contenu");
+    zone.hidden = true;
+    let charge = false;
+    b.addEventListener("click", async () => {
+      const ouvert = zone.hidden;
+      zone.hidden = !ouvert;
+      li.classList.toggle("deplie", ouvert);
+      b.setAttribute("aria-expanded", String(ouvert));
+      if (ouvert && !charge) {
+        charge = true;
+        await remplirContenu(m.headerMessageId, zone);
+      }
+    });
+    const ligne = el("div", "fil-ligne");
+    ligne.append(b, ouvrir);
+    li.append(ligne, zone);
+    ol.append(li);
+  }
+  fil.replaceChildren(ol);
+}
+
+function listeAClasser(groupes: GroupeAClasser[]): HTMLElement {
+  const ul = el("ul", "convs");
+  ul.append(...groupes.map(ligneAClasser));
+  // Clavier : ↑↓ d'un fil à l'autre, Entrée = premier dossier proposé, C = Classer…, E = Écarter, Espace = cocher.
+  ul.addEventListener("keydown", (ev) => {
+    const li = ev.target as HTMLElement;
+    if (!li.matches("li.a-classer")) return;
+    const g = vueAClasser?.groupes.find((x) => x.cle === li.dataset.cle);
+    if (!g) return;
+    const voisin = (sens: 1 | -1) => {
+      const lignes = [...ul.querySelectorAll<HTMLElement>("li.a-classer")];
+      lignes[lignes.indexOf(li) + sens]?.focus();
+    };
+    const touche = ev.key.toLowerCase();
+    // Après un classement ou un écart, la liste est redessinée : le fil suivant prend la place.
+    indexFocusAClasser = [...ul.querySelectorAll("li.a-classer")].indexOf(li);
+    if (ev.key === "ArrowDown" || ev.key === "ArrowUp") {
+      indexFocusAClasser = null;
+      voisin(ev.key === "ArrowDown" ? 1 : -1);
+    } else if (g.ecarte) {
+      indexFocusAClasser = null;
+      return;
+    }
+    else if (ev.key === "Enter") {
+      const suggestion = li.querySelector<HTMLButtonElement>(".suggestion");
+      if (suggestion) suggestion.click();
+      else ouvrirClasserFils([g]);
+    } else if (touche === "c") ouvrirClasserFils([g]);
+    else if (touche === "e") void ecarterFils([g], true).catch(erreur);
+    else if (ev.key === " ") {
+      indexFocusAClasser = null;
+      li.querySelector<HTMLInputElement>(".coche-fil")?.click();
+    } else {
+      indexFocusAClasser = null;
+      return;
+    }
+    ev.preventDefault();
+  });
+  return ul;
+}
+
+const barreAClasser = { classer: el("button", "primaire petit", "Classer la sélection…"), ecarter: el("button", "secondaire petit", "Écarter la sélection") };
+
+function filsCoches(): GroupeAClasser[] {
+  return aTrier().filter((g) => cochesAClasser.has(g.cle));
+}
+
+function majBarreAClasser(): void {
+  const n = filsCoches().length;
+  barreAClasser.classer.disabled = !n;
+  barreAClasser.ecarter.disabled = !n;
+  barreAClasser.classer.textContent = n ? `Classer la sélection (${n})…` : "Classer la sélection…";
+}
+barreAClasser.classer.addEventListener("click", () => ouvrirClasserFils(filsCoches()));
+barreAClasser.ecarter.addEventListener("click", () => void ecarterFils(filsCoches(), true).catch(erreur));
+
+/** « 01/12/2026 » à partir de « 2026-12-01 ». */
+function dateLongue(jour: string): string {
+  return new Date(`${jour}T12:00`).toLocaleDateString("fr-FR");
+}
+
+/** Aujourd'hui en AAAA-MM-JJ (heure locale). */
+function aujourdhuiJour(): string {
+  const d = new Date();
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+}
+
+/** Date de début du classement (même réglage que dans Options). */
+let saisieDebutOuverte = false;
+
+function ligneDebutAClasser(vue: VueAClasser): HTMLElement {
+  const ligne = el("div", "debut-a-classer");
+  if (vue.debut && !saisieDebutOuverte) {
+    const changer = el("button", "lien", "Changer");
+    changer.addEventListener("click", () => {
+      saisieDebutOuverte = true;
+      afficherAClasser();
+    });
+    const retirer = el("button", "lien", "Retirer");
+    retirer.title = "Plus de date de début : seule la période de N jours compte";
+    retirer.addEventListener("click", () => void appliquerDebut("").catch(erreur));
+    ligne.append(
+      el("span", "", `Classement à partir du ${dateLongue(vue.debut)}`),
+      el("span", "aide", vue.debutEffectif ? "" : `(sans effet : plus ancienne que les ${vue.jours} jours)`),
+      changer,
+      retirer,
+    );
+    return ligne;
+  }
+  const libelle = el("label", "", "Classer à partir du");
+  const saisie = el("input");
+  saisie.type = "date";
+  saisie.max = aujourdhuiJour();
+  saisie.value = vue.debut || aujourdhuiJour();
+  saisie.id = "debut-a-classer-vue";
+  libelle.htmlFor = saisie.id;
+  const appliquer = el("button", "secondaire petit", "Appliquer");
+  appliquer.title = "Les fils antérieurs à cette date ne seront plus proposés (les mails ne sont pas modifiés)";
+  appliquer.addEventListener("click", () => {
+    const jour = saisie.value;
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(jour)) return saisie.focus();
+    const limite = new Date(`${jour}T00:00`).toISOString();
+    const n = vue.groupes.filter((g) => !g.ecarte && g.dernier < limite).length;
+    const message =
+      (n === 0
+        ? `Aucun fil affiché n'est antérieur au ${dateLongue(jour)}.`
+        : n === 1
+          ? `1 fil antérieur au ${dateLongue(jour)} ne sera plus proposé.`
+          : `${n} fils antérieurs au ${dateLongue(jour)} ne seront plus proposés.`) +
+      "\n\nLes mails ne sont pas modifiés. La date se change ou se retire ici ou dans Options.";
+    void confirmer(message, { titre: "Classer à partir d'une date", ok: "Appliquer" })
+      .then((ok) => (ok ? appliquerDebut(jour) : undefined))
+      .catch(erreur);
+  });
+  ligne.append(libelle, saisie, appliquer);
+  if (saisieDebutOuverte) {
+    const annuler = el("button", "lien", "Annuler");
+    annuler.addEventListener("click", () => {
+      saisieDebutOuverte = false;
+      afficherAClasser();
+    });
+    ligne.append(annuler);
+  }
+  return ligne;
+}
+
+async function appliquerDebut(jour: string): Promise<void> {
+  await envoyer({ type: "modifierReglages", reglages: { debutAClasser: jour } });
+  saisieDebutOuverte = false;
+  // Pas de message : la ligne « Classement à partir du … » (ou son absence) le montre déjà.
+  await chargerAClasser();
+  afficherArbre();
+  if (selection === A_CLASSER) afficherAClasser();
+}
+
+function afficherAClasser(): void {
+  const vue = vueAClasser;
+  if (!vue) return;
+  const fils = aTrier();
+  const diffusions = vue.groupes.filter((g) => !g.ecarte && g.diffusion);
+  const ecartes = vue.groupes.filter((g) => g.ecarte);
+  // Cases cochées de fils qui ne sont plus là : oubliées.
+  for (const c of [...cochesAClasser]) if (!fils.some((g) => g.cle === c)) cochesAClasser.delete(c);
+
+  const elements: HTMLElement[] = [
+    el("h1", "", "À classer"),
+    el(
+      "p",
+      "aide",
+      (vue.debutEffectif
+        ? `Mails reçus ou envoyés depuis le ${dateLongue(vue.debutEffectif)} qui ne sont dans aucun dossier. `
+        : `Mails reçus ou envoyés depuis ${vue.jours} jours qui ne sont dans aucun dossier (période réglable dans Options). `) +
+        "Classer rattache le fil entier ; Écarter le retire de cette liste. Les mails ne sont jamais modifiés.",
+    ),
+    ligneDebutAClasser(vue),
+  ];
+  const avis = el("p", "message", avisAClasser);
+  avis.setAttribute("role", "status");
+  avisAClasser = "";
+  elements.push(avis);
+
+  if (fils.length) {
+    const tout = el("input", "coche-fil");
+    tout.type = "checkbox";
+    tout.checked = fils.every((g) => cochesAClasser.has(g.cle));
+    tout.setAttribute("aria-label", "Tout sélectionner");
+    tout.addEventListener("change", () => {
+      for (const g of fils) {
+        if (tout.checked) cochesAClasser.add(g.cle);
+        else cochesAClasser.delete(g.cle);
+      }
+      afficherAClasser();
+    });
+    const barre = el("div", "barre-a-classer");
+    const libelle = el("label", "tout-cocher");
+    libelle.append(tout, document.createTextNode(` ${fils.length} fil${fils.length > 1 ? "s" : ""}`));
+    barre.append(libelle, barreAClasser.classer, barreAClasser.ecarter, el("span", "aide", "Clavier : ↑↓ · Entrée = dossier proposé · C = Classer… · E = Écarter"));
+    const liste = listeAClasser(fils);
+    elements.push(barre, liste);
+    majBarreAClasser();
+    if (indexFocusAClasser !== null) {
+      const lignes = liste.querySelectorAll<HTMLElement>("li.a-classer");
+      const cible = lignes[Math.min(indexFocusAClasser, lignes.length - 1)];
+      indexFocusAClasser = null;
+      queueMicrotask(() => cible?.focus());
+    }
+  } else {
+    elements.push(el("p", "vide", "Rien à classer : tous les mails récents sont dans un dossier ou écartés."));
+  }
+
+  if (diffusions.length) {
+    const d = el("details", "repli");
+    d.append(
+      el("summary", "", `Diffusions et envois automatiques (${diffusions.length})`),
+      el(
+        "p",
+        "aide repli-aide",
+        "Fils auxquels vous n'avez pas répondu et dont tous les mails sont des listes de diffusion, des envois en masse, " +
+          `des adresses automatiques (no-reply…) ou adressés à plus de ${vue.seuilDiffusion} destinataires ` +
+          "(seuil réglable dans Options, section Annuaire). Ils se classent ou s'écartent comme les autres.",
+      ),
+      listeAClasser(diffusions),
+    );
+    elements.push(d);
+  }
+  if (ecartes.length) {
+    const d = el("details", "repli");
+    d.append(el("summary", "", `Écartés (${ecartes.length})`), listeAClasser(ecartes));
+    elements.push(d);
+  }
+  const rafraichir = el("button", "secondaire petit", "Relire les mails");
+  rafraichir.addEventListener("click", () => {
+    rafraichir.disabled = true;
+    void chargerAClasser().then(() => {
+      afficherArbre();
+      afficherAClasser();
+    }, erreur);
+  });
+  const bas = el("div", "boutons-bas");
+  bas.append(rafraichir);
+  elements.push(bas);
+  contenu.replaceChildren(...elements);
+}
 
 // ---------------------------------------------------------------------------
 // Formulaire « Nouveau dossier »
@@ -2130,20 +2669,99 @@ formNouveau.addEventListener("submit", async (ev) => {
 
 /** Conversation en cours de déplacement. */
 let aDeplacer: LigneConversation | null = null;
+/** Mails en cours de classement (« À classer ») : la même fenêtre, avec tous les domaines et l'état. */
+let aClasserDlg: { ids: string[]; etat: EtatRattachement; apres: (b: BilanClassement, dossierId: string) => void } | null = null;
 
 function ouvrirDeplacer(l: LigneConversation): void {
   aDeplacer = l;
+  aClasserDlg = null;
+  clTitre.textContent = "Déplacer vers un autre dossier";
   clSujet.textContent = `« ${l.conversation.sujet || "(sans objet)"} » — actuellement dans ${l.domaine?.nom ?? ""} › ${l.dossier?.nom ?? ""}`;
+  clEtatsBloc.hidden = true;
   clQ.value = "";
   afficherChoixDeplacer();
   dlgDeplacer.showModal();
   clQ.focus();
 }
 
+/** « Classer… » : choisir le dossier (tous domaines) et l'état des conversations de ces mails. */
+function ouvrirClasser(
+  ids: string[],
+  description: string,
+  etat: EtatRattachement,
+  apres: (b: BilanClassement, dossierId: string) => void,
+): void {
+  aDeplacer = null;
+  aClasserDlg = { ids, etat, apres };
+  clTitre.textContent = "Classer dans un dossier";
+  clSujet.textContent = description;
+  clEtatsBloc.hidden = false;
+  afficherEtatsClasser();
+  clQ.value = "";
+  afficherChoixDeplacer();
+  dlgDeplacer.showModal();
+  clQ.focus();
+}
+
+function afficherEtatsClasser(): void {
+  const c = aClasserDlg;
+  if (!c) return;
+  clEtats.replaceChildren(
+    ...ETATS_RATTACHEMENT.map((e) => {
+      const b = el("button", e.id === c.etat ? "etat actif" : "etat", e.label);
+      b.type = "button";
+      b.dataset.etat = e.id;
+      b.setAttribute("aria-pressed", String(e.id === c.etat));
+      b.addEventListener("click", () => {
+        c.etat = e.id;
+        afficherEtatsClasser();
+        clQ.focus();
+      });
+      return b;
+    }),
+  );
+}
+
+/** Dossiers proposés pour un classement : tous les dossiers ouverts, puis chaque domaine « à attribuer plus tard ». */
+function choixClasser(t: string): { id: string; nom: string; domaine: Domaine }[] {
+  const res: { id: string; nom: string; domaine: Domaine }[] = [];
+  const general: { id: string; nom: string; domaine: Domaine }[] = [];
+  for (const domaine of donnees.domaines) {
+    for (const d of donnees.dossiers.filter((x) => x.domaineId === domaine.id && x.etat !== "clos")) {
+      if (d.id === domaine.dossierGeneralId) general.push({ id: d.id, nom: `${domaine.nom} (à attribuer plus tard)`, domaine });
+      else res.push({ id: d.id, nom: d.nom, domaine });
+    }
+  }
+  const garde = (x: { nom: string; domaine: Domaine }) => !t || sansAccents(`${x.domaine.nom} ${x.nom}`).includes(sansAccents(t));
+  return [...res.filter(garde).sort((a, b) => a.nom.localeCompare(b.nom, "fr")), ...general.filter(garde)];
+}
+
 function afficherChoixDeplacer(): void {
+  const t = clQ.value.trim().toLowerCase();
+  if (aClasserDlg) {
+    const c = aClasserDlg;
+    const choix = choixClasser(t);
+    if (!choix.length) {
+      clListe.replaceChildren(el("li", "vide", t ? "Aucun dossier ne correspond." : "Aucun dossier."));
+      return;
+    }
+    clListe.replaceChildren(
+      ...choix.map((x) => {
+        const li = el("li");
+        const b = el("button", "noeud choix-dossier");
+        b.type = "button";
+        const p = el("span", "pastille");
+        p.style.background = x.domaine.couleur;
+        b.append(p, el("span", "", x.nom), el("span", "aide", x.domaine.nom));
+        b.addEventListener("click", () => void classerVers(c, x.id).catch(erreur));
+        li.append(b);
+        return li;
+      }),
+    );
+    return;
+  }
   if (!aDeplacer) return;
   const l = aDeplacer;
-  const t = clQ.value.trim().toLowerCase();
   const dossiers = donnees.dossiers
     .filter((d) => d.domaineId === l.domaineId && d.etat !== "clos" && d.id !== l.dossierId)
     .map((d) => ({ d, nom: domaineDuGeneral(d.id) ? `${l.domaine?.nom ?? ""} (à attribuer plus tard)` : d.nom }))
@@ -2173,6 +2791,12 @@ async function deplacerVers(l: LigneConversation, dossierId: string): Promise<vo
   await afficherContenu();
 }
 
+async function classerVers(c: NonNullable<typeof aClasserDlg>, dossierId: string): Promise<void> {
+  const bilan = await envoyer<BilanClassement>({ type: "classer", headerMessageIds: c.ids, dossierId, etat: c.etat });
+  dlgDeplacer.close();
+  c.apres(bilan, dossierId);
+}
+
 clQ.addEventListener("input", afficherChoixDeplacer);
 clQ.addEventListener("keydown", (ev) => {
   // Entrée : premier dossier de la liste.
@@ -2182,17 +2806,31 @@ clQ.addEventListener("keydown", (ev) => {
 });
 document.getElementById("cl-annuler")?.addEventListener("click", () => dlgDeplacer.close());
 document.getElementById("cl-nouveau")?.addEventListener("click", () => {
-  const l = aDeplacer;
-  if (!l) return;
   const nom = clQ.value.trim();
+  const l = aDeplacer;
+  const c = aClasserDlg;
   dlgDeplacer.close();
+  if (c) {
+    ouvrirNouveau({
+      nom,
+      apres: async (d) => {
+        donnees.dossiers.push(d); // pour le nom dans le message, avant le rechargement
+        c.apres(await envoyer<BilanClassement>({ type: "classer", headerMessageIds: c.ids, dossierId: d.id, etat: c.etat }), d.id);
+      },
+    });
+    return;
+  }
+  if (!l) return;
   ouvrirNouveau({
     domaineId: l.domaineId,
     nom,
     apres: (d) => envoyer({ type: "deplacer", rattachementId: l.id, dossierId: d.id }),
   });
 });
-dlgDeplacer.addEventListener("close", () => (aDeplacer = null));
+dlgDeplacer.addEventListener("close", () => {
+  aDeplacer = null;
+  aClasserDlg = null;
+});
 
 // ---------------------------------------------------------------------------
 // Formulaire « Domaine » (création et modification)
@@ -3174,7 +3812,8 @@ function pourCommencer(): HTMLElement {
   return encadre;
 }
 
-document.getElementById("presentation")?.addEventListener("click", () => {
+/** « Revoir les premiers pas » (page Options) : l'accueil, repris du début. */
+function revoirPremiersPas(): void {
   etapeAccueil = 1;
   modelesCoches.clear();
   brouillons = [];
@@ -3182,15 +3821,17 @@ document.getElementById("presentation")?.addEventListener("click", () => {
   erreurCreationAccueil = null;
   apparenceEssayee = null;
   choisir(ACCUEIL);
-});
+}
 
 // Options (délai de relance, sauvegarde) : page à part.
-document.getElementById("options")?.addEventListener("click", () => void messenger.runtime.openOptionsPage());
+// Options : une vue de cet onglet (le sommaire remplace l'arbre).
+document.getElementById("options")?.addEventListener("click", () => choisir(OPTIONS));
 
 // Fiche demandée depuis le bandeau d'un mail.
 async function afficherFicheDemandee(): Promise<void> {
   const id = await envoyer<string | null>({ type: "prendreFicheDemandee" });
   if (!id) return;
+  if (id === OPTIONS) return choisir(OPTIONS);
   if (!id.startsWith(CONTACT) && !id.startsWith(ETAB) && !donnees.dossiers.some((d) => d.id === id)) await charger();
   choisir(id);
 }

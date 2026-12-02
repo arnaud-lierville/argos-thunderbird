@@ -41,6 +41,11 @@ import type {
   Requete,
   VueAujourdhui,
   LigneEcheance,
+  BilanClassement,
+  GroupeAClasser,
+  MailAClasser,
+  SuggestionClassement,
+  VueAClasser,
 } from "./messages";
 import { CLE_SCHEMA, SCHEMA_DONNEES, comparerVersions, migrerDonnees } from "./migrations";
 import { assurerDossierGeneral, preparerDonnees } from "./seed";
@@ -49,6 +54,8 @@ import {
   APPARENCES,
   DELAI_ECHEANCE_JOURS_DEFAUT,
   DELAI_RELANCE_JOURS_DEFAUT,
+  JOURS_A_CLASSER_DEFAUT,
+  JOURS_A_CLASSER_MAX,
   SEUIL_DIFFUSION_DEFAUT,
   TYPES_CHAMP,
 } from "./types";
@@ -646,6 +653,309 @@ messenger.folders.onFolderInfoChanged.addListener((folder: { id: string; special
 });
 
 // ---------------------------------------------------------------------------
+// « À classer » : mails récents (boîtes de réception et Envoyés) hors des conversations suivies
+//
+// Relus dans Thunderbird à chaque demande : rien n'est stocké des mails eux-mêmes, un mail
+// supprimé ou déplacé disparaît de la liste. Seuls les Message-ID écartés sont gardés (réglage
+// « ecartes »). Les mails liés par leurs références forment un fil ; un fil écarté revient dès
+// qu'un nouveau mail y arrive. Un mail qui appartient en fait à une conversation suivie (arrivé
+// pendant que Thunderbird était fermé) est rattrapé au passage, comme à sa réception.
+// ---------------------------------------------------------------------------
+
+/** Réglage : Message-ID écartés → date où ils l'ont été (ISO). */
+const CLE_ECARTES = "ecartes";
+/** Un Message-ID écarté est oublié après ce délai (bien au-delà de la période relue). */
+const ECARTES_GARDES_JOURS = 90;
+
+interface EnteteRecent extends EnteteMail {
+  junk?: boolean;
+  folder?: { specialUse?: string[] };
+}
+
+/** En-têtes utiles d'un mail (références, marques de liste), gardés le temps de la session. */
+const entetesLus = new Map<string, { refs: string[]; liste: boolean }>();
+
+async function entetesDe(m: EnteteMail): Promise<{ refs: string[]; liste: boolean }> {
+  let e = entetesLus.get(m.headerMessageId);
+  if (!e) {
+    const full = await messenger.messages.getFull(m.id);
+    e = { refs: idsDe(full), liste: estListe(full.headers ?? {}) };
+    entetesLus.set(m.headerMessageId, e);
+  }
+  return e;
+}
+
+async function lireEcartes(): Promise<Record<string, string>> {
+  const v = await reglage(CLE_ECARTES);
+  return v && typeof v === "object" ? (v as Record<string, string>) : {};
+}
+
+async function ecarter(headerMessageIds: string[], oui: boolean): Promise<void> {
+  const ecartes = await lireEcartes();
+  const maintenant = new Date();
+  for (const id of headerMessageIds) {
+    if (oui) ecartes[id] = maintenant.toISOString();
+    else delete ecartes[id];
+  }
+  const limite = new Date(maintenant.getTime() - ECARTES_GARDES_JOURS * JOUR_MS).toISOString();
+  for (const [id, le] of Object.entries(ecartes)) if (le < limite) delete ecartes[id];
+  await put("reglages", { cle: CLE_ECARTES, valeur: ecartes });
+}
+
+/** Mails des boîtes de réception et des dossiers Envoyés de tous les comptes, depuis `depuis`. */
+async function mailsRecents(depuis: Date): Promise<EnteteRecent[]> {
+  const dossiers: { id: string }[] = [
+    ...(await messenger.folders.query({ specialUse: ["inbox"] })),
+    ...(await messenger.folders.query({ specialUse: ["sent"] })),
+  ];
+  if (!dossiers.length) return [];
+  const liste = await messenger.messages.query({
+    folderId: dossiers.map((f) => f.id),
+    fromDate: depuis,
+  });
+  // Un même mail peut être dans deux dossiers (envoi à soi-même) : une seule fois.
+  const res = new Map<string, EnteteRecent>();
+  await pourChaqueMessage<EnteteRecent>(liste, async (m) => {
+    if (!m.junk && m.headerMessageId && !res.has(m.headerMessageId)) res.set(m.headerMessageId, m);
+  });
+  return [...res.values()];
+}
+
+/** De quoi proposer des dossiers pour un fil : qui figure où, quel établissement dans quel dossier. */
+interface ContexteSuggestions {
+  /** Adresse → dossier → nombre de mails de cette adresse dans le dossier. */
+  parEmail: Map<string, Map<string, number>>;
+  /** UAI → dossiers dont un champ Établissement le désigne. */
+  parUai: Map<string, string[]>;
+  contacts: Map<string, Contact>;
+  etablissements: Map<string, string>;
+}
+
+async function contexteSuggestions(convs: Map<string, Conversation>): Promise<ContexteSuggestions> {
+  const domaines = await getAll("domaines");
+  const generaux = new Set(domaines.map((d) => d.dossierGeneralId));
+  const champsEtab = new Map(
+    domaines.map((d) => [d.id, d.champs.filter((c) => c.type === "etablissement" && !c.masque).map((c) => c.id)]),
+  );
+  const ouverts = new Map(
+    (await getAll("dossiers")).filter((d) => d.etat !== "clos" && !generaux.has(d.id)).map((d) => [d.id, d]),
+  );
+
+  const parEmail = new Map<string, Map<string, number>>();
+  for (const r of await getAll("rattachements")) {
+    const d = ouverts.get(r.dossierId);
+    const conv = convs.get(r.conversationId);
+    if (!d || !conv) continue;
+    for (const c of conv.contacts ?? []) {
+      if ((d.adressesRetirees ?? []).includes(c.email)) continue;
+      const m = parEmail.get(c.email) ?? new Map<string, number>();
+      m.set(d.id, (m.get(d.id) ?? 0) + c.mails);
+      parEmail.set(c.email, m);
+    }
+  }
+  const parUai = new Map<string, string[]>();
+  for (const d of ouverts.values()) {
+    for (const champ of champsEtab.get(d.domaineId) ?? []) {
+      const uai = d.valeurs[champ];
+      if (uai) parUai.set(uai, [...(parUai.get(uai) ?? []), d.id]);
+    }
+  }
+  return {
+    parEmail,
+    parUai,
+    contacts: new Map((await getAll("contacts")).map((c) => [c.email, c])),
+    etablissements: new Map((await getAll("etablissements")).map((e) => [e.uai, e.nom])),
+  };
+}
+
+function nomDeContact(email: string, ctx: ContexteSuggestions): string {
+  const c = ctx.contacts.get(email);
+  const nom = c ? `${c.prenom} ${c.nom}`.trim() || c.nomAffiche : "";
+  return nom || email;
+}
+
+/**
+ * Dossiers proposés pour un fil, d'après ses correspondants : adresse d'un établissement
+ * (ce.UAI@…) désigné par un dossier, rôle dans un établissement désigné par un dossier,
+ * personne déjà présente dans les conversations d'un dossier. Trois au plus, le plus sûr d'abord.
+ */
+function suggerer(
+  correspondants: Map<string, number>,
+  ctx: ContexteSuggestions,
+): SuggestionClassement[] {
+  const scores = new Map<string, { score: number; meilleur: number; raison: string }>();
+  const ajouter = (dossierId: string, points: number, raison: string) => {
+    const s = scores.get(dossierId) ?? { score: 0, meilleur: 0, raison };
+    s.score += points;
+    if (points > s.meilleur) {
+      s.meilleur = points;
+      s.raison = raison;
+    }
+    scores.set(dossierId, s);
+  };
+  for (const [email, poids] of correspondants) {
+    const uai = uaiDeAdresse(email);
+    if (uai) {
+      const nom = ctx.etablissements.get(uai) ?? uai;
+      for (const id of ctx.parUai.get(uai) ?? []) ajouter(id, 50 * poids, `adresse de l'établissement ${nom}`);
+    }
+    const contact = ctx.contacts.get(email);
+    for (const role of contact?.roles ?? []) {
+      if (!role.uai) continue;
+      const lieu = ctx.etablissements.get(role.uai) ?? role.lieu;
+      const raison = `${nomDeContact(email, ctx)} : ${[role.fonction, lieu].filter(Boolean).join(", ")}`;
+      for (const id of ctx.parUai.get(role.uai) ?? []) ajouter(id, 20 * poids, raison);
+    }
+    for (const [id, mails] of ctx.parEmail.get(email) ?? []) {
+      ajouter(id, Math.min(mails, 10) * poids, `${nomDeContact(email, ctx)} y figure (${mails} mail${mails > 1 ? "s" : ""})`);
+    }
+  }
+  return [...scores.entries()]
+    .sort((a, b) => b[1].score - a[1].score)
+    .slice(0, 3)
+    .map(([dossierId, s]) => ({ dossierId, raison: s.raison }));
+}
+
+async function aClasser(): Promise<VueAClasser> {
+  const { joursAClasser: jours, debutAClasser: debut, seuilDiffusion } = await lireReglages();
+  // La plus récente des deux limites : N derniers jours, ou date de début (à 0 h, heure locale).
+  const parJours = new Date(Date.now() - jours * JOUR_MS);
+  const parDebut = debut ? new Date(`${debut}T00:00`) : undefined;
+  const debutEffectif = parDebut && parDebut > parJours ? debut : "";
+  const depuis = debutEffectif ? parDebut! : parJours;
+  const moi = await adressesUtilisateur();
+  const ecartes = await lireEcartes();
+  const convs = new Map((await getAll("conversations")).map((c) => [c.id, c]));
+  const convParId = new Map<string, Conversation>();
+  for (const c of convs.values()) for (const id of c.messageIds) convParId.set(id, c);
+
+  const deMoi = (m: EnteteRecent) => moi.has(adresseDe(m.author)) || !!m.folder?.specialUse?.includes("sent");
+  const candidats: { m: EnteteRecent; refs: string[]; liste: boolean }[] = [];
+  const aRattraper: EnteteRecent[] = [];
+  const recents = (await mailsRecents(depuis)).filter((m) => !convParId.has(m.headerMessageId));
+  // Les références ne sont que dans les en-têtes complets : quelques mails à la fois.
+  for (let i = 0; i < recents.length; i += 10) {
+    await Promise.all(
+      recents.slice(i, i + 10).map(async (m) => {
+        try {
+          const e = await entetesDe(m);
+          if (e.refs.some((ref) => convParId.has(ref))) aRattraper.push(m);
+          else candidats.push({ m, ...e });
+        } catch (err) {
+          console.debug("Argos : en-têtes illisibles", m.headerMessageId, err);
+        }
+      }),
+    );
+  }
+  // Rattrapage, un mail après l'autre (ils peuvent compléter la même conversation).
+  for (const m of aRattraper.sort((a, b) => new Date(a.date).getTime() - new Date(b.date).getTime())) {
+    try {
+      await suivreMail(m.id, deMoi(m));
+    } catch (err) {
+      console.error("Argos : rattrapage d'un mail", m.headerMessageId, err);
+    }
+  }
+
+  // Fils : deux mails sont du même fil si l'un cite l'autre ou s'ils citent un même mail.
+  const parent = new Map<string, string>();
+  const racine = (x: string): string => {
+    let r = x;
+    while (parent.get(r) !== r) r = parent.get(r)!;
+    parent.set(x, r);
+    return r;
+  };
+  for (const c of candidats) parent.set(c.m.headerMessageId, c.m.headerMessageId);
+  const porteur = new Map<string, string>();
+  for (const c of candidats) porteur.set(c.m.headerMessageId, c.m.headerMessageId);
+  for (const c of candidats) {
+    for (const ref of c.refs) {
+      const autre = porteur.get(ref);
+      if (autre) parent.set(racine(c.m.headerMessageId), racine(autre));
+      else porteur.set(ref, c.m.headerMessageId);
+    }
+  }
+  const fils = new Map<string, typeof candidats>();
+  for (const c of candidats) {
+    const r = racine(c.m.headerMessageId);
+    fils.set(r, [...(fils.get(r) ?? []), c]);
+  }
+
+  const ctx = await contexteSuggestions(convs);
+  const groupes: GroupeAClasser[] = [];
+  for (const membres of fils.values()) {
+    membres.sort((a, b) => new Date(a.m.date).getTime() - new Date(b.m.date).getTime());
+    const mails: MailAClasser[] = membres.map(({ m }) => ({
+      headerMessageId: m.headerMessageId,
+      auteur: m.author,
+      destinataires: [...(m.recipients ?? []), ...(m.ccList ?? [])],
+      date: new Date(m.date).toISOString(),
+      sujet: m.subject,
+      deMoi: deMoi(m),
+    }));
+    // Pourquoi un mail est une diffusion (undefined : c'est un mail ordinaire).
+    const raisonDiffusion = (c: (typeof membres)[number], i: number): string | undefined => {
+      if (c.liste) return "Liste de diffusion";
+      if (NE_PAS_REPONDRE.test(adresseDe(c.m.author))) return "Automatique";
+      const n = mails[i].destinataires.length;
+      return n > seuilDiffusion ? `${n} destinataires` : undefined;
+    };
+    const raisons = membres.map(raisonDiffusion);
+    const diffusion = !mails.some((m) => m.deMoi) && raisons.every((r) => r !== undefined);
+
+    // Correspondants : l'expéditeur d'un mail reçu et les destinataires de mes mails comptent
+    // double ; les autres destinataires d'un mail reçu, simple (sauf diffusion large).
+    const correspondants = new Map<string, number>();
+    const compter = (brut: string, poids: number) => {
+      const a = analyserAdresse(brut);
+      if (!a || moi.has(a.email) || NE_PAS_REPONDRE.test(a.email) || ctx.contacts.get(a.email)?.ignore) return;
+      correspondants.set(a.email, Math.max(correspondants.get(a.email) ?? 0, poids));
+    };
+    for (const [i, c] of membres.entries()) {
+      const large = c.liste || mails[i].destinataires.length > seuilDiffusion;
+      if (!mails[i].deMoi) compter(c.m.author, 2);
+      if (!large) for (const d of mails[i].destinataires) compter(d, mails[i].deMoi ? 2 : 1);
+    }
+
+    groupes.push({
+      cle: mails[0].headerMessageId,
+      sujet: mails[0].sujet,
+      mails,
+      dernier: mails[mails.length - 1].date,
+      diffusion,
+      ...(diffusion ? { raisonDiffusion: raisons[0] } : {}),
+      ecarte: mails.every((m) => m.headerMessageId in ecartes),
+      suggestions: suggerer(correspondants, ctx),
+    });
+  }
+  groupes.sort((a, b) => b.dernier.localeCompare(a.dernier));
+  return { groupes, jours, debut, debutEffectif, seuilDiffusion };
+}
+
+/** Rattache à un dossier les conversations de mails de « À classer ». */
+async function classer(headerMessageIds: string[], dossierId: string, etat: Rattachement["etat"]): Promise<BilanClassement> {
+  const d = await get("dossiers", dossierId);
+  if (!d) throw new Error("Dossier introuvable");
+  const trouves = (await chercherMails(headerMessageIds))
+    .filter((m) => m !== undefined)
+    // Du plus ancien au plus récent : chaque réponse retrouve la conversation par ses références.
+    .sort((a, b) => new Date(a.date).getTime() - new Date(b.date).getTime());
+  const conversations = new Set<string>();
+  let erreurs = headerMessageIds.length - trouves.length;
+  for (const m of trouves) {
+    try {
+      conversations.add((await rattacherMail(m.id, d, etat)).conversationId);
+    } catch (e) {
+      erreurs++;
+      console.error("Argos : classement d'un mail", m.headerMessageId, e);
+    }
+  }
+  // Un mail classé n'a plus à être retenu comme écarté.
+  const ecartes = await lireEcartes();
+  if (headerMessageIds.some((id) => id in ecartes)) await ecarter(headerMessageIds, false);
+  return { conversations: conversations.size, erreurs };
+}
+
+// ---------------------------------------------------------------------------
 // Requêtes des pages
 // ---------------------------------------------------------------------------
 
@@ -918,6 +1228,18 @@ async function traiter(req: Requete, sender: { tab?: { id: number } }): Promise<
         if (!Number.isInteger(seuil) || seuil < 2 || seuil > 500) throw new Error("Le seuil de diffusion large doit être entre 2 et 500.");
         await put("reglages", { cle: "seuilDiffusion", valeur: seuil });
       }
+      const jours = req.reglages.joursAClasser;
+      if (jours !== undefined) {
+        if (!Number.isInteger(jours) || jours < 1 || jours > JOURS_A_CLASSER_MAX) {
+          throw new Error(`La période « À classer » doit être entre 1 et ${JOURS_A_CLASSER_MAX} jours.`);
+        }
+        await put("reglages", { cle: "joursAClasser", valeur: jours });
+      }
+      const debut = req.reglages.debutAClasser;
+      if (debut !== undefined) {
+        if (debut !== "" && !DATE_JOUR.test(debut)) throw new Error("Date de début invalide.");
+        await put("reglages", { cle: "debutAClasser", valeur: debut });
+      }
       const apparence = req.reglages.apparence;
       if (apparence !== undefined) {
         if (!APPARENCES.some((a) => a.id === apparence)) throw new Error("Apparence inconnue.");
@@ -1024,6 +1346,16 @@ async function traiter(req: Requete, sender: { tab?: { id: number } }): Promise<
       return r;
     }
 
+    case "aClasser":
+      return aClasser();
+
+    case "classer":
+      return classer(req.headerMessageIds, req.dossierId, req.etat);
+
+    case "ecarter":
+      await ecarter(req.headerMessageIds, req.ecarter);
+      return null;
+
     case "vueAujourdhui":
       return vueAujourdhui();
 
@@ -1045,6 +1377,14 @@ async function traiter(req: Requete, sender: { tab?: { id: number } }): Promise<
     case "ouvrirMesDossiers":
       await ouvrirOnglet();
       return null;
+
+    case "ouvrirOptions": {
+      // Même chemin qu'une fiche demandée : l'onglet ouvert la lit à son chargement ou sur l'avis.
+      ficheDemandee = "options";
+      await ouvrirOnglet();
+      await messenger.runtime.sendMessage({ type: "avis:ficheDemandee" } satisfies Avis).catch(() => {});
+      return null;
+    }
 
     case "ouvrirFiche": {
       ficheDemandee = req.dossierId;
@@ -1078,6 +1418,14 @@ async function traiter(req: Requete, sender: { tab?: { id: number } }): Promise<
 /** Adresses automatiques, jamais des personnes. */
 const NE_PAS_REPONDRE =
   /^(no-?reply|ne-?pas-?repondre|nepasrepondre|do-?not-?reply|mailer-daemon|postmaster|bounces?)([.+_-]|@)/i;
+
+/** Mail d'une liste de diffusion ou d'un envoi en masse (en-têtes List-*, Precedence). */
+function estListe(h: Record<string, string[]>): boolean {
+  return (
+    ["list-id", "list-unsubscribe", "list-post"].some((k) => (h[k] ?? []).length > 0) ||
+    /\b(bulk|list|junk)\b/i.test((h["precedence"] ?? []).join(" "))
+  );
+}
 
 /** « Marie DUPONT <m.dupont@ac-x.fr> » → { email, nom affiché } ; undefined si pas d'adresse. */
 function analyserAdresse(brut: string): { email: string; nomAffiche: string } | undefined {
@@ -1142,10 +1490,7 @@ async function collecterContacts(
   if (conv.contactsVus.includes(header.headerMessageId)) return;
   const moi = await adressesUtilisateur();
   const { seuilDiffusion } = await lireReglages();
-  const h = full.headers ?? {};
-  const liste =
-    ["list-id", "list-unsubscribe", "list-post"].some((k) => (h[k] ?? []).length > 0) ||
-    /\b(bulk|list|junk)\b/i.test((h["precedence"] ?? []).join(" "));
+  const liste = estListe(full.headers ?? {});
   const destinataires = [...(header.recipients ?? []), ...(header.ccList ?? [])];
   const large = liste || destinataires.length > seuilDiffusion;
 
@@ -1479,13 +1824,21 @@ async function reconnaitreEtablissements(): Promise<void> {
 // Domaines
 // ---------------------------------------------------------------------------
 
+/** Date au jour près : AAAA-MM-JJ. */
+const DATE_JOUR = /^\d{4}-\d{2}-\d{2}$/;
+
 /** Réglages, avec leurs valeurs par défaut. */
 async function lireReglages(): Promise<Reglages> {
   const delai = (await get("reglages", "delaiRelanceJours"))?.valeur;
   const delaiEcheance = (await get("reglages", "delaiEcheanceJours"))?.valeur;
   const seuil = (await get("reglages", "seuilDiffusion"))?.valeur;
   const apparence = (await get("reglages", "apparence"))?.valeur;
+  const jours = (await get("reglages", "joursAClasser"))?.valeur;
+  const debut = (await get("reglages", "debutAClasser"))?.valeur;
   return {
+    debutAClasser: typeof debut === "string" && DATE_JOUR.test(debut) ? debut : "",
+    joursAClasser:
+      typeof jours === "number" && jours >= 1 && jours <= JOURS_A_CLASSER_MAX ? jours : JOURS_A_CLASSER_DEFAUT,
     apparence: APPARENCES.some((a) => a.id === apparence) ? (apparence as Apparence) : APPARENCE_DEFAUT,
     delaiRelanceJours: typeof delai === "number" && delai >= 1 ? delai : DELAI_RELANCE_JOURS_DEFAUT,
     delaiEcheanceJours: typeof delaiEcheance === "number" && delaiEcheance >= 1 ? delaiEcheance : DELAI_ECHEANCE_JOURS_DEFAUT,
