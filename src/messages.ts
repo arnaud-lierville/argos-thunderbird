@@ -72,6 +72,8 @@ export type Requete =
   | { type: "ouvrirMesDossiers" }
   /** Ouvre l'onglet « Mes dossiers » sur la vue Options (entrée du gestionnaire des modules). */
   | { type: "ouvrirOptions" }
+  /** « Actualiser » : oublie ce qui a été lu des mails pendant la session (en-têtes, pièces jointes, liens). */
+  | { type: "viderCaches" }
   | { type: "ouvrirFiche"; dossierId: string }
   | { type: "prendreFicheDemandee" }
   | { type: "ouvrirPopupRattachement" }
@@ -82,6 +84,12 @@ export type Requete =
   | { type: "contenuDuMail"; headerMessageId: string }
   | { type: "ouvrirMail"; headerMessageId: string }
   | { type: "vueAujourdhui" }
+  /** Pièces jointes des conversations d'un dossier (relues dans Thunderbird). */
+  | { type: "documentsDuDossier"; dossierId: string }
+  /** Ouvre une pièce jointe comme Thunderbird le fait (onglet, ou application du système). */
+  | { type: "ouvrirDocument"; headerMessageId: string; partName: string }
+  /** Liens internet des mails des conversations d'un dossier (texte propre de chaque mail). */
+  | { type: "liensDuDossier"; dossierId: string }
   /** Mails récents (réception et envoyés) hors des conversations suivies. */
   | { type: "aClasser" }
   /** Rattache les conversations de ces mails à un dossier (« À classer »). */
@@ -285,6 +293,53 @@ export interface VueAujourdhui {
   delaiEcheanceJours: number;
 }
 
+/** Famille d'un document, pour l'icône et le filtre. */
+export type GenreDocument = "pdf" | "image" | "texte" | "tableur" | "presentation" | "archive" | "autre";
+
+/** Une pièce jointe d'un dossier (les exemplaires identiques, même nom et même taille, regroupés). */
+export interface DocumentDossier {
+  nom: string;
+  taille: number;
+  contentType: string;
+  genre: GenreDocument;
+  /** Premier exemplaire (le plus ancien) : c'est lui qu'on ouvre. */
+  headerMessageId: string;
+  partName: string;
+  /** Id Thunderbird du mail, valable pendant la session (miniature des images). */
+  messageId: number;
+  date: string;
+  auteur: string;
+  deMoi: boolean;
+  /** Objet de la conversation d'origine. */
+  sujet: string;
+  /** Nombre d'exemplaires dans le dossier (renvoyé dans les réponses, transféré…). */
+  exemplaires: number;
+  /** Image de signature ou logo, invitation, carte de visite… : masqué par défaut. */
+  masque: boolean;
+}
+
+/** Famille d'un lien, déduite de son domaine (filtres). */
+export type CategorieLien = "visio" | "partage" | "formulaire" | "autre";
+
+/** Un lien internet trouvé dans les mails d'un dossier (une même adresse regroupée). */
+export interface LienDossier {
+  url: string;
+  /** Texte du lien dans le mail, ou "" s'il n'en a pas (adresse écrite telle quelle). */
+  texte: string;
+  domaine: string;
+  categorie: CategorieLien;
+  /** Premier mail (le plus ancien) où il apparaît. */
+  headerMessageId: string;
+  date: string;
+  auteur: string;
+  deMoi: boolean;
+  sujet: string;
+  /** Nombre de mails du dossier où il apparaît. */
+  exemplaires: number;
+  /** Lien de signature (envoyé par la même personne dans au moins 3 mails du dossier) : masqué par défaut. */
+  masque: boolean;
+}
+
 /** Un mail de « À classer ». */
 export interface MailAClasser {
   headerMessageId: string;
@@ -352,7 +407,11 @@ export interface LigneEcheance {
  * - à l'onglet « Mes dossiers » : une fiche a été demandée (bandeau) ;
  * - au bandeau d'un mail (via tabs.sendMessage) : ses rattachements ont changé.
  */
-export type Avis = { type: "avis:ficheDemandee" } | { type: "avis:rafraichirBandeau" };
+export type Avis =
+  | { type: "avis:ficheDemandee" }
+  | { type: "avis:rafraichirBandeau" }
+  /** À l'onglet « Mes dossiers » : des mails viennent d'arriver ou d'être envoyés (suivi fait). */
+  | { type: "avis:mailsArrives" };
 
 /** Envoie une requête au script d'arrière-plan. */
 export function envoyer<T = unknown>(req: Requete): Promise<T> {

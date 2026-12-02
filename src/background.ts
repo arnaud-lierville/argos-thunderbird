@@ -46,6 +46,10 @@ import type {
   MailAClasser,
   SuggestionClassement,
   VueAClasser,
+  DocumentDossier,
+  GenreDocument,
+  CategorieLien,
+  LienDossier,
 } from "./messages";
 import { CLE_SCHEMA, SCHEMA_DONNEES, comparerVersions, migrerDonnees } from "./migrations";
 import { assurerDossierGeneral, preparerDonnees } from "./seed";
@@ -624,7 +628,13 @@ messenger.messages.onNewMailReceived.addListener(async (_folder: unknown, liste:
     // Un mail de soi-même arrivé en réception (copie, liste de diffusion) compte comme un envoi.
     suivreMail(m.id, moi.has(adresseDe(m.author))),
   );
+  annoncerMailsArrives();
 });
+
+/** Prévient l'onglet « Mes dossiers » (s'il est ouvert) que des mails sont arrivés ou partis. */
+function annoncerMailsArrives(): void {
+  void messenger.runtime.sendMessage({ type: "avis:mailsArrives" } satisfies Avis).catch(() => {});
+}
 
 // Mails envoyés : on regarde les nouveaux messages des dossiers « Envoyés ».
 const DEMARRAGE = Date.now();
@@ -639,11 +649,14 @@ async function verifierEnvoyes(folderId: string): Promise<void> {
   const depuis = envoyesDepuis.get(folderId) ?? DEMARRAGE - 10 * 60 * 1000;
   envoyesDepuis.set(folderId, debut - 2 * 60 * 1000);
   const liste = await messenger.messages.query({ folderId, fromDate: new Date(depuis) });
+  let nouveaux = 0;
   await pourChaqueMessage<{ id: number; headerMessageId: string }>(liste, async (m) => {
     if (envoyesTraites.has(m.headerMessageId)) return;
     envoyesTraites.add(m.headerMessageId);
+    nouveaux++;
     await suivreMail(m.id, true);
   });
+  if (nouveaux) annoncerMailsArrives();
 }
 
 messenger.folders.onFolderInfoChanged.addListener((folder: { id: string; specialUse?: string[] }) => {
@@ -651,6 +664,258 @@ messenger.folders.onFolderInfoChanged.addListener((folder: { id: string; special
   donneesPretes
     .then(() => verifierEnvoyes(folder.id)).catch((e) => console.error("Argos : suivi des envois", e));
 });
+
+// ---------------------------------------------------------------------------
+// Documents d'un dossier : les pièces jointes des mails de ses conversations
+//
+// Relues dans Thunderbird (rien n'est stocké) ; la liste d'un mail est gardée en mémoire pour la
+// session. Les exemplaires identiques (même nom, même taille) sont regroupés sur le plus ancien.
+// ---------------------------------------------------------------------------
+
+interface PieceJointe {
+  name: string;
+  size: number;
+  contentType: string;
+  partName: string;
+  /** Thunderbird 128 et plus : présent pour une image insérée dans le texte du mail. */
+  contentId?: string;
+  /** Thunderbird 135 et plus : « inline » pour une pièce insérée dans le texte. */
+  contentDisposition?: string;
+}
+
+const piecesLues = new Map<string, PieceJointe[]>();
+
+function genreDocument(nom: string, type: string): GenreDocument {
+  const ext = nom.toLowerCase().split(".").pop() ?? "";
+  const t = type.toLowerCase();
+  if (ext === "pdf" || t === "application/pdf") return "pdf";
+  if (t.startsWith("image/")) return "image";
+  if (["xls", "xlsx", "xlsm", "ods", "csv"].includes(ext) || /spreadsheet|excel/.test(t)) return "tableur";
+  if (["ppt", "pptx", "odp", "key"].includes(ext) || /presentation|powerpoint/.test(t)) return "presentation";
+  if (["doc", "docx", "odt", "rtf", "txt", "md"].includes(ext) || /wordprocessing|msword|opendocument\.text|text\/plain/.test(t)) return "texte";
+  if (["zip", "7z", "rar", "gz", "tgz", "tar"].includes(ext) || /zip|compressed|x-tar|x-7z|rar/.test(t)) return "archive";
+  return "autre";
+}
+
+/** Ce qui n'est pas un document : image insérée dans le texte (logo, signature), invitation, carte de visite… */
+function estAccessoire(p: PieceJointe): boolean {
+  const nom = p.name.toLowerCase();
+  const type = p.contentType.toLowerCase();
+  if (type.startsWith("image/") && (p.contentId || p.contentDisposition === "inline")) return true;
+  return (
+    /\.(ics|vcs|vcf)$/.test(nom) ||
+    nom === "winmail.dat" ||
+    ["text/calendar", "text/vcard", "text/x-vcard", "application/ms-tnef"].includes(type)
+  );
+}
+
+async function documentsDuDossier(dossierId: string): Promise<DocumentDossier[]> {
+  const moi = await adressesUtilisateur();
+  const parCle = new Map<string, DocumentDossier>();
+  for (const r of await getByIndex("rattachements", "dossierId", dossierId)) {
+    const conv = await get("conversations", r.conversationId);
+    if (!conv) continue;
+    for (const m of await chercherMails(conv.messageIds)) {
+      if (!m) continue;
+      let pieces = piecesLues.get(m.headerMessageId);
+      if (!pieces) {
+        try {
+          pieces = (await messenger.messages.listAttachments(m.id)) as PieceJointe[];
+        } catch (e) {
+          console.debug("Argos : pièces jointes illisibles", m.headerMessageId, e);
+          continue;
+        }
+        piecesLues.set(m.headerMessageId, pieces);
+      }
+      const date = new Date(m.date).toISOString();
+      for (const p of pieces) {
+        // Pièce supprimée du mail (remplacée par un avis de Thunderbird).
+        if (p.contentType === "text/x-moz-deleted") continue;
+        const cle = `${p.name.toLowerCase()}|${p.size}`;
+        const deja = parCle.get(cle);
+        if (deja) {
+          deja.exemplaires++;
+          if (date >= deja.date) continue;
+        }
+        parCle.set(cle, {
+          nom: p.name,
+          taille: p.size,
+          contentType: p.contentType,
+          genre: genreDocument(p.name, p.contentType),
+          headerMessageId: m.headerMessageId,
+          partName: p.partName,
+          messageId: m.id,
+          date,
+          auteur: m.author,
+          deMoi: moi.has(adresseDe(m.author)),
+          sujet: conv.sujet,
+          exemplaires: deja ? deja.exemplaires : 1,
+          masque: estAccessoire(p),
+        });
+      }
+    }
+  }
+  return [...parCle.values()].sort((a, b) => b.date.localeCompare(a.date));
+}
+
+// ---------------------------------------------------------------------------
+// Liens d'un dossier : les liens internet du texte propre de chaque mail (sans les messages cités)
+//
+// Relus dans Thunderbird (rien n'est stocké), mémorisés par mail pour la session. Une même adresse
+// est regroupée. Lien de signature : la même personne l'envoie dans au moins 3 mails du dossier.
+// ---------------------------------------------------------------------------
+
+/** Liens d'un mail : adresse → texte du lien ("" si l'adresse est écrite telle quelle). */
+const liensLus = new Map<string, Map<string, string>>();
+
+/** Au moins autant de mails d'une même personne contenant le lien : c'est sa signature. */
+const SEUIL_SIGNATURE = 3;
+
+const CATEGORIES_LIENS: { categorie: CategorieLien; motif: RegExp }[] = [
+  {
+    categorie: "visio",
+    motif: /(^|\.)(visio-agents\.education\.fr|visio\.education\.fr|webconf\.numerique\.gouv\.fr|rendez-vous\.renater\.fr|zoom\.us|teams\.microsoft\.com|teams\.live\.com|meet\.google\.com|webex\.com|meet\.jit\.si)$|bbb|jitsi|visio/i,
+  },
+  {
+    categorie: "formulaire",
+    motif: /(^|\.)(framaforms\.org|evento\.renater\.fr|forms\.office\.com|forms\.gle|limesurvey\.\w+)$|sondage|survey|(^|\.)forms?\./i,
+  },
+  {
+    categorie: "partage",
+    motif: /(^|\.)(apps\.education\.fr|drive\.google\.com|docs\.google\.com|onedrive\.live\.com|1drv\.ms|sharepoint\.com|dropbox\.com|filesender\.renater\.fr|tribu\.phm\.education\.gouv\.fr)$|nextcloud|nuage|cloud|pad\./i,
+  },
+];
+
+function categorieLien(domaine: string): CategorieLien {
+  return CATEGORIES_LIENS.find((c) => c.motif.test(domaine))?.categorie ?? "autre";
+}
+
+/** Adresse réelle d'un lien « protégé » (Outlook Safe Links), sinon l'adresse telle quelle. */
+function adresseReelle(url: string): string {
+  try {
+    const u = new URL(url);
+    if (/safelinks\.protection\.outlook\.com$/i.test(u.hostname)) return u.searchParams.get("url") ?? url;
+  } catch {
+    // adresse mal formée : gardée telle quelle, écartée ensuite
+  }
+  return url;
+}
+
+/** Liens à ne pas montrer : désinscription, préférences d'abonnement. */
+const LIEN_PARASITE = /unsubscribe|d[ée]sinscri|d[ée]sabonn|opt-?out|preferences?-?center/i;
+
+function ajouterLien(liens: Map<string, string>, brut: string, texte: string): void {
+  const url = adresseReelle(brut.trim().replace(/[.,;:!?)\]]+$/, ""));
+  if (!/^https?:\/\//i.test(url) || LIEN_PARASITE.test(url) || LIEN_PARASITE.test(texte)) return;
+  let propre: string;
+  try {
+    const u = new URL(url);
+    u.hash = "";
+    propre = u.href;
+  } catch {
+    return;
+  }
+  const t = texte.replace(/\s+/g, " ").trim();
+  // Texte = l'adresse elle-même : pas de texte.
+  const utile = t && !/^(https?:\/\/|www\.)/i.test(t) ? t : "";
+  if (!liens.has(propre) || (utile && !liens.get(propre))) liens.set(propre, utile);
+}
+
+/** Début d'une citation dans un texte (« Le … a écrit : », « -----Message d'origine----- », « De : »). */
+const DEBUT_CITATION =
+  /^\s*((le|on)\s.+(a écrit|wrote)\s*:?|-{2,}\s*(original message|message d'origine|message original|forwarded message|message transféré).*)$/im;
+
+/** Liens du texte propre d'un mail HTML : on s'arrête au premier bloc cité. */
+function liensDuHtml(html: string): Map<string, string> {
+  const liens = new Map<string, string>();
+  const doc = new DOMParser().parseFromString(html, "text/html");
+  doc.querySelectorAll("style, script, head, title").forEach((e) => e.remove());
+  if (!doc.body) return liens;
+  const parcours = doc.createTreeWalker(doc.body, NodeFilter.SHOW_ELEMENT | NodeFilter.SHOW_TEXT);
+  let propre = "";
+  for (let n = parcours.nextNode(); n; n = parcours.nextNode()) {
+    if (n instanceof Element) {
+      // Blocs cités : Thunderbird, webmails, Gmail, Outlook.
+      if (n.matches("blockquote, .gmail_quote, .moz-cite-prefix, #divRplyFwdMsg, #appendonsend, .OutlookMessageHeader")) break;
+      if (n instanceof HTMLAnchorElement && n.getAttribute("href")) ajouterLien(liens, n.getAttribute("href")!, n.textContent ?? "");
+      continue;
+    }
+    const t = n.textContent ?? "";
+    if (DEBUT_CITATION.test(t) || (/^\s*(de|from)\s*:/i.test(t) && propre.trim().length > 0)) break;
+    propre += t;
+    // Adresses écrites en clair (hors liens, déjà comptés).
+    if (!n.parentElement?.closest("a")) for (const m of t.matchAll(/https?:\/\/[^\s<>"']+/gi)) ajouterLien(liens, m[0], "");
+  }
+  return liens;
+}
+
+/** Liens du texte propre d'un mail en texte brut. */
+function liensDuTexte(texte: string): Map<string, string> {
+  const liens = new Map<string, string>();
+  for (const m of separerCitation(texte).texte.matchAll(/https?:\/\/[^\s<>"']+/gi)) ajouterLien(liens, m[0], "");
+  return liens;
+}
+
+async function liensDuMail(m: EnteteMail): Promise<Map<string, string>> {
+  const connus = liensLus.get(m.headerMessageId);
+  if (connus) return connus;
+  let liens = new Map<string, string>();
+  try {
+    const parts: { contentType: string; content: string }[] = await messenger.messages.listInlineTextParts(m.id);
+    const html = parts.find((p) => p.contentType === "text/html");
+    const brut = parts.find((p) => p.contentType === "text/plain");
+    liens = html ? liensDuHtml(html.content) : brut ? liensDuTexte(brut.content) : liens;
+  } catch (e) {
+    console.debug("Argos : liens illisibles", m.headerMessageId, e);
+  }
+  liensLus.set(m.headerMessageId, liens);
+  return liens;
+}
+
+async function liensDuDossier(dossierId: string): Promise<LienDossier[]> {
+  const moi = await adressesUtilisateur();
+  const parUrl = new Map<string, LienDossier>();
+  /** adresse du lien → expéditeur → nombre de mails. */
+  const parExpediteur = new Map<string, Map<string, number>>();
+  for (const r of await getByIndex("rattachements", "dossierId", dossierId)) {
+    const conv = await get("conversations", r.conversationId);
+    if (!conv) continue;
+    for (const m of await chercherMails(conv.messageIds)) {
+      if (!m) continue;
+      const date = new Date(m.date).toISOString();
+      const expediteur = adresseDe(m.author);
+      for (const [url, texte] of await liensDuMail(m)) {
+        const e = parExpediteur.get(url) ?? new Map<string, number>();
+        e.set(expediteur, (e.get(expediteur) ?? 0) + 1);
+        parExpediteur.set(url, e);
+        const deja = parUrl.get(url);
+        if (deja) {
+          deja.exemplaires++;
+          if (!deja.texte && texte) deja.texte = texte;
+          if (date >= deja.date) continue;
+        }
+        const domaine = new URL(url).hostname.replace(/^www\./, "");
+        parUrl.set(url, {
+          url,
+          texte: texte || deja?.texte || "",
+          domaine,
+          categorie: categorieLien(domaine),
+          headerMessageId: m.headerMessageId,
+          date,
+          auteur: m.author,
+          deMoi: moi.has(expediteur),
+          sujet: conv.sujet,
+          exemplaires: deja ? deja.exemplaires : 1,
+          masque: false,
+        });
+      }
+    }
+  }
+  for (const l of parUrl.values()) {
+    l.masque = [...(parExpediteur.get(l.url)?.values() ?? [])].some((n) => n >= SEUIL_SIGNATURE);
+  }
+  return [...parUrl.values()].sort((a, b) => b.date.localeCompare(a.date));
+}
 
 // ---------------------------------------------------------------------------
 // « À classer » : mails récents (boîtes de réception et Envoyés) hors des conversations suivies
@@ -1356,6 +1621,19 @@ async function traiter(req: Requete, sender: { tab?: { id: number } }): Promise<
       await ecarter(req.headerMessageIds, req.ecarter);
       return null;
 
+    case "documentsDuDossier":
+      return documentsDuDossier(req.dossierId);
+
+    case "liensDuDossier":
+      return liensDuDossier(req.dossierId);
+
+    case "ouvrirDocument": {
+      const [m] = await chercherMails([req.headerMessageId]);
+      if (!m || !sender.tab) return false;
+      await messenger.messages.openAttachment(m.id, req.partName, sender.tab.id);
+      return true;
+    }
+
     case "vueAujourdhui":
       return vueAujourdhui();
 
@@ -1376,6 +1654,13 @@ async function traiter(req: Requete, sender: { tab?: { id: number } }): Promise<
 
     case "ouvrirMesDossiers":
       await ouvrirOnglet();
+      return null;
+
+    case "viderCaches":
+      entetesLus.clear();
+      piecesLues.clear();
+      liensLus.clear();
+      apercus.clear();
       return null;
 
     case "ouvrirOptions": {

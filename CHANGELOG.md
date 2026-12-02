@@ -8,7 +8,26 @@ Rubriques : **Ajouté**, **Modifié**, **Corrigé**, **Retiré**, **Données** (
 
 ## [Non publié]
 
-Prévu pour 1.1.0 (première RC : manifest 1.0.99.1), après la sortie de 1.0.0.
+Prévu pour 1.1.0 (première RC : manifest 1.0.99.1), après la sortie de 1.0.0. Les entrées marquées « 1.2.0 » (branche `documents`) viendront ensuite.
+
+### Ajouté (1.2.0)
+- Fiche d'un dossier : section « Documents », les pièces jointes des mails de ses conversations, en tuiles (miniature pour les images) ou en liste. Elle a des filtres par type (PDF, images, textes, tableurs, présentations, archives). Les exemplaires identiques (même nom, même taille) sont regroupés (« ×3 »). Les images des signatures, les invitations et les cartes de visite sont masquées par défaut. Un clic ouvre le document comme le fait Thunderbird ; « Voir le mail » ouvre le mail d'origine.
+- Fiche d'un dossier : section « Liens », les liens internet du texte des mails de ses conversations, sans les messages cités. Ils ont des filtres par catégorie (visio, documents partagés, formulaires, autres). Une même adresse est regroupée (« ×3 »). Le vrai lien des liens « protégés » d'Outlook est affiché. Les liens de désinscription sont ignorés. Les liens de signature (envoyés par la même personne dans au moins 3 mails du dossier) sont masqués par défaut. Un clic ouvre le lien dans le navigateur ; « Voir le mail » ouvre le mail d'origine.
+
+- Notes d'un dossier, description d'un domaine et champs « Texte long » en Markdown avec formules LaTeX (`$x^2$`, `$$ … $$`, rendues par KaTeX).
+  - Le texte s'affiche mis en forme ; « Modifier » ou un double-clic ouvre la saisie, avec une barre d'outils (gras, italique, titre, listes, choses à faire, lien, formule, formule centrée, code), Ctrl+B et Ctrl+I, et un mémo « Aide Markdown ». « Terminé » ou Échap revient à l'affichage.
+  - Les cases « - [ ] » se cochent directement dans l'affichage. Les liens s'ouvrent dans le navigateur.
+  - Pas de HTML brut et pas d'image chargée : une image devient un lien.
+
+- Bouton « Actualiser » dans la barre de l'onglet : relit tout de suite ce que Thunderbird a reçu (Aujourd'hui, À classer, fiche, documents, liens). Relever de nouveaux mails reste le bouton « Relever » de Thunderbird : aucune API ne permet à une extension de le déclencher.
+
+### Modifié (1.2.0)
+- L'onglet « Mes dossiers » se met à jour seul à l'arrivée d'un mail ou après un envoi : Aujourd'hui, À classer (et son compteur), page du domaine, conversations de la fiche affichée. Rien n'est perdu (fils dépliés, cases cochées, défilement) ; pendant une saisie ou une fenêtre ouverte, la mise à jour attend.
+- Fiche d'un dossier : sections pliables, dans l'ordre Notes (pliée par défaut, début des notes visible), Conversations (dépliée), Interlocuteurs, Documents et Liens (pliées). L'état de chaque section est retenu. Interlocuteurs, Documents et Liens ne relisent les mails qu'à l'ouverture.
+- « Protagonistes » devient « Interlocuteurs » (fiche, Options).
+
+### Données (1.2.0)
+- Format inchangé : notes et descriptions restent du texte ; le Markdown en est une simple lecture.
 
 ### Ajouté
 - Vue « À classer » (arbre, sous Aujourd'hui, avec un compteur) : les mails des boîtes de réception et des dossiers Envoyés des 14 derniers jours qui ne sont dans aucun dossier, regroupés en fils. Pour chaque fil :

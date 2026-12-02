@@ -6,6 +6,18 @@ import { resolve } from "node:path";
 // injecté dans le mail affiché ne peut pas être un module ES.
 export default defineConfig({
   base: "./",
+  plugins: [
+    {
+      // KaTeX déclare chaque police en woff2, woff et ttf : Thunderbird lit le woff2, on ne garde que lui
+      // (≈ 300 Ko au lieu de 1,1 Mo dans l'extension).
+      name: "katex-woff2-seulement",
+      enforce: "pre",
+      transform(code, id) {
+        if (!/katex[\\/]dist[\\/]katex(\.min)?\.css/.test(id)) return null;
+        return code.replace(/,\s*url\([^)]*\.(woff|ttf)\)\s*format\(["']?(woff|truetype)["']?\)/g, "");
+      },
+    },
+  ],
   build: {
     outDir: "dist",
     emptyOutDir: true,

@@ -22,6 +22,10 @@ import {
   type LigneEcheance,
   type Reglages,
   type BilanClassement,
+  type DocumentDossier,
+  type GenreDocument,
+  type CategorieLien,
+  type LienDossier,
   type GroupeAClasser,
   type VueAClasser,
 } from "./messages";
@@ -31,6 +35,7 @@ import { alerte, confirmer, installerInfobulles } from "./ui";
 import { appliquerApparence, installerApparence } from "./apparence";
 import { MODELES_DOMAINE, type ModeleDomaine } from "./modeles";
 import { avecSuggestions } from "./suggestions";
+import { definirOuvertureLiens, editeurMarkdown, texteSansMarques } from "./editeur-markdown";
 import { afficherOptions, enregistrerOptionsEnAttente, optionsAffichees, rafraichirMisesAJour } from "./vue-options";
 import {
   APPARENCES,
@@ -629,10 +634,9 @@ function champSaisie(c: ChampPropre, valeur: string): SaisieChamp {
   }
   if (c.type === "personnes") return saisieParticipants(c, valeur);
   if (c.type === "texte_long") {
-    const t = el("textarea", "notes");
-    t.rows = 3;
-    t.value = valeur;
-    return { element: t, lire: () => t.value, surChangement: (f) => t.addEventListener("input", f), simple: true };
+    const e = editeurMarkdown(valeur, { libelle: c.label, lignes: 3 });
+    // Plusieurs contrôles (barre d'outils, saisie) : pas de <label> autour.
+    return { ...e, simple: false };
   }
   const i = el("input");
   i.autocomplete = "off";
@@ -1101,13 +1105,14 @@ function afficherDomaine(domaineId: string, resume: ResumeDossier[], aAttribuer:
   entete.append(sur, ligneTitre);
 
   // Description libre du domaine, enregistrée au fil de la saisie.
-  const zoneDescription = el("textarea", "notes");
-  zoneDescription.value = dom.description ?? "";
-  zoneDescription.rows = 4;
-  zoneDescription.placeholder = "Description du domaine : objet, interlocuteurs, liens, calendrier…";
-  zoneDescription.setAttribute("aria-label", "Description du domaine");
-  zoneDescription.addEventListener("input", () => {
-    const description = zoneDescription.value;
+  const editeurDescription = editeurMarkdown(dom.description ?? "", {
+    libelle: "Description du domaine",
+    placeholder: "Description du domaine : objet, interlocuteurs, liens, calendrier…",
+    lignes: 4,
+  });
+  const zoneDescription = editeurDescription.element;
+  editeurDescription.surChangement(() => {
+    const description = editeurDescription.lire();
     planifier(`domaine:${dom.id}:description`, async () => {
       const maj = await envoyer<Domaine>({ type: "decrireDomaine", domaineId: dom.id, description });
       donnees.domaines = donnees.domaines.map((x) => (x.id === maj.id ? maj : x));
@@ -1233,25 +1238,446 @@ function afficherFiche(d: Dossier, convs: LigneConversation[]): void {
     champs.append(bloc);
   }
 
-  const notes = el("textarea", "notes");
-  notes.value = d.notes;
-  notes.rows = 5;
-  notes.placeholder = "Notes libres sur le dossier…";
-  notes.setAttribute("aria-label", "Notes");
-  notes.addEventListener("input", () => enregistrerBientot(`${d.id}:notes`, d.id, { notes: notes.value }));
+  const notes = editeurMarkdown(d.notes, {
+    libelle: "Notes",
+    placeholder: "Notes libres sur le dossier (Markdown et formules LaTeX acceptés)…",
+  });
 
   contenu.replaceChildren(
     entete,
     champs,
-    el("h2", "", "Notes"),
-    notes,
-    sectionProtagonistes(d),
-    el("h2", "", `Conversations (${convs.length})`),
-    listeConversations(convs, {
+    sectionRepliable("notes", "Notes", false, (corps, titre) => {
+      corps.append(notes.element);
+      // Repliée, la section montre le début des notes (sans les marques Markdown).
+      const apercu = el("span", "section-apercu");
+      const majApercu = () => (apercu.textContent = texteSansMarques(notes.lire()).split("\n")[0] ?? "");
+      majApercu();
+      titre.after(apercu);
+      notes.surChangement(() => {
+        majApercu();
+        enregistrerBientot(`${d.id}:notes`, d.id, { notes: notes.lire() });
+      });
+    }),
+    sectionRepliable("conversations", `Conversations (${convs.length})`, true, (corps, titre) => {
+      conversationsFiche = { dossierId: d.id, convs, titre, corps, signature: signatureConversations(convs) };
+      remplirConversationsFiche();
+    }),
+    sectionRepliable("interlocuteurs", "Interlocuteurs", false, (corps, titre) => remplirInterlocuteurs(d, corps, titre)),
+    sectionRepliable("documents", "Documents", false, (corps, titre) => remplirDocuments(d.id, corps, titre)),
+    sectionRepliable("liens", "Liens", false, (corps, titre) => remplirLiens(d.id, corps, titre)),
+  );
+}
+
+// ---------------------------------------------------------------------------
+// Liens : les liens internet des mails d'un dossier (texte propre de chaque mail)
+// ---------------------------------------------------------------------------
+
+const CATEGORIES_LIEN: { id: CategorieLien; label: string; icone: NomIcone }[] = [
+  { id: "visio", label: "Visio", icone: "visio" },
+  { id: "partage", label: "Documents partagés", icone: "nuage" },
+  { id: "formulaire", label: "Formulaires", icone: "formulaire" },
+  { id: "autre", label: "Autres", icone: "lien" },
+];
+/** Filtres des liens (gardés d'une fiche à l'autre). */
+const filtresLiens = { categorie: "" as CategorieLien | "", signatures: false };
+
+function remplirLiens(dossierId: string, corps: HTMLElement, titre: HTMLElement): void {
+  corps.replaceChildren(el("p", "vide", "Recherche des liens dans les mails…"));
+  void envoyer<LienDossier[]>({ type: "liensDuDossier", dossierId })
+    .then((liens) => {
+      titre.textContent = `Liens (${liens.filter((x) => !x.masque).length})`;
+      afficherLiens(liens, corps);
+    })
+    .catch((e) => {
+      corps.replaceChildren(el("p", "conv-erreur", "Impossible de lire les liens : voir la console."));
+      console.error(e);
+    });
+}
+
+function afficherLiens(liens: LienDossier[], corps: HTMLElement): void {
+  if (!liens.length) {
+    corps.replaceChildren(el("p", "vide", "Aucun lien dans le texte des mails de ce dossier."));
+    return;
+  }
+  const signatures = liens.filter((x) => x.masque).length;
+  const visibles = liens.filter((x) => filtresLiens.signatures || !x.masque);
+  if (filtresLiens.categorie && !visibles.some((x) => x.categorie === filtresLiens.categorie)) filtresLiens.categorie = "";
+  const affiches = visibles.filter((x) => !filtresLiens.categorie || x.categorie === filtresLiens.categorie);
+  const redessiner = () => afficherLiens(liens, corps);
+
+  const filtres = el("div", "docs-filtres");
+  filtres.setAttribute("role", "group");
+  filtres.setAttribute("aria-label", "Filtrer par catégorie");
+  const filtre = (id: CategorieLien | "", label: string, n: number) => {
+    const b = el("button", filtresLiens.categorie === id ? "filtre actif" : "filtre", `${label} (${n})`);
+    b.setAttribute("aria-pressed", String(filtresLiens.categorie === id));
+    b.addEventListener("click", () => {
+      filtresLiens.categorie = id;
+      redessiner();
+    });
+    filtres.append(b);
+  };
+  filtre("", "Tous", visibles.length);
+  for (const c of CATEGORIES_LIEN) {
+    const n = visibles.filter((x) => x.categorie === c.id).length;
+    if (n) filtre(c.id, c.label, n);
+  }
+  const barre = el("div", "docs-barre");
+  barre.append(filtres);
+
+  const ul = el("ul", "docs-liste");
+  for (const l of affiches) {
+    const li = el("li", `doc lien-${l.categorie}`);
+    const ouvrir = el("button", "doc-nom");
+    ouvrir.append(icone(CATEGORIES_LIEN.find((c) => c.id === l.categorie)?.icone ?? "lien", 16), el("span", "", l.texte || l.url));
+    // Le domaine est rappelé avant le clic : un lien peut annoncer une chose et mener ailleurs.
+    ouvrir.title = `Ouvrir dans le navigateur : ${l.url}`;
+    ouvrir.addEventListener("click", () => void envoyer({ type: "ouvrirDansNavigateur", url: l.url }).catch(erreur));
+    li.append(
+      ouvrir,
+      el("span", "lien-domaine", l.domaine),
+      el("span", "doc-origine", `${l.deMoi ? "Moi" : nomParticipant(l.auteur)} · ${dateCourte(l.date)} · « ${l.sujet || "(sans objet)"} »`),
+    );
+    if (l.exemplaires > 1) li.append(el("span", "marque", `×${l.exemplaires}`));
+    const voir = el("button", "lien petit-lien", "Voir le mail");
+    voir.title = "Ouvrir le mail d'origine dans un nouvel onglet";
+    voir.addEventListener("click", async () => {
+      const ok = await envoyer<boolean>({ type: "ouvrirMail", headerMessageId: l.headerMessageId });
+      if (!ok) voir.textContent = "Mail introuvable";
+    });
+    li.append(voir);
+    ul.append(li);
+  }
+  const elements: HTMLElement[] = [barre, affiches.length ? ul : el("p", "vide", "Aucun lien dans cette catégorie.")];
+  if (signatures) {
+    const lab = el("label", "docs-accessoires");
+    const coche = el("input");
+    coche.type = "checkbox";
+    coche.checked = filtresLiens.signatures;
+    coche.addEventListener("change", () => {
+      filtresLiens.signatures = coche.checked;
+      redessiner();
+    });
+    lab.append(
+      coche,
+      document.createTextNode(` Afficher aussi les liens des signatures (envoyés par la même personne dans au moins 3 mails) (${signatures})`),
+    );
+    elements.push(lab);
+  }
+  corps.replaceChildren(...elements);
+}
+
+// ---------------------------------------------------------------------------
+// Mise à jour de l'onglet à l'arrivée d'un mail (avis de l'arrière-plan) et bouton « Actualiser »
+// ---------------------------------------------------------------------------
+
+/** Section « Conversations » de la fiche affichée : mise à jour seule, sans redessiner la fiche. */
+let conversationsFiche: {
+  dossierId: string;
+  convs: LigneConversation[];
+  titre: HTMLElement;
+  corps: HTMLElement;
+  signature: string;
+} | null = null;
+
+function signatureConversations(convs: LigneConversation[]): string {
+  return convs.map((l) => `${l.id}:${l.etat}:${l.conversation.dernierMail}`).join("|");
+}
+
+function remplirConversationsFiche(): void {
+  const f = conversationsFiche;
+  if (!f) return;
+  f.titre.textContent = `Conversations (${f.convs.length})`;
+  f.corps.replaceChildren(
+    listeConversations(f.convs, {
       dossier: false,
       vide: "Aucune conversation rattachée. Ouvrez un mail et cliquez sur « Rattacher à un dossier ».",
     }),
   );
+}
+
+let minuteurRafraichir: number | undefined;
+
+/** Plusieurs mails arrivent souvent d'un coup : une seule mise à jour, un peu après. */
+function rafraichirBientot(delai = 1500): void {
+  clearTimeout(minuteurRafraichir);
+  minuteurRafraichir = window.setTimeout(() => void rafraichirVue().catch(erreur), delai);
+}
+
+/**
+ * Met à jour la vue affichée sans perdre ce qui est en cours : fils dépliés et cases cochées
+ * (gardés d'un affichage à l'autre), défilement. Pendant une saisie ou une fenêtre ouverte, on
+ * réessaie plus tard. La fiche d'un dossier ne met à jour que ses conversations.
+ */
+async function rafraichirVue(): Promise<void> {
+  // Onglet caché : il se rechargera de lui-même en redevenant visible.
+  if (document.visibilityState !== "visible") return;
+  const actif = document.activeElement;
+  const saisie = !!actif && contenu.contains(actif) && actif.matches("input, textarea, select");
+  if (document.querySelector("dialog[open]") || saisie) return rafraichirBientot(5000);
+  const y = window.scrollY;
+  if (donnees.domaines.length && selection !== ACCUEIL) {
+    await chargerAClasser();
+    afficherArbre();
+    majInfoAClasser();
+  }
+  if (selection === A_CLASSER) afficherAClasser();
+  else if (selection === "aujourdhui") await afficherContenu();
+  else if (selection.startsWith(DOMAINE)) {
+    // Description en cours de modification : on n'y touche pas.
+    if (contenu.querySelector(".editeur-md.en-edition")) return;
+    await afficherContenu();
+  } else if (conversationsFiche && selection === conversationsFiche.dossierId && conversationsFiche.corps.isConnected) {
+    const convs = await envoyer<LigneConversation[]>({ type: "conversationsDuDossier", dossierId: selection });
+    const signature = signatureConversations(convs);
+    if (signature === conversationsFiche.signature) return;
+    Object.assign(conversationsFiche, { convs, signature });
+    remplirConversationsFiche();
+  } else return;
+  window.scrollTo(0, y);
+}
+
+async function actualiser(bouton: HTMLButtonElement): Promise<void> {
+  bouton.disabled = true;
+  try {
+    await viderEnAttente();
+    await envoyer({ type: "viderCaches" });
+    vueAClasser = null;
+    await charger();
+  } finally {
+    bouton.disabled = false;
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Sections pliables de la fiche (état retenu pour toutes les fiches)
+// ---------------------------------------------------------------------------
+
+const CLE_SECTIONS = "argos.sectionsFiche";
+
+function lireSections(): Record<string, boolean> {
+  try {
+    return JSON.parse(localStorage.getItem(CLE_SECTIONS) ?? "{}") as Record<string, boolean>;
+  } catch {
+    return {};
+  }
+}
+
+/**
+ * Section pliable : son contenu n'est préparé qu'à la première ouverture (les interlocuteurs et
+ * les documents demandent de relire les mails). `remplir` reçoit le corps et le titre (h2).
+ */
+function sectionRepliable(
+  cle: string,
+  titre: string,
+  ouverteParDefaut: boolean,
+  remplir: (corps: HTMLElement, titre: HTMLElement) => void,
+): HTMLElement {
+  const details = el("details", "section-fiche");
+  const resume = el("summary");
+  const h2 = el("h2", "", titre);
+  resume.append(h2);
+  const corps = el("div", "section-corps");
+  details.append(resume, corps);
+  let rempli = false;
+  const remplirUneFois = () => {
+    if (rempli) return;
+    rempli = true;
+    remplir(corps, h2);
+  };
+  // Les notes se remplissent tout de suite (aperçu dans le titre, même repliées).
+  if (cle === "notes") remplirUneFois();
+  details.open = lireSections()[cle] ?? ouverteParDefaut;
+  if (details.open) remplirUneFois();
+  details.addEventListener("toggle", () => {
+    if (details.open) remplirUneFois();
+    localStorage.setItem(CLE_SECTIONS, JSON.stringify({ ...lireSections(), [cle]: details.open }));
+  });
+  return details;
+}
+
+// ---------------------------------------------------------------------------
+// Documents : les pièces jointes des conversations d'un dossier
+// ---------------------------------------------------------------------------
+
+const GENRES: { id: GenreDocument; label: string; icone: NomIcone }[] = [
+  { id: "pdf", label: "PDF", icone: "fichierTexte" },
+  { id: "image", label: "Images", icone: "image" },
+  { id: "texte", label: "Textes", icone: "fichierTexte" },
+  { id: "tableur", label: "Tableurs", icone: "tableur" },
+  { id: "presentation", label: "Présentations", icone: "presentation" },
+  { id: "archive", label: "Archives", icone: "archive" },
+  { id: "autre", label: "Autres", icone: "fichier" },
+];
+const CLE_VUE_DOCS = "argos.vueDocuments";
+/** Filtres des documents (gardés d'une fiche à l'autre). */
+const filtresDocs = { genre: "" as GenreDocument | "", accessoires: false };
+/** Adresses des miniatures (libérées au prochain affichage). */
+let miniatures: string[] = [];
+/** Au-delà, pas de miniature (lecture du fichier trop lourde). */
+const TAILLE_MAX_MINIATURE = 8 * 1024 * 1024;
+
+function extension(nom: string): string {
+  const e = nom.split(".").pop() ?? "";
+  return e !== nom && e.length <= 5 ? e.toUpperCase() : "";
+}
+
+function remplirDocuments(dossierId: string, corps: HTMLElement, titre: HTMLElement): void {
+  corps.replaceChildren(el("p", "vide", "Recherche des pièces jointes dans les mails…"));
+  void envoyer<DocumentDossier[]>({ type: "documentsDuDossier", dossierId })
+    .then((docs) => {
+      titre.textContent = `Documents (${docs.filter((x) => !x.masque).length})`;
+      afficherDocuments(docs, corps);
+    })
+    .catch((e) => {
+      corps.replaceChildren(el("p", "conv-erreur", "Impossible de lire les pièces jointes : voir la console."));
+      console.error(e);
+    });
+}
+
+function afficherDocuments(docs: DocumentDossier[], corps: HTMLElement): void {
+  for (const u of miniatures) URL.revokeObjectURL(u);
+  miniatures = [];
+  const vue = localStorage.getItem(CLE_VUE_DOCS) === "liste" ? "liste" : "tuiles";
+  const accessoires = docs.filter((x) => x.masque).length;
+  const visibles = docs.filter((x) => filtresDocs.accessoires || !x.masque);
+  if (filtresDocs.genre && !visibles.some((x) => x.genre === filtresDocs.genre)) filtresDocs.genre = "";
+  const affiches = visibles.filter((x) => !filtresDocs.genre || x.genre === filtresDocs.genre);
+  const redessiner = () => afficherDocuments(docs, corps);
+
+  if (!docs.length) {
+    corps.replaceChildren(el("p", "vide", "Aucune pièce jointe dans les mails de ce dossier."));
+    return;
+  }
+
+  // Filtres par genre (seulement ceux présents), bascule liste / tuiles.
+  const barre = el("div", "docs-barre");
+  const filtres = el("div", "docs-filtres");
+  filtres.setAttribute("role", "group");
+  filtres.setAttribute("aria-label", "Filtrer par type");
+  const filtre = (id: GenreDocument | "", label: string, n: number) => {
+    const b = el("button", filtresDocs.genre === id ? "filtre actif" : "filtre", `${label} (${n})`);
+    b.setAttribute("aria-pressed", String(filtresDocs.genre === id));
+    b.addEventListener("click", () => {
+      filtresDocs.genre = id;
+      redessiner();
+    });
+    filtres.append(b);
+  };
+  filtre("", "Tous", visibles.length);
+  for (const g of GENRES) {
+    const n = visibles.filter((x) => x.genre === g.id).length;
+    if (n) filtre(g.id, g.label, n);
+  }
+  const bascule = el("div", "segments");
+  for (const [id, libelle, ic] of [["tuiles", "Tuiles", "tuiles"], ["liste", "Liste", "liste"]] as const) {
+    const b = avecIcone(el("button", id === vue ? "segment actif" : "segment", libelle), ic, 14);
+    b.setAttribute("aria-pressed", String(id === vue));
+    b.addEventListener("click", () => {
+      localStorage.setItem(CLE_VUE_DOCS, id);
+      redessiner();
+    });
+    bascule.append(b);
+  }
+  barre.append(filtres, bascule);
+  const elements: HTMLElement[] = [barre];
+
+  if (vue === "liste") {
+    const ul = el("ul", "docs-liste");
+    for (const doc of affiches) ul.append(ligneDocument(doc));
+    elements.push(ul);
+  } else {
+    const grille = el("div", "docs-tuiles");
+    for (const doc of affiches) grille.append(tuileDocument(doc));
+    elements.push(grille);
+  }
+
+  if (accessoires) {
+    const lab = el("label", "docs-accessoires");
+    const coche = el("input");
+    coche.type = "checkbox";
+    coche.checked = filtresDocs.accessoires;
+    coche.addEventListener("change", () => {
+      filtresDocs.accessoires = coche.checked;
+      redessiner();
+    });
+    lab.append(coche, document.createTextNode(` Afficher aussi les images des signatures, invitations et cartes de visite (${accessoires})`));
+    elements.push(lab);
+  }
+  corps.replaceChildren(...elements);
+}
+
+function iconeGenre(g: GenreDocument): NomIcone {
+  return GENRES.find((x) => x.id === g)?.icone ?? "fichier";
+}
+
+async function ouvrirDocument(doc: DocumentDossier, ou: HTMLElement): Promise<void> {
+  const ok = await envoyer<boolean>({ type: "ouvrirDocument", headerMessageId: doc.headerMessageId, partName: doc.partName });
+  if (!ok && !ou.querySelector(".conv-erreur")) ou.append(el("span", "conv-erreur", " Mail introuvable dans Thunderbird."));
+}
+
+/** « Mme Durand · 3 déc. · « Visite du 12 décembre » » */
+function origineDocument(doc: DocumentDossier): string {
+  return `${doc.deMoi ? "Moi" : nomParticipant(doc.auteur)} · ${dateCourte(doc.date)} · « ${doc.sujet || "(sans objet)"} »`;
+}
+
+function lienVoirMail(doc: DocumentDossier): HTMLButtonElement {
+  const b = el("button", "lien petit-lien", "Voir le mail");
+  b.title = "Ouvrir le mail d'origine dans un nouvel onglet";
+  b.addEventListener("click", async () => {
+    const ok = await envoyer<boolean>({ type: "ouvrirMail", headerMessageId: doc.headerMessageId });
+    if (!ok) b.textContent = "Mail introuvable";
+  });
+  return b;
+}
+
+function ligneDocument(doc: DocumentDossier): HTMLElement {
+  const li = el("li", `doc genre-${doc.genre}`);
+  const ouvrir = el("button", "doc-nom");
+  ouvrir.append(icone(iconeGenre(doc.genre), 16), el("span", "", doc.nom));
+  ouvrir.title = "Ouvrir (comme dans Thunderbird)";
+  ouvrir.addEventListener("click", () => void ouvrirDocument(doc, li).catch(erreur));
+  li.append(
+    ouvrir,
+    el("span", "doc-taille", taille(doc.taille)),
+    el("span", "doc-origine", origineDocument(doc)),
+  );
+  if (doc.exemplaires > 1) li.append(el("span", "marque", `×${doc.exemplaires}`));
+  li.append(lienVoirMail(doc));
+  return li;
+}
+
+function tuileDocument(doc: DocumentDossier): HTMLElement {
+  const tuile = el("div", `doc-tuile genre-${doc.genre}`);
+  const ouvrir = el("button", "doc-tuile-ouvrir");
+  ouvrir.title = `${doc.nom}\n${origineDocument(doc)}${doc.exemplaires > 1 ? `\n${doc.exemplaires} exemplaires dans le dossier` : ""}`;
+  const vignette = el("span", "doc-vignette");
+  vignette.append(icone(iconeGenre(doc.genre), 32));
+  const ext = extension(doc.nom);
+  if (ext) vignette.append(el("span", "doc-ext", ext));
+  if (doc.genre === "image" && doc.taille <= TAILLE_MAX_MINIATURE) void miniature(doc, vignette);
+  ouvrir.append(vignette, el("span", "doc-tuile-nom", doc.nom), el("span", "doc-tuile-info", `${taille(doc.taille)} · ${dateCourte(doc.date)}`));
+  ouvrir.addEventListener("click", () => void ouvrirDocument(doc, tuile).catch(erreur));
+  const pied = el("div", "doc-tuile-pied");
+  if (doc.exemplaires > 1) pied.append(el("span", "marque", `×${doc.exemplaires}`));
+  pied.append(lienVoirMail(doc));
+  tuile.append(ouvrir, pied);
+  return tuile;
+}
+
+/** Miniature d'une image : lue dans Thunderbird (rien ne sort de l'ordinateur). */
+async function miniature(doc: DocumentDossier, vignette: HTMLElement): Promise<void> {
+  try {
+    const fichier: File = await messenger.messages.getAttachmentFile(doc.messageId, doc.partName);
+    const url = URL.createObjectURL(fichier);
+    miniatures.push(url);
+    const img = el("img", "doc-miniature");
+    img.alt = "";
+    img.src = url;
+    vignette.replaceChildren(img);
+  } catch (e) {
+    console.debug("Argos : miniature impossible", doc.nom, e);
+  }
 }
 
 // ---------------------------------------------------------------------------
@@ -1634,15 +2060,15 @@ function lienContact(c: Contact): HTMLButtonElement {
   return b;
 }
 
-/** Section « Protagonistes » de la fiche d'un dossier, remplie dès que la collecte est faite. */
-function sectionProtagonistes(d: Dossier): HTMLElement {
-  const bloc = el("section", "protagonistes");
+/** Section « Interlocuteurs » de la fiche d'un dossier, remplie dès que la collecte est faite. */
+function remplirInterlocuteurs(d: Dossier, bloc: HTMLElement, titre: HTMLElement): void {
   const monTour = tour;
-  bloc.append(el("h2", "", "Protagonistes"), el("p", "vide", "Recherche des adresses dans les mails…"));
+  bloc.replaceChildren(el("p", "vide", "Recherche des adresses dans les mails…"));
   void envoyer<ProtagonistesDuDossier>({ type: "protagonistesDuDossier", dossierId: d.id })
     .then((res) => {
       if (monTour !== tour) return;
-      const elements: HTMLElement[] = [el("h2", "", `Protagonistes (${res.protagonistes.length})`)];
+      titre.textContent = `Interlocuteurs (${res.protagonistes.length})`;
+      const elements: HTMLElement[] = [];
       if (!res.protagonistes.length) {
         elements.push(el("p", "vide", "Aucune adresse repérée (les diffusions larges et vos propres adresses ne comptent pas)."));
       } else {
@@ -1690,10 +2116,9 @@ function sectionProtagonistes(d: Dossier): HTMLElement {
       bloc.replaceChildren(...elements);
     })
     .catch((e) => {
-      bloc.replaceChildren(el("h2", "", "Protagonistes"), el("p", "conv-erreur", "Impossible de lire les adresses : voir la console."));
+      bloc.replaceChildren(el("p", "conv-erreur", "Impossible de lire les adresses : voir la console."));
       console.error(e);
     });
-  return bloc;
 }
 
 /** Filtres de la page Annuaire (gardés d'un affichage à l'autre). */
@@ -3824,6 +4249,13 @@ function revoirPremiersPas(): void {
 }
 
 // Options (délai de relance, sauvegarde) : page à part.
+// Actualiser : tout relire tout de suite (Thunderbird relève les mails lui-même ; aucune API ne le déclenche).
+const boutonActualiser = document.getElementById("actualiser") as HTMLButtonElement | null;
+if (boutonActualiser) {
+  boutonActualiser.prepend(icone("actualiser", 14));
+  boutonActualiser.addEventListener("click", () => void actualiser(boutonActualiser).catch(erreur));
+}
+
 // Options : une vue de cet onglet (le sommaire remplace l'arbre).
 document.getElementById("options")?.addEventListener("click", () => choisir(OPTIONS));
 
@@ -3840,10 +4272,12 @@ async function afficherFicheDemandee(): Promise<void> {
 // et c'est l'arrière-plan qui doit y répondre (renvoyer undefined = ne pas répondre).
 messenger.runtime.onMessage.addListener((m: Avis) => {
   if (m?.type === "avis:ficheDemandee") void afficherFicheDemandee().catch(erreur);
+  if (m?.type === "avis:mailsArrives") rafraichirBientot();
   return undefined;
 });
 
 installerInfobulles();
 installerApparence();
+definirOuvertureLiens((url) => void envoyer({ type: "ouvrirDansNavigateur", url }).catch(erreur));
 charger().then(afficherFicheDemandee).catch(erreur);
 

@@ -204,9 +204,9 @@ export function afficherOptions(zoneSommaire: HTMLElement, zoneContenu: HTMLElem
 
   document.getElementById("recalculer")?.addEventListener("click", async () => {
     const ok = await confirmer(
-      "Recalculer les protagonistes de toutes les conversations avec le seuil actuel ?\n\n" +
+      "Recalculer les interlocuteurs de toutes les conversations avec le seuil actuel ?\n\n" +
         "Les fiches de l'annuaire (noms, rôles, téléphones) sont conservées ; seuls les comptages sont refaits, à la prochaine consultation.",
-      { titre: "Recalculer les protagonistes", ok: "Recalculer" },
+      { titre: "Recalculer les interlocuteurs", ok: "Recalculer" },
     );
     if (!ok) return;
     statutRecalcul.textContent = "…";
