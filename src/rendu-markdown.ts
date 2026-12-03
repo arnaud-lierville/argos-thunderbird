@@ -27,6 +27,8 @@ function mathEnLigne(state: StateInline, silencieux: boolean): boolean {
   const premier = src[debut + ouverture];
   // « $ » suivi d'un espace (ou en fin de texte) : un montant, pas une formule.
   if (!premier || /\s/.test(premier)) return false;
+  // « 5$ », « 10 $, » : un montant (chiffre avant, ou ponctuation après).
+  if (!double && (/\d[ \u00a0\u202f]?$/.test(src.slice(0, debut)) || /[,.;:!?)]/.test(premier))) return false;
   let fin = debut + ouverture;
   for (;;) {
     fin = src.indexOf(double ? "$$" : "$", fin);

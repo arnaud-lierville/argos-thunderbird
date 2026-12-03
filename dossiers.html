@@ -26,7 +26,7 @@
         <li data-groupe="demarrage"><span class="sommaire-groupe">Démarrage</span>
           <ul><li><a href="#t-premiers-pas">Premiers pas</a></li><li><a href="#t-apparence">Apparence</a></li></ul></li>
         <li data-groupe="suivi"><span class="sommaire-groupe">Suivi des mails</span>
-          <ul><li><a href="#t-a-classer">À classer</a></li><li><a href="#t-relance">Relances</a></li><li><a href="#t-echeance">Échéances</a></li></ul></li>
+          <ul><li><a href="#t-comptes">Comptes</a></li><li><a href="#t-a-classer">À classer</a></li><li><a href="#t-relance">Relances</a></li><li><a href="#t-echeance">Échéances</a></li></ul></li>
         <li data-groupe="annuaire"><span class="sommaire-groupe">Annuaire</span>
           <ul><li><a href="#t-annuaire">Diffusion large</a></li></ul></li>
         <li data-groupe="donnees"><span class="sommaire-groupe">Données</span>
@@ -55,6 +55,12 @@
       <div class="groupe-options" id="g-suivi" data-groupe="suivi" aria-labelledby="tg-suivi" role="group">
         <h2 id="tg-suivi" class="titre-groupe">Suivi des mails</h2>
         <div class="cartes">
+        <section class="carte-options large" aria-labelledby="t-comptes" data-icone="personnes">
+          <h3 id="t-comptes">Comptes</h3>
+          <p>Les comptes de Thunderbird. Un compte non suivi n'apparaît plus dans « À classer » ; les conversations déjà rattachées restent suivies sur tous les comptes. Le nom court et la couleur servent aux pastilles et au filtre par compte.</p>
+          <ul id="liste-comptes" class="liste-comptes"></ul>
+          <span id="statut-comptes" class="statut" aria-live="polite"></span>
+        </section>
         <section class="carte-options large" aria-labelledby="t-a-classer" data-icone="boite">
           <h3 id="t-a-classer">À classer</h3>
           <p>La vue « À classer » montre les mails des boîtes de réception et des dossiers Envoyés qui ne sont dans aucun dossier, sur cette période. Plus elle est longue, plus la lecture des mails prend du temps.</p>
@@ -196,6 +202,8 @@
       <label class="saisie" id="dm-depart-bloc"><span>Partir de</span><select id="dm-depart"></select></label>
       <label class="saisie"><span>Nom</span><input id="dm-nom" required autocomplete="off"></label>
       <label class="saisie"><span>Description</span><textarea id="dm-description" class="notes" rows="3" placeholder="Objet du domaine, interlocuteurs, liens, calendrier…"></textarea></label>
+      <label class="saisie" id="dm-compte-bloc" hidden><span>Compte habituel</span><select id="dm-compte"></select>
+        <small class="aide">Ses dossiers passent devant dans les suggestions d'« À classer » pour les mails de ce compte. Les autres comptes restent possibles.</small></label>
       <fieldset class="saisie couleurs">
         <legend>Couleur</legend>
         <div id="dm-couleurs" class="palette"></div>

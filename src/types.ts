@@ -54,6 +54,11 @@ export interface Domaine {
   dossierGeneralId?: string;
   /** Présentation libre du domaine (objet, interlocuteurs, liens…), affichée sur sa page. */
   description?: string;
+  /**
+   * Compte Thunderbird habituel du domaine (clé du compte : son adresse) : favorise ses dossiers
+   * dans les suggestions d'« À classer » ; sa pastille n'est pas affichée sur les conversations.
+   */
+  compteHabituel?: string;
 }
 
 export interface Dossier {
@@ -77,6 +82,8 @@ export interface Conversation {
   sujet: string;
   participants: string[];
   dernierMail: string;
+  /** Comptes Thunderbird où sont ses mails (clés : adresse du compte) ; absent : pas encore relevé. */
+  comptes?: string[];
   /** Protagonistes repérés dans les mails de la conversation (hors diffusions larges). */
   contacts?: ContactConversation[];
   /**

@@ -9,11 +9,27 @@ Rubriques : **Ajouté**, **Modifié**, **Corrigé**, **Retiré**, **Données** (
 ## [Non publié]
 
 ### Ajouté
+- Plusieurs comptes de messagerie (ex. académie et université) :
+  - Options, nouvelle carte « Comptes » : pour chaque compte de Thunderbird, suivi dans « À classer », nom court et couleur. Les conversations déjà rattachées restent suivies sur tous les comptes.
+  - Pastille du compte dans « À classer », dans le fil d'une conversation, et sur une conversation quand elle n'est pas sur le compte habituel.
+  - Filtre par compte dans Aujourd'hui et À classer.
+  - Domaine : « Compte habituel » (formulaire du domaine). Ses dossiers passent devant dans les suggestions d'« À classer » pour les mails de ce compte.
 - Rappel de sauvegarde dans Aujourd'hui quand aucune sauvegarde n'a été exportée depuis 14 jours (ou jamais) : « Exporter maintenant » ou « Plus tard » (3 jours). Désinstaller Argos efface ses données, copies automatiques comprises : seul un fichier exporté permet de les retrouver.
 - Options, Sauvegarde : date de la dernière sauvegarde, et délai du rappel (0 : jamais).
 
+### Corrigé
+- Liens d'un dossier : la partie après « # » est gardée (liens CryptPad, visio…), ainsi qu'une parenthèse finale.
+- Mail reçu puis réponse envoyée pendant que Thunderbird était fermé (ou lus ensemble) : la conversation passe bien « En attente ». L'état suivi automatiquement est daté du mail, et la relance aussi.
+- À classer : deux lectures simultanées ne se doublent plus ; un classement en erreur laisse le fil dans la liste ; Ctrl+C sur un fil n'ouvre plus « Classer… » ; les replis restent ouverts.
+- Un mail ouvert pour lecture n'est plus refermé par la mise à jour automatique de l'onglet.
+- Notes : « 5$ » et « 10 $, » restent du texte, même à plusieurs sur une ligne.
+- Options : une valeur remplacée par une valeur invalide n'est plus enregistrée en quittant la vue.
+
+### Confidentialité
+- Carte : MapLibre GL JS passe de 4.7.1 à 5.24.1 (faille de sécurité corrigée, GHSA-jrc7-96c5-q579).
+
 ### Données
-- Trois nouveaux réglages : `rappelSauvegardeJours`, `derniereSauvegarde` et `rappelSauvegardeReporte`. Format inchangé (2).
+- Nouveaux réglages : `rappelSauvegardeJours`, `derniereSauvegarde`, `rappelSauvegardeReporte` et `comptes`. Champs facultatifs `Domaine.compteHabituel` et `Conversation.comptes` (relevé une fois pour les conversations existantes). Format inchangé (2).
 
 ## [1.0.0-rc.7] — 2026-12-03 (manifest 0.99.7)
 

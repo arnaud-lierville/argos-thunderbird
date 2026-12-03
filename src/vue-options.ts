@@ -3,7 +3,7 @@
 // Le gabarit est dans dossiers.html (<template id="tpl-options">) ; le sommaire prend la place de
 // l'arbre. options.html (entrée « Options » du gestionnaire des modules) ne fait que renvoyer ici.
 
-import { envoyer, type BilanImport, type InfosMiseAJour, type Reglages, type VerificationMiseAJour } from "./messages";
+import { envoyer, type CompteArgos, type BilanImport, type InfosMiseAJour, type Reglages, type VerificationMiseAJour } from "./messages";
 import { exporter, importerFichier, nomHorodate, telecharger } from "./sauvegarde";
 import { alerte, confirmer } from "./ui";
 import { appliquerApparence } from "./apparence";
@@ -17,6 +17,8 @@ export interface ActionsOptions {
   premiersPas(): void;
   /** Après un import ou une restauration : l'onglet relit ses données. */
   donneesChangees(): Promise<void>;
+  /** Un compte a changé (suivi, nom, couleur). */
+  comptesChanges(comptes: CompteArgos[]): void;
 }
 
 /** Saisies numériques pas encore envoyées (envoyées avant de quitter la vue). */
@@ -88,6 +90,57 @@ export function afficherOptions(zoneSommaire: HTMLElement, zoneContenu: HTMLElem
   }
 
   document.getElementById("premiers-pas")?.addEventListener("click", () => actions.premiersPas());
+
+  // Comptes : suivi dans « À classer », nom court, couleur (enregistrés à chaque changement).
+  const listeComptes = document.getElementById("liste-comptes") as HTMLUListElement;
+  const statutComptes = document.getElementById("statut-comptes") as HTMLElement;
+  const modifierCompte = async (compteId: string, modifs: Partial<Pick<CompteArgos, "suivi" | "nom" | "couleur">>) => {
+    try {
+      actions.comptesChanges(await envoyer<CompteArgos[]>({ type: "modifierCompte", compteId, modifs }));
+      statutComptes.textContent = "Enregistré";
+    } catch (e) {
+      statutComptes.textContent = e instanceof Error ? e.message : "Erreur d'enregistrement : voir la console";
+      console.error(e);
+    }
+  };
+  const afficherComptes = (liste: CompteArgos[]) => {
+    if (!liste.length) {
+      listeComptes.replaceChildren(Object.assign(document.createElement("li"), { className: "vide", textContent: "Aucun compte de messagerie." }));
+      return;
+    }
+    listeComptes.replaceChildren(
+      ...liste.map((c) => {
+        const li = document.createElement("li");
+        const suivi = document.createElement("input");
+        suivi.type = "checkbox";
+        suivi.checked = c.suivi;
+        suivi.setAttribute("aria-label", `Suivre ${c.nomThunderbird} dans « À classer »`);
+        suivi.title = "Suivi dans « À classer »";
+        suivi.addEventListener("change", () => void modifierCompte(c.id, { suivi: suivi.checked }));
+        const couleur = document.createElement("input");
+        couleur.type = "color";
+        couleur.value = c.couleur;
+        couleur.setAttribute("aria-label", `Couleur de ${c.nomThunderbird}`);
+        couleur.addEventListener("change", () => void modifierCompte(c.id, { couleur: couleur.value }));
+        const nom = document.createElement("input");
+        nom.type = "text";
+        nom.value = c.nom;
+        nom.maxLength = 30;
+        nom.setAttribute("aria-label", `Nom court de ${c.nomThunderbird}`);
+        nom.addEventListener("change", () => void modifierCompte(c.id, { nom: nom.value }));
+        const adresse = document.createElement("span");
+        adresse.className = "compte-adresse";
+        adresse.textContent = c.adresses.join(", ") || c.nomThunderbird;
+        if (c.parDefaut) adresse.textContent += " · compte par défaut";
+        li.append(suivi, couleur, nom, adresse);
+        return li;
+      }),
+    );
+  };
+  void envoyer<CompteArgos[]>({ type: "listerComptes" }).then(afficherComptes, (e) => {
+    statutComptes.textContent = "Erreur : voir la console";
+    console.error(e);
+  });
 
   const delai = document.getElementById("delai") as HTMLInputElement;
   const statut = document.getElementById("statut-delai") as HTMLElement;
@@ -167,6 +220,7 @@ export function afficherOptions(zoneSommaire: HTMLElement, zoneContenu: HTMLElem
     let minuteur: number | undefined;
     champ.addEventListener("input", () => {
       clearTimeout(minuteur);
+      enAttente.delete(champ);
       const n = Number(champ.value);
       if (!Number.isInteger(n) || n < min || n > max) {
         zoneStatut.textContent = `Entre ${min} et ${max} ${unite}`;

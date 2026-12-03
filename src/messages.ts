@@ -23,6 +23,8 @@ export interface DomaineSaisi {
   couleur: string;
   /** Description du domaine (affichée sur sa page). */
   description?: string;
+  /** Compte habituel (id de compte) ; "" pour aucun. */
+  compteHabituel?: string;
   champs: (Omit<ChampPropre, "id"> & { id?: string })[];
 }
 
@@ -74,6 +76,9 @@ export type Requete =
   | { type: "ouvrirOptions" }
   /** « Actualiser » : oublie ce qui a été lu des mails pendant la session (en-têtes, pièces jointes, liens). */
   | { type: "viderCaches" }
+  /** Comptes de Thunderbird, avec leurs réglages Argos (suivi, nom court, couleur). */
+  | { type: "listerComptes" }
+  | { type: "modifierCompte"; compteId: string; modifs: Partial<Pick<CompteArgos, "suivi" | "nom" | "couleur">> }
   /** « Plus tard » sur le rappel de sauvegarde (vue Aujourd'hui). */
   | { type: "reporterRappelSauvegarde" }
   | { type: "ouvrirFiche"; dossierId: string }
@@ -133,6 +138,8 @@ export interface MailDuFil {
   apercu: string;
   /** Mail du fil auquel celui-ci répond (headerMessageId), s'il est présent dans le fil. */
   parent?: string;
+  /** Compte Thunderbird du mail (id). */
+  compte?: string;
 }
 
 /** Contenu complet d'un mail, en texte, pour la lecture dans l'onglet Argos. */
@@ -301,6 +308,23 @@ export interface VueAujourdhui {
   rappelSauvegarde?: { derniere: string };
 }
 
+/** Un compte de Thunderbird vu par Argos. */
+export interface CompteArgos {
+  /** Clé du compte : son adresse (l'id Thunderbird « account1 » change d'un ordinateur à l'autre). */
+  id: string;
+  /** Nom du compte dans Thunderbird (souvent l'adresse). */
+  nomThunderbird: string;
+  /** Adresses de ses identités. */
+  adresses: string[];
+  /** Ses mails apparaissent dans « À classer » (les conversations suivies le sont sur tous les comptes). */
+  suivi: boolean;
+  /** Nom court affiché sur les pastilles (« Académie »). */
+  nom: string;
+  couleur: string;
+  /** Compte par défaut de Thunderbird. */
+  parDefaut: boolean;
+}
+
 /** Famille d'un document, pour l'icône et le filtre. */
 export type GenreDocument = "pdf" | "image" | "texte" | "tableur" | "presentation" | "archive" | "autre";
 
@@ -358,6 +382,8 @@ export interface MailAClasser {
   sujet: string;
   /** Envoyé depuis une des identités de l'utilisateur. */
   deMoi: boolean;
+  /** Compte Thunderbird du mail (id), s'il est connu. */
+  compte?: string;
 }
 
 /** Dossier proposé pour un fil de « À classer », avec la raison en clair. */

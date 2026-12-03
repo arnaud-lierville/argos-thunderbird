@@ -527,3 +527,13 @@ div.accueil-modele { cursor: default; }
 .rappel-sauvegarde > div { flex: 1; min-width: 0; }
 .rappel-sauvegarde .aide { margin: 2px 0 0; }
 .derniere-sauvegarde { color: var(--texte) !important; font-weight: 600; }
+
+/* Comptes : pastilles, filtre, réglages */
+.pastille-compte { flex: none; padding: 0 6px; border-radius: var(--rayon-pilule); border: 1px solid var(--compte, var(--bord)); color: var(--compte, var(--gris)); font-size: 11px; font-weight: 600; white-space: nowrap; }
+.filtre-comptes { display: flex; gap: 4px; flex-wrap: wrap; margin: 8px 0 0; }
+.filtre-comptes .filtre.actif[style] { border-color: var(--compte); color: var(--compte); background: var(--surface); }
+.liste-comptes { list-style: none; margin: 0 0 6px; padding: 0; display: flex; flex-direction: column; gap: 8px; }
+.liste-comptes li { display: flex; align-items: center; gap: 10px; }
+.liste-comptes input[type="color"] { width: 32px; height: 26px; padding: 0 2px; border: 1px solid var(--bord); border-radius: var(--rayon); background: var(--surface); }
+.liste-comptes input[type="text"] { width: 160px; font: inherit; padding: 4px 8px; border: 1px solid var(--bord); border-radius: var(--rayon); }
+.compte-adresse { font-size: 12px; color: var(--gris); }

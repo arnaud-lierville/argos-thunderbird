@@ -28,6 +28,7 @@ import {
   type LienDossier,
   type GroupeAClasser,
   type VueAClasser,
+  type CompteArgos,
 } from "./messages";
 import { exporter, nomHorodate, telecharger } from "./sauvegarde";
 import { icone, type NomIcone } from "./icones";
@@ -82,6 +83,8 @@ const CONTACT = "contact:";
 
 /** Fiches de l'annuaire (hors ignorées), pour la recherche de l'arbre. */
 let contacts: Contact[] = [];
+/** Comptes de Thunderbird (pastilles, filtre, compte habituel d'un domaine). */
+let comptes: CompteArgos[] = [];
 
 /** Établissements de l'académie (données publiques gardées en local). */
 const ETABLISSEMENTS = "etablissements";
@@ -222,7 +225,12 @@ function ligneConversation(l: LigneConversation, opts: { dossier: boolean; relan
   const sujet = el("button", "conv-sujet", l.conversation.sujet || "(sans objet)");
   sujet.title = "Ouvrir le dernier mail de la conversation";
   sujet.addEventListener("click", () => ouvrir(l, li));
-  haut.append(sujet, el("span", "conv-date", dateCourte(l.conversation.dernierMail)));
+  haut.append(sujet);
+  // Pastille du compte seulement quand c'est inhabituel (autre que le compte habituel du domaine,
+  // ou à défaut que le compte par défaut de Thunderbird).
+  const reference = l.domaine?.compteHabituel ?? comptes.find((c) => c.parDefaut)?.id;
+  for (const id of l.conversation.comptes ?? []) if (id !== reference) haut.append(...pastillesComptes([id]));
+  haut.append(el("span", "conv-date", dateCourte(l.conversation.dernierMail)));
 
   const bas = el("div", "conv-bas");
   const qui = el("span", "conv-qui", participants(l.conversation.participants));
@@ -377,6 +385,7 @@ async function afficherFil(l: LigneConversation, fil: HTMLElement): Promise<void
     b.append(
       el("span", "fil-date", dateHeure(m.date)),
       el("span", "fil-auteur", m.deMoi ? "Moi" : nomParticipant(m.auteur)),
+      ...pastillesComptes(m.compte ? [m.compte] : []),
     );
     if (sujetDeBase(m.sujet) !== base) b.append(el("span", "fil-sujet", m.sujet));
     const p = m.parent ? parMail.get(m.parent) : undefined;
@@ -999,11 +1008,16 @@ async function afficherContenu(): Promise<void> {
       retour: () => choisir(avantOptions),
       premiersPas: () => revoirPremiersPas(),
       donneesChangees: async () => {
-        [donnees, contacts] = await Promise.all([
+        [donnees, contacts, comptes] = await Promise.all([
           envoyer<DomainesEtDossiers>({ type: "listerDomainesEtDossiers" }),
           envoyer<Contact[]>({ type: "listerContacts" }),
+          envoyer<CompteArgos[]>({ type: "listerComptes" }),
         ]);
         vueAClasser = null;
+      },
+      comptesChanges: (liste) => {
+        comptes = liste;
+        vueAClasser = null; // un compte suivi de plus ou de moins change « À classer »
       },
     });
     return;
@@ -1041,16 +1055,22 @@ async function afficherContenu(): Promise<void> {
   if (selection === "aujourdhui") {
     const vue = await envoyer<VueAujourdhui>({ type: "vueAujourdhui" });
     if (monTour !== tour) return;
+    // Filtre par compte : une conversation dont les comptes sont inconnus reste affichée.
+    const duCompte = (l: LigneConversation) =>
+      !filtreCompte() || !l.conversation.comptes?.length || l.conversation.comptes.includes(filtreCompte());
+    const aTraiter = vue.aTraiter.filter(duCompte);
+    const relances = vue.relances.filter(duCompte);
     contenu.replaceChildren(
       el("h1", "", "Aujourd'hui"),
       ...(vue.rappelSauvegarde ? [rappelSauvegarde(vue.rappelSauvegarde.derniere)] : []),
       infoAClasser(),
-      el("h2", "", `À traiter (${vue.aTraiter.length})`),
-      listeConversations(vue.aTraiter, { dossier: true, vide: "Rien à traiter." }),
+      ...barreComptes(() => void afficherContenu().catch(erreur)),
+      el("h2", "", `À traiter (${aTraiter.length})`),
+      listeConversations(aTraiter, { dossier: true, vide: filtreCompte() ? "Rien à traiter sur ce compte." : "Rien à traiter." }),
       el("h2", "", `Échéances — dans les ${vue.delaiEcheanceJours} jours ou dépassées (${vue.echeances.length})`),
       listeEcheances(vue.echeances),
-      el("h2", "", `Relances — en attente depuis plus de ${vue.delaiJours} jours (${vue.relances.length})`),
-      listeConversations(vue.relances, { dossier: true, relance: true, vide: "Aucune relance." }),
+      el("h2", "", `Relances — en attente depuis plus de ${vue.delaiJours} jours (${relances.length})`),
+      listeConversations(relances, { dossier: true, relance: true, vide: "Aucune relance." }),
     );
     return;
   }
@@ -1415,7 +1435,9 @@ async function rafraichirVue(): Promise<void> {
   if (document.visibilityState !== "visible") return;
   const actif = document.activeElement;
   const saisie = !!actif && contenu.contains(actif) && actif.matches("input, textarea, select");
-  if (document.querySelector("dialog[open]") || saisie) return rafraichirBientot(5000);
+  // Mail ouvert pour lecture : redessiner le refermerait.
+  const lecture = !!contenu.querySelector(".fil-contenu:not([hidden])");
+  if (document.querySelector("dialog[open]") || saisie || lecture) return rafraichirBientot(5000);
   const y = window.scrollY;
   if (donnees.domaines.length && selection !== ACCUEIL) {
     await chargerAClasser();
@@ -1426,7 +1448,7 @@ async function rafraichirVue(): Promise<void> {
   else if (selection === "aujourdhui") await afficherContenu();
   else if (selection.startsWith(DOMAINE)) {
     // Description en cours de modification : on n'y touche pas.
-    if (contenu.querySelector(".editeur-md.en-edition")) return;
+    if (contenu.querySelector(".editeur-md.en-edition")) return rafraichirBientot(5000);
     await afficherContenu();
   } else if (conversationsFiche && selection === conversationsFiche.dossierId && conversationsFiche.corps.isConnected) {
     const convs = await envoyer<LigneConversation[]>({ type: "conversationsDuDossier", dossierId: selection });
@@ -2491,10 +2513,11 @@ function erreur(e: unknown): void {
 async function charger(): Promise<void> {
   await viderEnAttente();
   let liste: ListeEtablissements;
-  [donnees, contacts, liste] = await Promise.all([
+  [donnees, contacts, liste, comptes] = await Promise.all([
     envoyer<DomainesEtDossiers>({ type: "listerDomainesEtDossiers" }),
     envoyer<Contact[]>({ type: "listerContacts" }),
     envoyer<ListeEtablissements>({ type: "listerEtablissements" }),
+    envoyer<CompteArgos[]>({ type: "listerComptes" }),
   ]);
   definirEtablissements(liste);
   majListePersonnes();
@@ -2551,6 +2574,61 @@ let avisAClasser = "";
 
 async function chargerAClasser(): Promise<void> {
   vueAClasser = await envoyer<VueAClasser>({ type: "aClasser" });
+}
+
+// ---------------------------------------------------------------------------
+// Comptes : pastilles et filtre (Aujourd'hui, À classer), seulement avec plusieurs comptes
+// ---------------------------------------------------------------------------
+
+const CLE_FILTRE_COMPTE = "argos.filtreCompte";
+
+/** Compte choisi dans le filtre (id), ou "" pour tous. Partagé par Aujourd'hui et À classer. */
+function filtreCompte(): string {
+  const id = localStorage.getItem(CLE_FILTRE_COMPTE) ?? "";
+  return comptes.some((c) => c.id === id) ? id : "";
+}
+
+function pastillesComptes(ids: string[]): HTMLElement[] {
+  if (comptes.length < 2) return [];
+  return ids.flatMap((id) => {
+    const c = comptes.find((x) => x.id === id);
+    if (!c) return [];
+    const p = el("span", "pastille-compte", c.nom);
+    p.style.setProperty("--compte", c.couleur);
+    p.title = `Compte ${c.nomThunderbird}`;
+    return [p];
+  });
+}
+
+function comptesDuFil(g: GroupeAClasser): string[] {
+  return [...new Set(g.mails.flatMap((m) => (m.compte ? [m.compte] : [])))];
+}
+
+function filDuCompte(g: GroupeAClasser): boolean {
+  const id = filtreCompte();
+  return !id || comptesDuFil(g).includes(id);
+}
+
+/** « Tous les comptes · Académie · Université » (rien avec un seul compte). */
+function barreComptes(redessiner: () => void): HTMLElement[] {
+  if (comptes.length < 2) return [];
+  const actuel = filtreCompte();
+  const groupe = el("div", "filtre-comptes");
+  groupe.setAttribute("role", "group");
+  groupe.setAttribute("aria-label", "Filtrer par compte");
+  const bouton = (id: string, libelle: string, couleur?: string) => {
+    const b = el("button", id === actuel ? "filtre actif" : "filtre", libelle);
+    if (couleur) b.style.setProperty("--compte", couleur);
+    b.setAttribute("aria-pressed", String(id === actuel));
+    b.addEventListener("click", () => {
+      localStorage.setItem(CLE_FILTRE_COMPTE, id);
+      redessiner();
+    });
+    groupe.append(b);
+  };
+  bouton("", "Tous les comptes");
+  for (const c of comptes) bouton(c.id, c.nom, c.couleur);
+  return [groupe];
 }
 
 /** Fils à classer (ni écartés, ni diffusions). */
@@ -2660,7 +2738,8 @@ function annoncerClassement(b: BilanClassement, dossierId: string): void {
 async function classerFils(fils: GroupeAClasser[], dossierId: string, etat: EtatRattachement): Promise<void> {
   const b = await envoyer<BilanClassement>({ type: "classer", headerMessageIds: fils.flatMap(idsDuFil), dossierId, etat });
   annoncerClassement(b, dossierId);
-  retirerFils(fils.map((g) => g.cle), "classes");
+  if (b.erreurs) await chargerAClasser(); // ce qui n'a pas pu être classé reste dans la liste
+  retirerFils(b.erreurs ? [] : fils.map((g) => g.cle), "classes");
 }
 
 function ouvrirClasserFils(fils: GroupeAClasser[]): void {
@@ -2673,7 +2752,9 @@ function ouvrirClasserFils(fils: GroupeAClasser[]): void {
   const etat = fils.every((g) => etatParDefaut(g) === "en_attente") ? "en_attente" : "a_traiter";
   ouvrirClasser(fils.flatMap(idsDuFil), description, etat, (b, dossierId) => {
     annoncerClassement(b, dossierId);
-    retirerFils(fils.map((g) => g.cle), "classes");
+    void (b.erreurs ? chargerAClasser() : Promise.resolve())
+      .then(() => retirerFils(b.erreurs ? [] : fils.map((g) => g.cle), "classes"))
+      .catch(erreur);
   });
 }
 
@@ -2732,6 +2813,7 @@ function ligneAClasser(g: GroupeAClasser): HTMLElement {
     if (!ok && !li.querySelector(".conv-erreur")) li.append(el("p", "conv-erreur", "Ce mail n'est plus dans Thunderbird."));
   });
   haut.append(sujet);
+  haut.append(...pastillesComptes(comptesDuFil(g)));
   if (g.mails.every((m) => m.deMoi)) haut.append(el("span", "marque", "Envoyé"));
   if (g.raisonDiffusion) {
     const marque = el("span", "marque", g.raisonDiffusion);
@@ -2756,8 +2838,9 @@ function ligneAClasser(g: GroupeAClasser): HTMLElement {
       const b = el("button", "suggestion");
       const p = el("span", "pastille");
       p.style.background = dom.couleur;
-      b.append(p, document.createTextNode(d.nom));
-      b.title = `Classer dans ${dom.nom} › ${d.nom} (${s.raison})`;
+      const general = d.id === dom.dossierGeneralId; // jamais nommé « Général »
+      b.append(p, document.createTextNode(general ? nomDossier(d.id) : d.nom));
+      b.title = `Classer dans ${general ? nomDossier(d.id) : `${dom.nom} › ${d.nom}`} (${s.raison})`;
       b.addEventListener("click", () => void classerFils([g], d.id, etatParDefaut(g)).catch(erreur));
       actions.append(b);
     }
@@ -2784,6 +2867,7 @@ function afficherFilAClasser(g: GroupeAClasser, fil: HTMLElement): void {
     b.append(
       el("span", "fil-date", dateHeure(m.date)),
       el("span", "fil-auteur", m.deMoi ? "Moi" : nomParticipant(m.auteur)),
+      ...pastillesComptes(m.compte ? [m.compte] : []),
     );
     if (m.deMoi && m.destinataires.length) b.append(el("span", "fil-sujet", `à ${participants(m.destinataires)}`));
     if (sujetDeBase(m.sujet) !== base) b.append(el("span", "fil-sujet", m.sujet));
@@ -2823,7 +2907,8 @@ function listeAClasser(groupes: GroupeAClasser[]): HTMLElement {
   // Clavier : ↑↓ d'un fil à l'autre, Entrée = premier dossier proposé, C = Classer…, E = Écarter, Espace = cocher.
   ul.addEventListener("keydown", (ev) => {
     const li = ev.target as HTMLElement;
-    if (!li.matches("li.a-classer")) return;
+    // Pas sur Ctrl+C et autres raccourcis.
+    if (!li.matches("li.a-classer") || ev.ctrlKey || ev.metaKey || ev.altKey) return;
     const g = vueAClasser?.groupes.find((x) => x.cle === li.dataset.cle);
     if (!g) return;
     const voisin = (sens: 1 | -1) => {
@@ -2861,7 +2946,7 @@ function listeAClasser(groupes: GroupeAClasser[]): HTMLElement {
 const barreAClasser = { classer: el("button", "primaire petit", "Classer la sélection…"), ecarter: el("button", "secondaire petit", "Écarter la sélection") };
 
 function filsCoches(): GroupeAClasser[] {
-  return aTrier().filter((g) => cochesAClasser.has(g.cle));
+  return aTrier().filter((g) => filDuCompte(g) && cochesAClasser.has(g.cle));
 }
 
 function majBarreAClasser(): void {
@@ -2952,10 +3037,19 @@ async function appliquerDebut(jour: string): Promise<void> {
   if (selection === A_CLASSER) afficherAClasser();
 }
 
+/** Replis ouverts (gardés quand la liste se redessine). */
+const replisOuverts = new Set<string>();
+function repliAClasser(cle: string): HTMLDetailsElement {
+  const d = el("details", "repli");
+  d.open = replisOuverts.has(cle);
+  d.addEventListener("toggle", () => void (d.open ? replisOuverts.add(cle) : replisOuverts.delete(cle)));
+  return d;
+}
+
 function afficherAClasser(): void {
   const vue = vueAClasser;
   if (!vue) return;
-  const fils = aTrier();
+  const fils = aTrier().filter(filDuCompte);
   const diffusions = vue.groupes.filter((g) => !g.ecarte && g.diffusion);
   const ecartes = vue.groupes.filter((g) => g.ecarte);
   // Cases cochées de fils qui ne sont plus là : oubliées.
@@ -2972,6 +3066,7 @@ function afficherAClasser(): void {
         "Classer rattache le fil entier ; Écarter le retire de cette liste. Les mails ne sont jamais modifiés.",
     ),
     ligneDebutAClasser(vue),
+    ...barreComptes(() => afficherAClasser()),
   ];
   const avis = el("p", "message", avisAClasser);
   avis.setAttribute("role", "status");
@@ -3008,7 +3103,7 @@ function afficherAClasser(): void {
   }
 
   if (diffusions.length) {
-    const d = el("details", "repli");
+    const d = repliAClasser("diffusions");
     d.append(
       el("summary", "", `Diffusions et envois automatiques (${diffusions.length})`),
       el(
@@ -3023,7 +3118,7 @@ function afficherAClasser(): void {
     elements.push(d);
   }
   if (ecartes.length) {
-    const d = el("details", "repli");
+    const d = repliAClasser("ecartes");
     d.append(el("summary", "", `Écartés (${ecartes.length})`), listeAClasser(ecartes));
     elements.push(d);
   }
@@ -3331,6 +3426,8 @@ const dlgDomaine = document.getElementById("dlg-domaine") as HTMLDialogElement;
 const dmTitre = document.getElementById("dm-titre") as HTMLElement;
 const dmNom = document.getElementById("dm-nom") as HTMLInputElement;
 const dmDescription = document.getElementById("dm-description") as HTMLTextAreaElement;
+const dmCompte = document.getElementById("dm-compte") as HTMLSelectElement;
+const dmCompteBloc = document.getElementById("dm-compte-bloc") as HTMLElement;
 const dmDepartBloc = document.getElementById("dm-depart-bloc") as HTMLElement;
 const dmDepart = document.getElementById("dm-depart") as HTMLSelectElement;
 /** Nom et description proposés par le dernier modèle choisi (remplacés au changement de modèle s'ils n'ont pas été retouchés). */
@@ -3352,6 +3449,10 @@ function ouvrirDomaine(dom?: Domaine): void {
   dmValider.disabled = false;
   dmNom.value = dom?.nom ?? "";
   dmDescription.value = dom?.description ?? "";
+  // Compte habituel : seulement avec plusieurs comptes.
+  dmCompteBloc.hidden = comptes.length < 2;
+  dmCompte.replaceChildren(new Option("Aucun", ""), ...comptes.map((c) => new Option(`${c.nom} (${c.nomThunderbird})`, c.id)));
+  dmCompte.value = dom?.compteHabituel ?? "";
   // Nouvelle couleur par défaut : la première de la palette pas encore prise.
   const prises = new Set(donnees.domaines.map((d) => d.couleur.toLowerCase()));
   dmCouleur = dom?.couleur.toLowerCase() ?? (PALETTE.find((p) => !prises.has(p.couleur)) ?? PALETTE[0]).couleur;
@@ -3589,7 +3690,13 @@ function champsSaisis(champs: ChampEdite[]): DomaineSaisi["champs"] {
 
 (document.getElementById("form-domaine") as HTMLFormElement).addEventListener("submit", async (ev) => {
   ev.preventDefault();
-  const saisi: DomaineSaisi = { nom: dmNom.value, couleur: dmCouleur, description: dmDescription.value, champs: champsSaisis(dmChamps) };
+  const saisi: DomaineSaisi = {
+    nom: dmNom.value,
+    couleur: dmCouleur,
+    description: dmDescription.value,
+    ...(dmCompteBloc.hidden ? {} : { compteHabituel: dmCompte.value }),
+    champs: champsSaisis(dmChamps),
+  };
   if (dmAccueil) {
     await ajouterBrouillon(saisi);
     return;

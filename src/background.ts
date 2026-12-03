@@ -46,6 +46,7 @@ import type {
   MailAClasser,
   SuggestionClassement,
   VueAClasser,
+  CompteArgos,
   DocumentDossier,
   GenreDocument,
   CategorieLien,
@@ -217,7 +218,9 @@ async function creerOuCompleterConversation(messageId: number): Promise<Conversa
   const existante = await conversationDuMail(messageId);
   const date = new Date(header.date).toISOString();
 
+  const compte = await cleDuCompte(header.folder?.accountId);
   if (existante) {
+    if (compte && existante.comptes && !existante.comptes.includes(compte)) existante.comptes.push(compte);
     const ids = new Set([...existante.messageIds, header.headerMessageId, ...refs]);
     existante.messageIds = [...ids];
     if (date > existante.dernierMail) existante.dernierMail = date;
@@ -234,6 +237,7 @@ async function creerOuCompleterConversation(messageId: number): Promise<Conversa
     sujet: header.subject,
     participants: [header.author, ...(header.recipients ?? [])],
     dernierMail: date,
+    comptes: compte ? [compte] : [],
     contacts: [],
     // Vide (et non absent) : les mails déjà présents du fil seront collectés à la consultation.
     contactsVus: [],
@@ -274,8 +278,9 @@ const JOUR_MS = 24 * 60 * 60 * 1000;
 async function lignes(ratts: Rattachement[]): Promise<LigneConversation[]> {
   const res: LigneConversation[] = [];
   for (const r of ratts) {
-    const conversation = await get("conversations", r.conversationId);
-    if (!conversation) continue;
+    const lue = await get("conversations", r.conversationId);
+    if (!lue) continue;
+    const conversation = await assurerComptes(lue);
     res.push({
       ...r,
       conversation,
@@ -285,6 +290,24 @@ async function lignes(ratts: Rattachement[]): Promise<LigneConversation[]> {
   }
   // Les plus récentes d'abord.
   return res.sort((a, b) => b.conversation.dernierMail.localeCompare(a.conversation.dernierMail));
+}
+
+/**
+ * Conversation antérieure au suivi des comptes : ses comptes sont relevés une fois
+ * (recherche de ses mails dans Thunderbird), puis enregistrés.
+ */
+async function assurerComptes(conv: Conversation): Promise<Conversation> {
+  if (conv.comptes) return conv;
+  const comptes = new Set<string>();
+  for (const m of await chercherMails(conv.messageIds)) {
+    const cle = await cleDuCompte(m?.folder?.accountId);
+    if (cle) comptes.add(cle);
+  }
+  // Relue juste avant d'écrire : un mail a pu la compléter pendant la recherche.
+  const aJour = (await get("conversations", conv.id)) ?? conv;
+  aJour.comptes ??= [...comptes];
+  await put("conversations", aJour);
+  return aJour;
 }
 
 async function vueAujourdhui(): Promise<VueAujourdhui> {
@@ -363,6 +386,8 @@ async function ouvrirConversation(conversationId: string): Promise<boolean> {
 interface EnteteMail {
   id: number;
   headerMessageId: string;
+  /** Dossier du mail (présent avec la permission accountsRead). */
+  folder?: { accountId?: string; specialUse?: string[] };
   author: string;
   date: string | number;
   subject: string;
@@ -415,6 +440,7 @@ async function filDeConversation(conversationId: string): Promise<FilConversatio
   const apercus = await Promise.all(presents.map(apercuDuMail));
   const ids = new Set(presents.map((m) => m.headerMessageId));
   const parents = await Promise.all(presents.map((m) => parentDansLeFil(m, ids)));
+  const comptes = await Promise.all(presents.map((m) => cleDuCompte(m.folder?.accountId)));
   const mails = presents
     .map((m, i) => ({
       headerMessageId: m.headerMessageId,
@@ -424,6 +450,7 @@ async function filDeConversation(conversationId: string): Promise<FilConversatio
       deMoi: moi.has(adresseDe(m.author)),
       apercu: apercus[i],
       parent: parents[i],
+      ...(comptes[i] ? { compte: comptes[i] } : {}),
     }))
     .sort((a, b) => a.date.localeCompare(b.date));
   return { mails, introuvables: trouves.length - mails.length };
@@ -607,7 +634,10 @@ async function suivreMail(messageId: number, envoyeParMoi: boolean): Promise<voi
   await creerOuCompleterConversation(messageId);
   const header = await messenger.messages.get(messageId);
   const dateMail = new Date(header.date).toISOString();
+  // Daté du mail (jamais dans le futur), pas de maintenant : en rattrapant un mail reçu puis la
+  // réponse envoyée, la réponse doit encore compter.
   const maintenant = new Date().toISOString();
+  const depuis = dateMail < maintenant ? dateMail : maintenant;
 
   for (const r of await getByIndex("rattachements", "conversationId", conv.id)) {
     if (r.etatDepuis >= dateMail) continue;
@@ -616,7 +646,7 @@ async function suivreMail(messageId: number, envoyeParMoi: boolean): Promise<voi
     else if (r.etat === "a_traiter" || r.etat === "pour_info") nouvel = "en_attente";
     if (nouvel === r.etat) continue;
     r.etat = nouvel;
-    r.etatDepuis = maintenant;
+    r.etatDepuis = depuis;
     await put("rattachements", r);
   }
 }
@@ -680,6 +710,88 @@ messenger.folders.onFolderInfoChanged.addListener((folder: { id: string; special
   donneesPretes
     .then(() => verifierEnvoyes(folder.id)).catch((e) => console.error("Argos : suivi des envois", e));
 });
+
+// ---------------------------------------------------------------------------
+// Comptes de Thunderbird : suivi dans « À classer », nom court et couleur des pastilles
+// (réglage « comptes » : id de compte → réglages ; un compte absent a les valeurs par défaut)
+// ---------------------------------------------------------------------------
+
+const CLE_COMPTES = "comptes";
+
+interface ReglageCompte {
+  suivi?: boolean;
+  nom?: string;
+  couleur?: string;
+}
+
+/** Couleurs par défaut des comptes, dans l'ordre de Thunderbird (données, comme les couleurs des domaines). */
+const COULEURS_COMPTES = ["#0250bb", "#8a4b00", "#1a7f37", "#6b3fa0", "#b2001f", "#00707a"];
+
+/** Nom court proposé : « Académie », « Université », sinon le nom du compte dans Thunderbird. */
+function nomCourtParDefaut(nom: string, adresses: string[]): string {
+  const a = adresses[0] ?? nom;
+  if (/@ac-[a-z-]+\.fr$/i.test(a)) return "Académie";
+  if (/@(etu\.)?univ-[a-z-]+\.fr$/i.test(a)) return "Université";
+  return nom;
+}
+
+interface CompteThunderbird {
+  id: string;
+  name: string;
+  type: string;
+  identities?: { email?: string }[];
+}
+
+async function comptesThunderbird(): Promise<CompteThunderbird[]> {
+  const liste: CompteThunderbird[] = await messenger.accounts.list(false);
+  // Dossiers locaux, flux RSS, groupes de discussion : pas des boîtes aux lettres.
+  return liste.filter((c) => !["none", "local", "rss", "nntp", "im"].includes(c.type));
+}
+
+/**
+ * Clé d'un compte dans les données d'Argos : l'adresse de sa première identité, pas son id
+ * Thunderbird (« account1 »), qui désigne un autre compte sur un autre ordinateur (export / import).
+ */
+function cleCompte(c: CompteThunderbird): string {
+  return c.identities?.find((x) => x.email)?.email?.toLowerCase() ?? c.name.toLowerCase();
+}
+
+/** Id Thunderbird → clé du compte, relu si les comptes changent. */
+let clesLues: Promise<Map<string, string>> | null = null;
+function clesDesComptes(): Promise<Map<string, string>> {
+  clesLues ??= comptesThunderbird().then((l) => new Map(l.map((c) => [c.id, cleCompte(c)])));
+  clesLues.catch(() => (clesLues = null));
+  return clesLues;
+}
+for (const ev of ["onCreated", "onUpdated", "onDeleted"]) {
+  messenger.accounts[ev].addListener(() => {
+    clesLues = null;
+    mesAdresses = null;
+  });
+}
+
+async function cleDuCompte(accountId: string | undefined): Promise<string | undefined> {
+  return accountId ? (await clesDesComptes()).get(accountId) : undefined;
+}
+
+async function listerComptes(): Promise<CompteArgos[]> {
+  const reglages = ((await reglage(CLE_COMPTES)) ?? {}) as Record<string, ReglageCompte>;
+  const defaut = await messenger.accounts.getDefault(false).catch(() => undefined);
+  const comptes = await comptesThunderbird();
+  return comptes.map((c, i) => {
+    const r = reglages[cleCompte(c)] ?? {};
+    const adresses = (c.identities ?? []).flatMap((x) => (x.email ? [x.email.toLowerCase()] : []));
+    return {
+      id: cleCompte(c),
+      nomThunderbird: c.name,
+      adresses,
+      suivi: r.suivi ?? true,
+      nom: r.nom || nomCourtParDefaut(c.name, adresses),
+      couleur: r.couleur ?? COULEURS_COMPTES[i % COULEURS_COMPTES.length],
+      parDefaut: defaut?.id === c.id,
+    };
+  });
+}
 
 // ---------------------------------------------------------------------------
 // Documents d'un dossier : les pièces jointes des mails de ses conversations
@@ -821,13 +933,12 @@ function adresseReelle(url: string): string {
 const LIEN_PARASITE = /unsubscribe|d[ée]sinscri|d[ée]sabonn|opt-?out|preferences?-?center/i;
 
 function ajouterLien(liens: Map<string, string>, brut: string, texte: string): void {
-  const url = adresseReelle(brut.trim().replace(/[.,;:!?)\]]+$/, ""));
+  const url = adresseReelle(brut.trim());
   if (!/^https?:\/\//i.test(url) || LIEN_PARASITE.test(url) || LIEN_PARASITE.test(texte)) return;
   let propre: string;
   try {
-    const u = new URL(url);
-    u.hash = "";
-    propre = u.href;
+    // Avec son « # » : certains sites y mettent la page ou la clé (CryptPad, visio…).
+    propre = new URL(url).href;
   } catch {
     return;
   }
@@ -860,7 +971,7 @@ function liensDuHtml(html: string): Map<string, string> {
     if (DEBUT_CITATION.test(t) || (/^\s*(de|from)\s*:/i.test(t) && propre.trim().length > 0)) break;
     propre += t;
     // Adresses écrites en clair (hors liens, déjà comptés).
-    if (!n.parentElement?.closest("a")) for (const m of t.matchAll(/https?:\/\/[^\s<>"']+/gi)) ajouterLien(liens, m[0], "");
+    if (!n.parentElement?.closest("a")) for (const m of t.matchAll(/https?:\/\/[^\s<>"']+/gi)) ajouterLien(liens, m[0].replace(/[.,;:!?)\]]+$/, ""), "");
   }
   return liens;
 }
@@ -868,7 +979,7 @@ function liensDuHtml(html: string): Map<string, string> {
 /** Liens du texte propre d'un mail en texte brut. */
 function liensDuTexte(texte: string): Map<string, string> {
   const liens = new Map<string, string>();
-  for (const m of separerCitation(texte).texte.matchAll(/https?:\/\/[^\s<>"']+/gi)) ajouterLien(liens, m[0], "");
+  for (const m of separerCitation(texte).texte.matchAll(/https?:\/\/[^\s<>"']+/gi)) ajouterLien(liens, m[0].replace(/[.,;:!?)\]]+$/, ""), "");
   return liens;
 }
 
@@ -950,7 +1061,6 @@ const ECARTES_GARDES_JOURS = 90;
 
 interface EnteteRecent extends EnteteMail {
   junk?: boolean;
-  folder?: { specialUse?: string[] };
 }
 
 /** En-têtes utiles d'un mail (références, marques de liste), gardés le temps de la session. */
@@ -985,10 +1095,12 @@ async function ecarter(headerMessageIds: string[], oui: boolean): Promise<void> 
 
 /** Mails des boîtes de réception et des dossiers Envoyés de tous les comptes, depuis `depuis`. */
 async function mailsRecents(depuis: Date): Promise<EnteteRecent[]> {
-  const dossiers: { id: string }[] = [
+  const nonSuivis = new Set((await listerComptes()).filter((c) => !c.suivi).map((c) => c.id));
+  const cles = await clesDesComptes();
+  const dossiers: { id: string; accountId?: string }[] = [
     ...(await messenger.folders.query({ specialUse: ["inbox"] })),
     ...(await messenger.folders.query({ specialUse: ["sent"] })),
-  ];
+  ].filter((f: { accountId?: string }) => !nonSuivis.has(cles.get(f.accountId ?? "") ?? ""));
   if (!dossiers.length) return [];
   const liste = await messenger.messages.query({
     folderId: dossiers.map((f) => f.id),
@@ -1010,6 +1122,9 @@ interface ContexteSuggestions {
   parUai: Map<string, string[]>;
   contacts: Map<string, Contact>;
   etablissements: Map<string, string>;
+  /** Dossier ouvert → son domaine. */
+  domaineDeDossier: Map<string, string>;
+  domaines: Map<string, Domaine>;
 }
 
 async function contexteSuggestions(convs: Map<string, Conversation>): Promise<ContexteSuggestions> {
@@ -1044,6 +1159,8 @@ async function contexteSuggestions(convs: Map<string, Conversation>): Promise<Co
   return {
     parEmail,
     parUai,
+    domaineDeDossier: new Map([...ouverts.values()].map((d) => [d.id, d.domaineId])),
+    domaines: new Map(domaines.map((d) => [d.id, d])),
     contacts: new Map((await getAll("contacts")).map((c) => [c.email, c])),
     etablissements: new Map((await getAll("etablissements")).map((e) => [e.uai, e.nom])),
   };
@@ -1063,6 +1180,7 @@ function nomDeContact(email: string, ctx: ContexteSuggestions): string {
 function suggerer(
   correspondants: Map<string, number>,
   ctx: ContexteSuggestions,
+  comptes: Set<string> = new Set(),
 ): SuggestionClassement[] {
   const scores = new Map<string, { score: number; meilleur: number; raison: string }>();
   const ajouter = (dossierId: string, points: number, raison: string) => {
@@ -1091,13 +1209,32 @@ function suggerer(
       ajouter(id, Math.min(mails, 10) * poids, `${nomDeContact(email, ctx)} y figure (${mails} mail${mails > 1 ? "s" : ""})`);
     }
   }
-  return [...scores.entries()]
+  // Compte habituel : les dossiers des domaines habituels de ce compte passent devant.
+  const habituels = [...ctx.domaines.values()].filter((d) => d.compteHabituel && comptes.has(d.compteHabituel));
+  for (const [dossierId, s] of scores) {
+    if (habituels.some((d) => d.id === ctx.domaineDeDossier.get(dossierId))) s.score *= 2;
+  }
+  const res = [...scores.entries()]
     .sort((a, b) => b[1].score - a[1].score)
     .slice(0, 3)
     .map(([dossierId, s]) => ({ dossierId, raison: s.raison }));
+  // Rien de mieux : le domaine habituel du compte, « à attribuer plus tard ».
+  for (const d of habituels) {
+    if (res.length >= 3 || !d.dossierGeneralId || res.some((r) => ctx.domaineDeDossier.get(r.dossierId) === d.id)) continue;
+    res.push({ dossierId: d.dossierGeneralId, raison: `compte habituel du domaine ${d.nom}` });
+  }
+  return res;
 }
 
-async function aClasser(): Promise<VueAClasser> {
+/** Lecture en cours : plusieurs demandes simultanées la partagent (le rattrapage ne doit pas se doubler). */
+let aClasserEnCours: Promise<VueAClasser> | null = null;
+
+function aClasser(): Promise<VueAClasser> {
+  aClasserEnCours ??= calculerAClasser().finally(() => (aClasserEnCours = null));
+  return aClasserEnCours;
+}
+
+async function calculerAClasser(): Promise<VueAClasser> {
   const { joursAClasser: jours, debutAClasser: debut, seuilDiffusion } = await lireReglages();
   // La plus récente des deux limites : N derniers jours, ou date de début (à 0 h, heure locale).
   const parJours = new Date(Date.now() - jours * JOUR_MS);
@@ -1162,6 +1299,7 @@ async function aClasser(): Promise<VueAClasser> {
   }
 
   const ctx = await contexteSuggestions(convs);
+  const cles = await clesDesComptes();
   const groupes: GroupeAClasser[] = [];
   for (const membres of fils.values()) {
     membres.sort((a, b) => new Date(a.m.date).getTime() - new Date(b.m.date).getTime());
@@ -1172,6 +1310,7 @@ async function aClasser(): Promise<VueAClasser> {
       date: new Date(m.date).toISOString(),
       sujet: m.subject,
       deMoi: deMoi(m),
+      ...(cles.has(m.folder?.accountId ?? "") ? { compte: cles.get(m.folder?.accountId ?? "") } : {}),
     }));
     // Pourquoi un mail est une diffusion (undefined : c'est un mail ordinaire).
     const raisonDiffusion = (c: (typeof membres)[number], i: number): string | undefined => {
@@ -1205,7 +1344,7 @@ async function aClasser(): Promise<VueAClasser> {
       diffusion,
       ...(diffusion ? { raisonDiffusion: raisons[0] } : {}),
       ecarte: mails.every((m) => m.headerMessageId in ecartes),
-      suggestions: suggerer(correspondants, ctx),
+      suggestions: suggerer(correspondants, ctx, new Set(mails.flatMap((m) => (m.compte ? [m.compte] : [])))),
     });
   }
   groupes.sort((a, b) => b.dernier.localeCompare(a.dernier));
@@ -1310,6 +1449,7 @@ async function traiter(req: Requete, sender: { tab?: { id: number } }): Promise<
         couleur: saisi.couleur,
         champs: champsAvecIds(saisi.champs, []),
         ...(saisi.description ? { description: saisi.description } : {}),
+        ...(saisi.compteHabituel ? { compteHabituel: saisi.compteHabituel } : {}),
         ordre: Math.max(0, ...domaines.map((d) => d.ordre)) + 1,
       };
       await put("domaines", dom);
@@ -1346,6 +1486,10 @@ async function traiter(req: Requete, sender: { tab?: { id: number } }): Promise<
         champs: [...visibles, ...masques],
         ...(saisi.description !== undefined ? { description: saisi.description } : {}),
       };
+      if (saisi.compteHabituel !== undefined) {
+        if (saisi.compteHabituel) modifie.compteHabituel = saisi.compteHabituel;
+        else delete modifie.compteHabituel;
+      }
       await put("domaines", modifie);
       const res: DomaineModifie = { domaine: modifie };
       for (const ancien of dom.champs.filter((c) => !c.masque && c.type === "texte")) {
@@ -1685,6 +1829,28 @@ async function traiter(req: Requete, sender: { tab?: { id: number } }): Promise<
         valeur: new Date(Date.now() + REPORT_RAPPEL_SAUVEGARDE_JOURS * JOUR_MS).toISOString(),
       });
       return null;
+
+    case "listerComptes":
+      return listerComptes();
+
+    case "modifierCompte": {
+      const comptes = ((await reglage(CLE_COMPTES)) ?? {}) as Record<string, ReglageCompte>;
+      const r = { ...comptes[req.compteId] };
+      const { suivi, nom, couleur } = req.modifs;
+      if (suivi !== undefined) r.suivi = !!suivi;
+      if (nom !== undefined) {
+        const n = nom.trim();
+        if (n.length > 30) throw new Error("Nom court : 30 caractères au plus.");
+        r.nom = n;
+      }
+      if (couleur !== undefined) {
+        if (!/^#[0-9a-f]{6}$/i.test(couleur)) throw new Error("Couleur invalide.");
+        r.couleur = couleur.toLowerCase();
+      }
+      comptes[req.compteId] = r;
+      await put("reglages", { cle: CLE_COMPTES, valeur: comptes });
+      return listerComptes();
+    }
 
     case "viderCaches":
       entetesLus.clear();
@@ -2449,6 +2615,7 @@ async function validerDomaine(d: DomaineSaisi, autres: Domaine[]): Promise<Domai
     couleur: d.couleur.toLowerCase(),
     champs,
     ...(d.description !== undefined ? { description: d.description.trim() } : {}),
+    ...(d.compteHabituel !== undefined ? { compteHabituel: d.compteHabituel } : {}),
   };
 }
 
