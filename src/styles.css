@@ -521,3 +521,9 @@ div.accueil-modele { cursor: default; }
 .md-aide summary { cursor: pointer; font-size: 12px; color: var(--gris); }
 .md-aide table { margin-top: 6px; border-collapse: collapse; font-size: 12px; }
 .md-aide td { padding: 2px 12px 2px 0; }
+
+/* Rappel de sauvegarde (Aujourd'hui) */
+.rappel-sauvegarde { display: flex; align-items: center; gap: 12px; margin: 8px 0 4px; padding: 10px 12px; border-left: 4px solid var(--attention); background: var(--attention-fond); border-radius: var(--rayon); }
+.rappel-sauvegarde > div { flex: 1; min-width: 0; }
+.rappel-sauvegarde .aide { margin: 2px 0 0; }
+.derniere-sauvegarde { color: var(--texte) !important; font-weight: 600; }

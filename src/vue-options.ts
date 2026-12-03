@@ -98,6 +98,7 @@ export function afficherOptions(zoneSommaire: HTMLElement, zoneContenu: HTMLElem
   const joursAClasser = document.getElementById("jours-a-classer") as HTMLInputElement;
   const statutAClasser = document.getElementById("statut-a-classer") as HTMLElement;
   const debutAClasser = document.getElementById("debut-a-classer") as HTMLInputElement;
+  const rappelSauvegarde = document.getElementById("rappel-sauvegarde") as HTMLInputElement;
   const statutDebut = document.getElementById("statut-debut") as HTMLElement;
   const statutRecalcul = document.getElementById("statut-recalcul") as HTMLElement;
   const fichier = document.getElementById("fichier-import") as HTMLInputElement;
@@ -143,6 +144,15 @@ export function afficherOptions(zoneSommaire: HTMLElement, zoneContenu: HTMLElem
     seuil.value = String(r.seuilDiffusion);
     joursAClasser.value = String(r.joursAClasser);
     debutAClasser.value = r.debutAClasser;
+    rappelSauvegarde.value = String(r.rappelSauvegardeJours);
+    afficherDerniereSauvegarde(r.derniereSauvegarde);
+  }
+
+  function afficherDerniereSauvegarde(derniere: string): void {
+    const p = document.getElementById("derniere-sauvegarde") as HTMLElement;
+    p.textContent = derniere
+      ? `Dernière sauvegarde : le ${new Date(derniere).toLocaleString("fr-FR", { dateStyle: "long", timeStyle: "short" })}.`
+      : "Aucune sauvegarde exportée pour l'instant.";
   }
 
   /** Réglage numérique enregistré après une courte pause dans la saisie. */
@@ -219,8 +229,11 @@ export function afficherOptions(zoneSommaire: HTMLElement, zoneContenu: HTMLElem
     }
   });
 
+  reglageNumerique(rappelSauvegarde, document.getElementById("statut-rappel") as HTMLElement, 0, 90, "jours", (n) => ({
+    rappelSauvegardeJours: n,
+  }));
   document.getElementById("exporter")?.addEventListener("click", () => {
-    exporter().catch((e) => {
+    exporter().then(() => afficherDerniereSauvegarde(new Date().toISOString()), (e) => {
       void alerte("Voir la console pour le détail.", "Export impossible");
       console.error(e);
     });

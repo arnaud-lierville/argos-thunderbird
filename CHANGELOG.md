@@ -8,6 +8,13 @@ Rubriques : **Ajouté**, **Modifié**, **Corrigé**, **Retiré**, **Données** (
 
 ## [Non publié]
 
+### Ajouté
+- Rappel de sauvegarde dans Aujourd'hui quand aucune sauvegarde n'a été exportée depuis 14 jours (ou jamais) : « Exporter maintenant » ou « Plus tard » (3 jours). Désinstaller Argos efface ses données, copies automatiques comprises : seul un fichier exporté permet de les retrouver.
+- Options, Sauvegarde : date de la dernière sauvegarde, et délai du rappel (0 : jamais).
+
+### Données
+- Trois nouveaux réglages : `rappelSauvegardeJours`, `derniereSauvegarde` et `rappelSauvegardeReporte`. Format inchangé (2).
+
 ## [1.0.0-rc.7] — 2026-12-03 (manifest 0.99.7)
 
 Mails à classer, documents et liens des dossiers, notes en Markdown + LaTeX, options dans l'onglet. Format des données inchangé (2).

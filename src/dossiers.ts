@@ -29,7 +29,7 @@ import {
   type GroupeAClasser,
   type VueAClasser,
 } from "./messages";
-import { nomHorodate, telecharger } from "./sauvegarde";
+import { exporter, nomHorodate, telecharger } from "./sauvegarde";
 import { icone, type NomIcone } from "./icones";
 import { alerte, confirmer, installerInfobulles } from "./ui";
 import { appliquerApparence, installerApparence } from "./apparence";
@@ -1043,6 +1043,7 @@ async function afficherContenu(): Promise<void> {
     if (monTour !== tour) return;
     contenu.replaceChildren(
       el("h1", "", "Aujourd'hui"),
+      ...(vue.rappelSauvegarde ? [rappelSauvegarde(vue.rappelSauvegarde.derniere)] : []),
       infoAClasser(),
       el("h2", "", `À traiter (${vue.aTraiter.length})`),
       listeConversations(vue.aTraiter, { dossier: true, vide: "Rien à traiter." }),
@@ -2559,6 +2560,34 @@ function aTrier(): GroupeAClasser[] {
 
 function nombreAClasser(): number {
   return aTrier().length;
+}
+
+/** Encadré d'Aujourd'hui : aucune sauvegarde exportée depuis le délai réglé dans Options. */
+function rappelSauvegarde(derniere: string): HTMLElement {
+  const zone = el("div", "rappel-sauvegarde");
+  const quand = derniere
+    ? `Dernière sauvegarde de vos données Argos il y a ${joursDepuis(derniere)} jours (le ${dateCourte(derniere)}).`
+    : "Vos données Argos n'ont jamais été sauvegardées.";
+  const texte = el("div", "");
+  texte.append(
+    el("strong", "", quand),
+    el("p", "aide", "Désinstaller Argos efface ses données (les mails, eux, ne sont jamais touchés) : une sauvegarde est le seul moyen de les retrouver. Le fichier se garde où vous voulez."),
+  );
+  const exporterBouton = el("button", "primaire petit", "Exporter maintenant");
+  exporterBouton.addEventListener("click", () => {
+    void exporter()
+      .then(() => afficherContenu())
+      .catch(erreur);
+  });
+  const plusTard = el("button", "secondaire petit", "Plus tard");
+  plusTard.title = "Ne plus le rappeler pendant 3 jours (délai du rappel : Options, Sauvegarde)";
+  plusTard.addEventListener("click", () => {
+    void envoyer({ type: "reporterRappelSauvegarde" })
+      .then(() => zone.remove())
+      .catch(erreur);
+  });
+  zone.append(texte, exporterBouton, plusTard);
+  return zone;
 }
 
 /** Ligne d'Aujourd'hui : « N conversations à classer → Classer » (vide s'il n'y en a pas). */

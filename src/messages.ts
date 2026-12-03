@@ -74,6 +74,8 @@ export type Requete =
   | { type: "ouvrirOptions" }
   /** « Actualiser » : oublie ce qui a été lu des mails pendant la session (en-têtes, pièces jointes, liens). */
   | { type: "viderCaches" }
+  /** « Plus tard » sur le rappel de sauvegarde (vue Aujourd'hui). */
+  | { type: "reporterRappelSauvegarde" }
   | { type: "ouvrirFiche"; dossierId: string }
   | { type: "prendreFicheDemandee" }
   | { type: "ouvrirPopupRattachement" }
@@ -160,6 +162,10 @@ export interface Reglages {
   joursAClasser: number;
   /** « À classer » : rien d'antérieur à cette date (AAAA-MM-JJ, à 0 h), ou "" (pas de limite). */
   debutAClasser: string;
+  /** Rappel d'exporter une sauvegarde après ce nombre de jours sans export (0 : jamais). */
+  rappelSauvegardeJours: number;
+  /** Date du dernier export (ISO), ou "" s'il n'y en a jamais eu. Lecture seule. */
+  derniereSauvegarde: string;
 }
 
 export type ModifsContact = Partial<Pick<Contact, "nom" | "prenom" | "telephone" | "roles" | "ignore">>;
@@ -291,6 +297,8 @@ export interface VueAujourdhui {
   /** Dates « échéance » des dossiers non clos, de `delaiEcheanceJours` avant à autant après. */
   echeances: LigneEcheance[];
   delaiEcheanceJours: number;
+  /** Aucune sauvegarde exportée depuis le délai réglé (et il y a des données à perdre). */
+  rappelSauvegarde?: { derniere: string };
 }
 
 /** Famille d'un document, pour l'icône et le filtre. */

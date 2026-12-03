@@ -59,6 +59,8 @@ import {
   DELAI_ECHEANCE_JOURS_DEFAUT,
   DELAI_RELANCE_JOURS_DEFAUT,
   JOURS_A_CLASSER_DEFAUT,
+  RAPPEL_SAUVEGARDE_JOURS_DEFAUT,
+  REPORT_RAPPEL_SAUVEGARDE_JOURS,
   JOURS_A_CLASSER_MAX,
   SEUIL_DIFFUSION_DEFAUT,
   TYPES_CHAMP,
@@ -303,7 +305,21 @@ async function vueAujourdhui(): Promise<VueAujourdhui> {
     delaiJours,
     echeances: await echeances(reglages.delaiEcheanceJours),
     delaiEcheanceJours: reglages.delaiEcheanceJours,
+    rappelSauvegarde: (await rappelSauvegarde(reglages, tous.length)) ?? undefined,
   };
+}
+
+/**
+ * Rappel d'exporter une sauvegarde : une désinstallation d'Argos efface sa base (et les copies
+ * automatiques, qui y sont). Rien à rappeler sans rattachement, ni pendant un report (« Plus tard »).
+ */
+async function rappelSauvegarde(reglages: Reglages, rattachements: number): Promise<{ derniere: string } | null> {
+  if (!reglages.rappelSauvegardeJours || !rattachements) return null;
+  const reporte = await reglage("rappelSauvegardeReporte");
+  if (typeof reporte === "string" && reporte > new Date().toISOString()) return null;
+  const derniere = reglages.derniereSauvegarde;
+  const limite = new Date(Date.now() - reglages.rappelSauvegardeJours * JOUR_MS).toISOString();
+  return !derniere || derniere < limite ? { derniere } : null;
 }
 
 /**
@@ -1354,6 +1370,8 @@ async function traiter(req: Requete, sender: { tab?: { id: number } }): Promise<
         exporteLe: new Date().toISOString(),
         donnees: await toutLire(),
       };
+      // Le rappel de sauvegarde repart de maintenant (le fichier est téléchargé par la page).
+      await put("reglages", { cle: "derniereSauvegarde", valeur: sauvegarde.exporteLe });
       return sauvegarde;
     }
 
@@ -1499,6 +1517,11 @@ async function traiter(req: Requete, sender: { tab?: { id: number } }): Promise<
           throw new Error(`La période « À classer » doit être entre 1 et ${JOURS_A_CLASSER_MAX} jours.`);
         }
         await put("reglages", { cle: "joursAClasser", valeur: jours });
+      }
+      const rappel = req.reglages.rappelSauvegardeJours;
+      if (rappel !== undefined) {
+        if (!Number.isInteger(rappel) || rappel < 0 || rappel > 90) throw new Error("Le rappel de sauvegarde doit être entre 0 et 90 jours.");
+        await put("reglages", { cle: "rappelSauvegardeJours", valeur: rappel });
       }
       const debut = req.reglages.debutAClasser;
       if (debut !== undefined) {
@@ -1654,6 +1677,13 @@ async function traiter(req: Requete, sender: { tab?: { id: number } }): Promise<
 
     case "ouvrirMesDossiers":
       await ouvrirOnglet();
+      return null;
+
+    case "reporterRappelSauvegarde":
+      await put("reglages", {
+        cle: "rappelSauvegardeReporte",
+        valeur: new Date(Date.now() + REPORT_RAPPEL_SAUVEGARDE_JOURS * JOUR_MS).toISOString(),
+      });
       return null;
 
     case "viderCaches":
@@ -2120,7 +2150,12 @@ async function lireReglages(): Promise<Reglages> {
   const apparence = (await get("reglages", "apparence"))?.valeur;
   const jours = (await get("reglages", "joursAClasser"))?.valeur;
   const debut = (await get("reglages", "debutAClasser"))?.valeur;
+  const rappel = (await get("reglages", "rappelSauvegardeJours"))?.valeur;
+  const derniere = (await get("reglages", "derniereSauvegarde"))?.valeur;
   return {
+    rappelSauvegardeJours:
+      typeof rappel === "number" && Number.isInteger(rappel) && rappel >= 0 && rappel <= 90 ? rappel : RAPPEL_SAUVEGARDE_JOURS_DEFAUT,
+    derniereSauvegarde: typeof derniere === "string" ? derniere : "",
     debutAClasser: typeof debut === "string" && DATE_JOUR.test(debut) ? debut : "",
     joursAClasser:
       typeof jours === "number" && jours >= 1 && jours <= JOURS_A_CLASSER_MAX ? jours : JOURS_A_CLASSER_DEFAUT,

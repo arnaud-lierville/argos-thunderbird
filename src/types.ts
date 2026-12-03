@@ -166,6 +166,10 @@ export interface Rattachement {
 /** Délai, en jours, au-delà duquel une conversation « En attente » remonte dans Aujourd'hui. */
 export const DELAI_RELANCE_JOURS_DEFAUT = 7;
 export const DELAI_ECHEANCE_JOURS_DEFAUT = 7;
+/** Rappel d'exporter une sauvegarde au-delà de ce nombre de jours sans export (0 : jamais). */
+export const RAPPEL_SAUVEGARDE_JOURS_DEFAUT = 14;
+/** « Plus tard » sur le rappel de sauvegarde : il revient après ce nombre de jours. */
+export const REPORT_RAPPEL_SAUVEGARDE_JOURS = 3;
 /** « À classer » : période relue dans Thunderbird, en jours. */
 export const JOURS_A_CLASSER_DEFAUT = 14;
 export const JOURS_A_CLASSER_MAX = 60;

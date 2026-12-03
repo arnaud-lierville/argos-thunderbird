@@ -120,10 +120,18 @@
         <section class="carte-options large" aria-labelledby="t-sauvegarde" data-icone="telecharger">
           <h3 id="t-sauvegarde">Sauvegarde</h3>
           <p>Toutes les données Argos (domaines, dossiers, conversations, rattachements, réglages) dans un fichier JSON. Il sert aussi à passer d'un ordinateur à l'autre. Les mails eux-mêmes ne sont pas dans le fichier.</p>
+          <p id="derniere-sauvegarde" class="derniere-sauvegarde"></p>
           <div class="boutons">
             <button id="exporter" type="button" class="secondaire">Exporter les données…</button>
             <button id="importer" type="button" class="secondaire">Importer une sauvegarde…</button>
             <input id="fichier-import" type="file" accept=".json,application/json" hidden>
+          </div>
+          <p class="aide-options">Désinstaller Argos efface ses données, copies automatiques comprises : seul ce fichier permet de les retrouver.</p>
+          <div class="ligne-reglage">
+            <label for="rappel-sauvegarde">Rappel dans Aujourd'hui après</label>
+            <input id="rappel-sauvegarde" type="number" min="0" max="90" step="1" inputmode="numeric">
+            <span>jours sans sauvegarde (0 : jamais)</span>
+            <span id="statut-rappel" class="statut" aria-live="polite"></span>
           </div>
         </section>
         <section class="carte-options large" aria-labelledby="t-maj" data-icone="actualiser">
