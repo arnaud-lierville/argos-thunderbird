@@ -8,6 +8,10 @@ Rubriques : **Ajouté**, **Modifié**, **Corrigé**, **Retiré**, **Données** (
 
 ## [Non publié]
 
+## [1.0.0-rc.8] — 2026-12-03 (manifest 0.99.8)
+
+Plusieurs comptes, rappel de sauvegarde et passe de fiabilité. Format des données inchangé (2).
+
 ### Ajouté
 - Plusieurs comptes de messagerie (ex. académie et université) :
   - Options, nouvelle carte « Comptes » : pour chaque compte de Thunderbird, suivi dans « À classer », nom court et couleur. Les conversations déjà rattachées restent suivies sur tous les comptes.
