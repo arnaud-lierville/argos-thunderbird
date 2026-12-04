@@ -8,6 +8,10 @@ Rubriques : **Ajouté**, **Modifié**, **Corrigé**, **Retiré**, **Données** (
 
 ## [Non publié]
 
+## [1.0.0-rc.9] — 2026-12-04 (manifest 0.99.9)
+
+Apparence « Croquis », recherche étendue, archivage, domaine créé pendant le classement, champs masqués. Format des données inchangé (2).
+
 ### Ajouté
 - Archiver un dossier (« Archiver… » dans la fiche) : il quitte l'arbre, le tableau et la carte du domaine, les suggestions, Aujourd'hui et l'annuaire, et ses conversations ne sont plus suivies (une relance arrive dans « À classer »). Rien n'est effacé ; la recherche et la section « Archives » de la page du domaine le retrouvent, « Désarchiver » lui rend son état d'avant (actif, en veille ou clos).
 - Recherche étendue : dès 2 caractères, une vue « Recherche » regroupe dossiers (nom, champs, notes), domaines, conversations (objet, participants), personnes, établissements, documents et liens, mots surlignés. Sans tenir compte des accents ; tous les mots doivent être présents. Documents, liens et texte des mails : ceux déjà lus pendant la session, ou tous avec « Chercher aussi dans… ». Clavier : ↓ vers les résultats, Entrée, Échap.
