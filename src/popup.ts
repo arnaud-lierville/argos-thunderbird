@@ -6,6 +6,7 @@ import { envoyer, type Avis, type DomainesEtDossiers } from "./messages";
 import { ETATS_RATTACHEMENT, type EtatRattachement } from "./types";
 import { installerInfobulles } from "./ui";
 import { installerApparence } from "./apparence";
+import { afficherDomaineRapide } from "./domaine-rapide";
 
 installerInfobulles();
 installerApparence();
@@ -113,8 +114,40 @@ function calculerChoix(): void {
       });
     }
   }
+  // En dernier : créer un domaine sans quitter la fenêtre.
+  if (!nomDeDomaine) {
+    const nom = q.value.trim();
+    choix.push({
+      libelle: nom ? `+ Créer le domaine « ${nom} »…` : "+ Nouveau domaine…",
+      couleur: "transparent",
+      action: async () => creerDomaine(nom),
+    });
+  }
   selection = Math.min(selection, Math.max(choix.length - 1, 0));
   afficherChoix();
+}
+
+const zoneChoix = document.getElementById("choix") as HTMLElement;
+const zoneDomaine = document.getElementById("domaine") as HTMLElement;
+
+/** Le formulaire de domaine remplace la liste ; « Retour » y ramène, état conservé. */
+function creerDomaine(nom: string): void {
+  zoneChoix.hidden = true;
+  zoneDomaine.hidden = false;
+  afficherDomaineRapide(zoneDomaine, {
+    nom,
+    domaines: donnees.domaines,
+    annuler: () => {
+      zoneDomaine.hidden = true;
+      zoneChoix.hidden = false;
+      void envoyer<DomainesEtDossiers>({ type: "listerDomainesEtDossiers" }).then((d) => {
+        donnees = d;
+        calculerChoix();
+        q.focus();
+      }, console.error);
+    },
+    classer: rattacher,
+  });
 }
 
 function afficherChoix(): void {

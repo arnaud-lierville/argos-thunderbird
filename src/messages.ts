@@ -29,7 +29,7 @@ export interface DomaineSaisi {
 }
 
 /** Ce qu'on peut modifier sur un dossier depuis sa fiche. `valeurs` est fusionné champ par champ. */
-export type ModifsDossier = Partial<Pick<Dossier, "nom" | "etat" | "notes" | "valeurs">>;
+export type ModifsDossier = Partial<Pick<Dossier, "nom" | "etat" | "notes" | "valeurs" | "champsMasques">>;
 
 export type Requete =
   | { type: "infosMiseAJour" }
@@ -68,7 +68,7 @@ export type Requete =
   | { type: "ouvrirDansNavigateur"; url: string }
   | { type: "modifierReglages"; reglages: Partial<Reglages> }
   | { type: "importer"; contenu: unknown }
-  | { type: "creerDossier"; domaineId: string; nom: string; valeurs?: Record<string, string> }
+  | { type: "creerDossier"; domaineId: string; nom: string; valeurs?: Record<string, string>; champsMasques?: string[] }
   | { type: "modifierDossier"; dossierId: string; modifs: ModifsDossier }
   | { type: "changerEtat"; rattachementId: string; etat: EtatRattachement }
   | { type: "ouvrirMesDossiers" }

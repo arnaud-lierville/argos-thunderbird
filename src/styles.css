@@ -539,3 +539,15 @@ div.accueil-modele { cursor: default; }
 .liste-comptes input[type="color"] { width: 32px; height: 26px; padding: 0 2px; border: 1px solid var(--bord); border-radius: var(--rayon); background: var(--surface); }
 .liste-comptes input[type="text"] { width: 160px; font: inherit; padding: 4px 8px; border: 1px solid var(--bord); border-radius: var(--rayon); }
 .compte-adresse { font-size: 12px; color: var(--gris); }
+
+/* Domaine créé pendant un classement ; champs masqués d'un dossier */
+.cl-choix, .domaine-rapide { display: flex; flex-direction: column; gap: 10px; }
+.domaine-rapide :is(input, select) { font: inherit; padding: 6px 8px; border: 1px solid var(--bord); border-radius: var(--rayon); background: var(--surface); color: var(--texte); width: 100%; box-sizing: border-box; }
+.domaine-rapide .actions { display: flex; justify-content: flex-end; gap: 8px; }
+.nv-champ { display: flex; align-items: flex-start; gap: 6px; }
+.nv-champ > .saisie { flex: 1; min-width: 0; }
+.nv-masques { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; margin-top: 8px; }
+.choix-champs { margin-top: 6px; }
+.choix-champs summary { cursor: pointer; font-size: 12px; color: var(--gris); }
+.choix-champs-liste { display: flex; flex-wrap: wrap; gap: 6px 16px; margin-top: 6px; font-size: 13px; }
+.choix-champs-liste .aide { flex-basis: 100%; margin: 0; }

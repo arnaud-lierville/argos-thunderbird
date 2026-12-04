@@ -170,6 +170,7 @@
       <label class="saisie"><span>Nom</span><input id="nv-nom" required autocomplete="off"></label>
       <label class="saisie"><span>Domaine</span><select id="nv-domaine"></select></label>
       <div id="nv-champs" class="saisies"></div>
+      <div id="nv-masques" class="nv-masques" hidden></div>
       <p id="nv-erreur" class="conv-erreur" hidden></p>
       <div class="actions">
         <button type="button" id="nv-annuler" class="secondaire">Annuler</button>
@@ -181,17 +182,21 @@
     <form id="form-classer">
       <h2 id="cl-titre">Déplacer vers un autre dossier</h2>
       <p id="cl-sujet" class="aide"></p>
+      <div id="cl-choix" class="cl-choix">
       <label class="recherche">
         <span class="sr">Rechercher un dossier</span>
         <input id="cl-q" type="search" placeholder="Rechercher un dossier…" autocomplete="off">
       </label>
       <ul id="cl-liste" class="cl-liste"></ul>
+      </div>
       <fieldset id="cl-etats-bloc" class="etats" hidden>
         <legend>État</legend>
         <div id="cl-etats"></div>
       </fieldset>
-      <div class="actions">
+      <div id="cl-domaine" class="domaine-rapide" hidden></div>
+      <div class="actions" id="cl-actions">
         <button type="button" id="cl-annuler" class="secondaire">Annuler</button>
+        <button type="button" id="cl-nouveau-domaine" class="secondaire">+ Nouveau domaine</button>
         <button type="button" id="cl-nouveau" class="primaire">+ Nouveau dossier</button>
       </div>
     </form>

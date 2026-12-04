@@ -7,11 +7,14 @@
   <link rel="stylesheet" href="./src/styles.css">
 </head>
 <body class="popup">
+  <div id="choix" class="cl-choix">
   <label class="recherche">
     <span class="sr">Rechercher un dossier</span>
     <input id="q" type="search" placeholder="Rechercher un dossier…" autocomplete="off" autofocus>
   </label>
   <ul id="resultats" class="resultats" role="listbox" aria-label="Dossiers"></ul>
+  </div>
+  <div id="domaine" class="domaine-rapide" hidden></div>
   <fieldset class="etats">
     <legend>État</legend>
     <div id="etats"></div>

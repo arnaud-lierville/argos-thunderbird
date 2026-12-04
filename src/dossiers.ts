@@ -34,7 +34,8 @@ import { exporter, nomHorodate, telecharger } from "./sauvegarde";
 import { icone, type NomIcone } from "./icones";
 import { alerte, confirmer, installerInfobulles } from "./ui";
 import { appliquerApparence, installerApparence } from "./apparence";
-import { MODELES_DOMAINE, type ModeleDomaine } from "./modeles";
+import { MODELES_DOMAINE, PALETTE, type ModeleDomaine } from "./modeles";
+import { afficherDomaineRapide } from "./domaine-rapide";
 import { avecSuggestions } from "./suggestions";
 import { installerCroquis, marquerCroquis, poserCroquis, tracerCoche } from "./croquis";
 import { definirOuvertureLiens, editeurMarkdown, texteSansMarques } from "./editeur-markdown";
@@ -1284,7 +1285,8 @@ function afficherFiche(d: Dossier, convs: LigneConversation[]): void {
 
   // Champs propres au domaine, enregistrés au fil de la saisie.
   const champs = el("div", "champs souples");
-  for (const c of (dom?.champs ?? []).filter((x) => !x.masque)) {
+  const tousChamps = (dom?.champs ?? []).filter((x) => !x.masque);
+  for (const c of tousChamps.filter((x) => !d.champsMasques?.includes(x.id))) {
     const saisie = champSaisie(c, d.valeurs[c.id] ?? "");
     // Plusieurs cases (choix multiples, oui / non) : pas de <label> autour.
     const bloc = el(saisie.simple ? "label" : "div", `champ ${TAILLE_CHAMP[c.type]}`);
@@ -1294,6 +1296,7 @@ function afficherFiche(d: Dossier, convs: LigneConversation[]): void {
     if (note) bloc.append(note);
     champs.append(bloc);
   }
+  champs.hidden = !champs.childElementCount;
 
   const notes = editeurMarkdown(d.notes, {
     libelle: "Notes",
@@ -1303,6 +1306,7 @@ function afficherFiche(d: Dossier, convs: LigneConversation[]): void {
   contenu.replaceChildren(
     entete,
     champs,
+    ...(tousChamps.length ? [choixDesChamps(d, tousChamps)] : []),
     sectionRepliable("notes", "Notes", false, (corps, titre) => {
       corps.append(notes.element);
       // Repliée, la section montre le début des notes (sans les marques Markdown).
@@ -1323,6 +1327,45 @@ function afficherFiche(d: Dossier, convs: LigneConversation[]): void {
     sectionRepliable("documents", "Documents", false, (corps, titre) => remplirDocuments(d.id, corps, titre)),
     sectionRepliable("liens", "Liens", false, (corps, titre) => remplirLiens(d.id, corps, titre)),
   );
+}
+
+/** Dossier dont la liste « Champs… » est ouverte (elle le reste pendant qu'on coche). */
+let choixChampsOuvert: string | null = null;
+
+/** « Champs… » : choisir les champs du domaine affichés dans ce dossier (les valeurs sont gardées). */
+function choixDesChamps(d: Dossier, tous: ChampPropre[]): HTMLElement {
+  const masques = new Set((d.champsMasques ?? []).filter((id) => tous.some((c) => c.id === id)));
+  const details = el("details", "choix-champs");
+  details.open = choixChampsOuvert === d.id;
+  details.addEventListener("toggle", () => {
+    if (details.open) choixChampsOuvert = d.id;
+    else if (details.isConnected && choixChampsOuvert === d.id) choixChampsOuvert = null;
+  });
+  const n = masques.size;
+  details.append(el("summary", "", n ? `Champs… · ${n} masqué${n > 1 ? "s" : ""}` : "Champs…"));
+  const liste = el("div", "choix-champs-liste");
+  for (const c of tous) {
+    const l = el("label", "case");
+    const b = el("input");
+    b.type = "checkbox";
+    b.checked = !masques.has(c.id);
+    b.addEventListener("change", () => {
+      if (b.checked) masques.delete(c.id);
+      else masques.add(c.id);
+      void (async () => {
+        await viderEnAttente(); // une valeur en cours de frappe d'abord
+        await enregistrer(d.id, { champsMasques: [...masques] });
+        await afficherContenu();
+      })().catch(erreur);
+    });
+    l.append(b, document.createTextNode(c.echeance ? `${c.label} (échéance)` : c.label));
+    liste.append(l);
+  }
+  liste.append(
+    el("p", "aide", "Décocher un champ le cache dans ce dossier seulement ; sa valeur est gardée. Une échéance cachée ne remonte plus dans Aujourd'hui."),
+  );
+  details.append(liste);
+  return details;
 }
 
 // ---------------------------------------------------------------------------
@@ -3182,14 +3225,51 @@ let nvSaisies: { champ: ChampPropre; saisie: SaisieChamp }[] = [];
 function afficherChampsNouveau(): void {
   const dom = donnees.domaines.find((x) => x.id === nvDomaine.value);
   nvSaisies = (dom?.champs ?? []).filter((x) => !x.masque).map((champ) => ({ champ, saisie: champSaisie(champ, "") }));
+  nvMasques.clear();
   nvChamps.replaceChildren(
     ...nvSaisies.map(({ champ, saisie }) => {
+      const ligne = el("div", "nv-champ");
+      ligne.dataset.champ = champ.id;
       const l = el(saisie.simple ? "label" : "div", "saisie");
       l.append(el("span", "", champ.label), saisie.element);
       const note = noteDeSaisie(champ, saisie);
       if (note) l.append(note);
-      return l;
+      const masquer = avecIcone(el("button", "retirer"), "x", 14);
+      masquer.type = "button";
+      masquer.title = `Ne pas afficher « ${champ.label} » dans ce dossier (le domaine ne change pas)`;
+      masquer.setAttribute("aria-label", masquer.title);
+      masquer.addEventListener("click", () => {
+        nvMasques.add(champ.id);
+        majMasquesNouveau();
+      });
+      ligne.append(l, masquer);
+      return ligne;
     }),
+  );
+  majMasquesNouveau();
+}
+
+/** Champs cachés du dossier en cours de création. */
+const nvMasques = new Set<string>();
+
+function majMasquesNouveau(): void {
+  for (const ligne of nvChamps.querySelectorAll<HTMLElement>(".nv-champ")) ligne.hidden = nvMasques.has(ligne.dataset.champ ?? "");
+  const zone = document.getElementById("nv-masques") as HTMLElement;
+  zone.hidden = !nvMasques.size;
+  zone.replaceChildren(
+    el("span", "aide", `Champs masqués (${nvMasques.size}) :`),
+    ...nvSaisies
+      .filter(({ champ }) => nvMasques.has(champ.id))
+      .map(({ champ }) => {
+        const b = el("button", "filtre", `+ ${champ.label}`);
+        b.type = "button";
+        b.title = "Remettre ce champ";
+        b.addEventListener("click", () => {
+          nvMasques.delete(champ.id);
+          majMasquesNouveau();
+        });
+        return b;
+      }),
   );
 }
 
@@ -3233,7 +3313,7 @@ formNouveau.addEventListener("submit", async (ev) => {
     if (v) valeurs[champ.id] = v;
   }
   try {
-    const d = await envoyer<Dossier>({ type: "creerDossier", domaineId: nvDomaine.value, nom, valeurs });
+    const d = await envoyer<Dossier>({ type: "creerDossier", domaineId: nvDomaine.value, nom, valeurs, champsMasques: [...nvMasques] });
     if (apresCreation) await apresCreation(d);
     apresCreation = null;
     dlg.close();
@@ -3261,6 +3341,8 @@ function ouvrirDeplacer(l: LigneConversation): void {
   aDeplacer = l;
   aClasserDlg = null;
   clTitre.textContent = "Déplacer vers un autre dossier";
+  montrerDomaineRapide(false);
+  clNouveauDomaine.hidden = true;
   clSujet.textContent = `« ${l.conversation.sujet || "(sans objet)"} » — actuellement dans ${l.domaine?.nom ?? ""} › ${l.dossier?.nom ?? ""}`;
   clEtatsBloc.hidden = true;
   clQ.value = "";
@@ -3279,6 +3361,8 @@ function ouvrirClasser(
   aDeplacer = null;
   aClasserDlg = { ids, etat, apres };
   clTitre.textContent = "Classer dans un dossier";
+  montrerDomaineRapide(false);
+  clNouveauDomaine.hidden = false;
   clSujet.textContent = description;
   clEtatsBloc.hidden = false;
   afficherEtatsClasser();
@@ -3376,6 +3460,45 @@ async function deplacerVers(l: LigneConversation, dossierId: string): Promise<vo
   await afficherContenu();
 }
 
+const clChoix = document.getElementById("cl-choix") as HTMLElement;
+const clDomaine = document.getElementById("cl-domaine") as HTMLElement;
+const clNouveauDomaine = document.getElementById("cl-nouveau-domaine") as HTMLButtonElement;
+
+/** Dans « Classer… » : le formulaire de domaine à la place de la liste, ou l'inverse. */
+function montrerDomaineRapide(oui: boolean): void {
+  clChoix.hidden = oui;
+  clDomaine.hidden = !oui;
+  (document.getElementById("cl-actions") as HTMLElement).hidden = oui;
+}
+
+async function relireDomaines(): Promise<void> {
+  donnees = await envoyer<DomainesEtDossiers>({ type: "listerDomainesEtDossiers" });
+  afficherArbre();
+}
+
+clNouveauDomaine.addEventListener("click", () => {
+  const c = aClasserDlg;
+  if (!c) return;
+  montrerDomaineRapide(true);
+  afficherDomaineRapide(clDomaine, {
+    nom: clQ.value.trim(),
+    domaines: donnees.domaines,
+    annuler: () => {
+      montrerDomaineRapide(false);
+      void relireDomaines()
+        .then(() => {
+          afficherChoixDeplacer();
+          clQ.focus();
+        })
+        .catch(erreur);
+    },
+    classer: async (dossierId) => {
+      await relireDomaines(); // le nom du nouveau domaine, pour l'arbre et le message
+      await classerVers(c, dossierId);
+    },
+  });
+});
+
 async function classerVers(c: NonNullable<typeof aClasserDlg>, dossierId: string): Promise<void> {
   const bilan = await envoyer<BilanClassement>({ type: "classer", headerMessageIds: c.ids, dossierId, etat: c.etat });
   dlgDeplacer.close();
@@ -3421,16 +3544,6 @@ dlgDeplacer.addEventListener("close", () => {
 // Formulaire « Domaine » (création et modification)
 // ---------------------------------------------------------------------------
 
-const PALETTE = [
-  { couleur: "#1d6fd8", nom: "Bleu" },
-  { couleur: "#c2410c", nom: "Orange" },
-  { couleur: "#7c3aed", nom: "Violet" },
-  { couleur: "#15803d", nom: "Vert" },
-  { couleur: "#be123c", nom: "Framboise" },
-  { couleur: "#0e7490", nom: "Bleu canard" },
-  { couleur: "#a16207", nom: "Ocre" },
-  { couleur: "#4b5563", nom: "Gris" },
-];
 const TYPES_CHAMP: { id: ChampPropre["type"]; label: string }[] = [
   { id: "texte", label: "Texte" },
   { id: "texte_long", label: "Texte long" },

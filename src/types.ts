@@ -69,6 +69,8 @@ export interface Dossier {
   etat: EtatDossier;
   valeurs: Record<string, string>;
   notes: string;
+  /** Champs du domaine cachés dans ce dossier (identifiants) ; leurs valeurs sont gardées. */
+  champsMasques?: string[];
   /** Adresses retirées de la liste des protagonistes de ce dossier (minuscules). */
   adressesRetirees?: string[];
   creeLe: string;

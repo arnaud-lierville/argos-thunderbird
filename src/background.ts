@@ -358,6 +358,8 @@ async function echeances(delai: number): Promise<LigneEcheance[]> {
     const domaine = domaines.get(dossier.domaineId);
     if (!domaine || dossier.etat === "clos") continue;
     for (const c of domaine.champs.filter((x) => x.type === "date" && x.echeance && !x.masque)) {
+      // Champ caché dans ce dossier : sa date y serait introuvable.
+      if (dossier.champsMasques?.includes(c.id)) continue;
       const date = dossier.valeurs[c.id] ?? "";
       const m = date.match(/^(\d{4})-(\d{2})-(\d{2})$/);
       if (!m) continue;
@@ -1746,6 +1748,7 @@ async function traiter(req: Requete, sender: { tab?: { id: number } }): Promise<
         nom: req.nom.trim(),
         etat: "actif",
         valeurs: req.valeurs ?? {},
+        ...(req.champsMasques?.length ? { champsMasques: [...new Set(req.champsMasques)] } : {}),
         notes: "",
         creeLe: maintenant,
         modifieLe: maintenant,
@@ -1764,6 +1767,10 @@ async function traiter(req: Requete, sender: { tab?: { id: number } }): Promise<
       if (m.etat && ["actif", "veille", "clos"].includes(m.etat)) d.etat = m.etat;
       if (m.notes !== undefined) d.notes = m.notes;
       if (m.valeurs) d.valeurs = { ...d.valeurs, ...m.valeurs };
+      if (m.champsMasques) {
+        if (m.champsMasques.length) d.champsMasques = [...new Set(m.champsMasques)];
+        else delete d.champsMasques;
+      }
       d.modifieLe = new Date().toISOString();
       await put("dossiers", d);
       return d;

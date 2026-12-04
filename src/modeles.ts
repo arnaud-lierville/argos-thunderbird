@@ -18,6 +18,18 @@ export interface ModeleDomaine {
   })[];
 }
 
+/** Couleurs proposées pour un domaine. */
+export const PALETTE = [
+  { couleur: "#1d6fd8", nom: "Bleu" },
+  { couleur: "#c2410c", nom: "Orange" },
+  { couleur: "#7c3aed", nom: "Violet" },
+  { couleur: "#15803d", nom: "Vert" },
+  { couleur: "#be123c", nom: "Framboise" },
+  { couleur: "#0e7490", nom: "Bleu canard" },
+  { couleur: "#a16207", nom: "Ocre" },
+  { couleur: "#4b5563", nom: "Gris" },
+];
+
 export const MODELES_DOMAINE: ModeleDomaine[] = [
   {
     id: "rpdm2",
