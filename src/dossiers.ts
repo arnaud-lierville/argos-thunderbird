@@ -36,6 +36,7 @@ import { alerte, confirmer, installerInfobulles } from "./ui";
 import { appliquerApparence, installerApparence } from "./apparence";
 import { MODELES_DOMAINE, type ModeleDomaine } from "./modeles";
 import { avecSuggestions } from "./suggestions";
+import { installerCroquis, marquerCroquis, poserCroquis, tracerCoche } from "./croquis";
 import { definirOuvertureLiens, editeurMarkdown, texteSansMarques } from "./editeur-markdown";
 import { afficherOptions, enregistrerOptionsEnAttente, optionsAffichees, rafraichirMisesAJour } from "./vue-options";
 import {
@@ -127,6 +128,9 @@ function el<K extends keyof HTMLElementTagNameMap>(tag: K, cls = "", txt = ""): 
 // Mise en forme
 // ---------------------------------------------------------------------------
 
+/** Échéance « proche », surlignée dans l'apparence Croquis (d'aujourd'hui à ce nombre de jours). */
+const ECHEANCE_PROCHE_JOURS = 3;
+
 /** Vue Aujourd'hui : dates « échéance » des dossiers, de la plus proche à la plus lointaine. */
 function listeEcheances(lignes: LigneEcheance[]): HTMLElement {
   if (!lignes.length) return el("p", "vide", "Aucune échéance proche.");
@@ -139,9 +143,13 @@ function listeEcheances(lignes: LigneEcheance[]): HTMLElement {
     pastille.style.background = l.domaine.couleur;
     const quand =
       l.jours === 0 ? "aujourd'hui" : l.jours > 0 ? `dans ${l.jours} j` : `dépassée de ${-l.jours} j`;
+    const caseQuand = el("span", l.jours < 0 ? "echeance-quand fort" : "echeance-quand");
+    const texteQuand = el("span", "", quand);
+    if (l.jours >= 0 && l.jours <= ECHEANCE_PROCHE_JOURS) marquerCroquis(texteQuand, "surligne", `${l.dossier.id}:${l.champ}`);
+    caseQuand.append(texteQuand);
     li.append(
       el("span", "echeance-date", new Date(`${l.date}T12:00`).toLocaleDateString("fr-FR", { weekday: "short", day: "numeric", month: "short" })),
-      el("span", l.jours < 0 ? "echeance-quand fort" : "echeance-quand", quand),
+      caseQuand,
       pastille,
       nom,
       el("span", "aide", `${l.domaine.nom} · ${l.champ}`),
@@ -246,7 +254,7 @@ function ligneConversation(l: LigneConversation, opts: { dossier: boolean; relan
     const b = el("button", e.id === l.etat ? "etat actif" : "etat", e.label);
     b.setAttribute("aria-pressed", String(e.id === l.etat));
     b.dataset.etat = e.id;
-    b.addEventListener("click", () => changerEtat(l, e.id));
+    b.addEventListener("click", () => changerEtat(l, e.id, b));
     etats.append(b);
   }
   bas.append(etats);
@@ -461,9 +469,11 @@ async function afficherFil(l: LigneConversation, fil: HTMLElement): Promise<void
   fil.replaceChildren(ol);
 }
 
-async function changerEtat(l: LigneConversation, etat: EtatRattachement): Promise<void> {
+async function changerEtat(l: LigneConversation, etat: EtatRattachement, bouton: HTMLElement): Promise<void> {
   if (etat === l.etat) return;
   await envoyer({ type: "changerEtat", rattachementId: l.id, etat });
+  // Croquis : la coche se trace avant que la ligne ne soit redessinée (ou ne quitte la vue).
+  if (etat === "fait") await tracerCoche(bouton);
   await afficherContenu();
 }
 
@@ -971,8 +981,12 @@ function afficherArbre(): void {
       if (t && !d.nom.toLowerCase().includes(t)) continue;
       // Les dossiers clos n'apparaissent que dans une recherche (ou s'ils sont ouverts).
       if (d.etat === "clos" && !t && selection !== d.id) continue;
-      const cls = ["noeud", "dossier", d.etat, selection === d.id ? "actif" : ""].join(" ").trim();
-      const b = el("button", cls, d.nom);
+      // La classe « actif » désigne le nœud sélectionné : pas l'état « actif » du dossier.
+      const cls = ["noeud", "dossier", d.etat === "actif" ? "" : d.etat, selection === d.id ? "actif" : ""].filter(Boolean).join(" ");
+      const b = el("button", cls);
+      const nomDossierArbre = el("span", "", d.nom);
+      if (selection === d.id) marquerCroquis(nomDossierArbre, "souligne", d.id);
+      b.append(nomDossierArbre);
       if (d.etat !== "actif") b.append(el("span", "noeud-etat", d.etat === "clos" ? "clos" : "en veille"));
       b.addEventListener("click", () => choisir(d.id));
       items.push(b);
@@ -983,9 +997,20 @@ function afficherArbre(): void {
   ajout.addEventListener("click", () => ouvrirDomaine());
   items.push(ajout);
   arbre.replaceChildren(...items);
+  poserCroquis(arbre);
 }
 
+/** Dessine la vue choisie, puis repose les annotations de l'apparence Croquis. */
 async function afficherContenu(): Promise<void> {
+  try {
+    await dessinerContenu();
+  } finally {
+    poserCroquis(contenu);
+    if (selection === OPTIONS) poserCroquis(arbre); // remplacé par le sommaire : retire les traits
+  }
+}
+
+async function dessinerContenu(): Promise<void> {
   const monTour = ++tour;
   carteActive?.detruire();
   carteActive = null;
@@ -1046,7 +1071,7 @@ async function afficherContenu(): Promise<void> {
     return;
   }
   if (selection === A_CLASSER) {
-    if (!vueAClasser) contenu.replaceChildren(el("h1", "", "À classer"), el("p", "vide", "Lecture des mails récents…"));
+    if (!vueAClasser) contenu.replaceChildren(el("h1", "titre-manuscrit", "À classer"), el("p", "vide", "Lecture des mails récents…"));
     await chargerAClasser();
     if (monTour !== tour) return;
     afficherAClasser();
@@ -1061,7 +1086,7 @@ async function afficherContenu(): Promise<void> {
     const aTraiter = vue.aTraiter.filter(duCompte);
     const relances = vue.relances.filter(duCompte);
     contenu.replaceChildren(
-      el("h1", "", "Aujourd'hui"),
+      el("h1", "titre-manuscrit", "Aujourd'hui"),
       ...(vue.rappelSauvegarde ? [rappelSauvegarde(vue.rappelSauvegarde.derniere)] : []),
       infoAClasser(),
       ...barreComptes(() => void afficherContenu().catch(erreur)),
@@ -1094,6 +1119,17 @@ async function afficherContenu(): Promise<void> {
   afficherFiche(d, convs);
 }
 
+/** Nombre de conversations à traiter d'un dossier (entouré dans l'apparence Croquis). */
+function celluleATraiter(r: ResumeDossier): HTMLElement {
+  const td = el("td", r.aTraiter ? "nombre fort" : "nombre");
+  const nombre = el("span", "", String(r.aTraiter));
+  if (r.aTraiter) marquerCroquis(nombre, "entoure", r.dossier.id);
+  const ancre = el("span", "croquis-ancre");
+  ancre.append(nombre);
+  td.append(ancre);
+  return td;
+}
+
 /** Vue d'ensemble d'un domaine : ses dossiers, avec ce qui reste à traiter. */
 /** Titre de section (h2) avec un bouton d'action à sa droite. */
 function titreAvecAction(titre: string, action: string, surClic: () => void): HTMLElement {
@@ -1122,7 +1158,7 @@ function afficherDomaine(domaineId: string, resume: ResumeDossier[], aAttribuer:
   statut.id = "statut";
   statut.setAttribute("aria-live", "polite");
   const ligneTitre = el("div", "ligne-titre");
-  ligneTitre.append(el("h1", "", dom.nom), modifier, supprimer, statut);
+  ligneTitre.append(el("h1", "titre-manuscrit", dom.nom), modifier, supprimer, statut);
   entete.append(sur, ligneTitre);
 
   // Description libre du domaine, enregistrée au fil de la saisie.
@@ -1166,7 +1202,7 @@ function afficherDomaine(domaineId: string, resume: ResumeDossier[], aAttribuer:
       tr.append(
         tdNom,
         el("td", "", etat),
-        el("td", r.aTraiter ? "nombre fort" : "nombre", String(r.aTraiter)),
+        celluleATraiter(r),
         el("td", "nombre", String(r.enAttente)),
         el("td", "nombre", String(r.total)),
       );
@@ -3056,7 +3092,7 @@ function afficherAClasser(): void {
   for (const c of [...cochesAClasser]) if (!fils.some((g) => g.cle === c)) cochesAClasser.delete(c);
 
   const elements: HTMLElement[] = [
-    el("h1", "", "À classer"),
+    el("h1", "titre-manuscrit", "À classer"),
     el(
       "p",
       "aide",
@@ -4414,6 +4450,7 @@ messenger.runtime.onMessage.addListener((m: Avis) => {
 
 installerInfobulles();
 installerApparence();
+installerCroquis(arbre, contenu);
 definirOuvertureLiens((url) => void envoyer({ type: "ouvrirDansNavigateur", url }).catch(erreur));
 charger().then(afficherFicheDemandee).catch(erreur);
 

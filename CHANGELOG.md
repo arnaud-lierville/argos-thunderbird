@@ -8,6 +8,13 @@ Rubriques : **Ajouté**, **Modifié**, **Corrigé**, **Retiré**, **Données** (
 
 ## [Non publié]
 
+### Ajouté
+- Quatrième apparence, « Croquis » : l'application moderne avec quelques touches dessinées à la main (titres de domaines manuscrits, cadres des champs, boutons et cartes tracés à la main, dossier sélectionné souligné, « à traiter » entouré, échéance proche surlignée, coche tracée quand une conversation passe à Fait). Sans animation si le système le demande ; clair seulement. Police Caveat (SIL OFL 1.1) et `rough-notation` (MIT), incluses dans l'extension.
+
+### Corrigé
+- Arbre : les dossiers à l'état « actif » ne paraissent plus tous sélectionnés.
+- Aujourd'hui : plus de barre vide quand il n'y a rien à classer. Notes : la barre d'outils ne s'affiche qu'en saisie.
+
 ## [1.0.0-rc.8] — 2026-12-03 (manifest 0.99.8)
 
 Plusieurs comptes, rappel de sauvegarde et passe de fiabilité. Format des données inchangé (2).

@@ -1,11 +1,12 @@
 // Modèle de données d'Argos (voir la spec, section « Modèle de données »).
 
 /** Apparence de l'interface (réglage « Apparence » de la page Options). */
-export type Apparence = "native" | "dsfr" | "moderne";
+export type Apparence = "native" | "dsfr" | "moderne" | "croquis";
 export const APPARENCES: { id: Apparence; label: string; aide: string }[] = [
   { id: "native", label: "Native Thunderbird", aide: "Sobre et dense, dans le style de Thunderbird. Suit le mode sombre du système." },
   { id: "dsfr", label: "Inspirée du DSFR", aide: "Couleurs et composants du Système de design de l'État (sans Marianne ni bloc-marque)." },
   { id: "moderne", label: "Application moderne", aide: "Plus aérée : cartes, pastilles colorées, police Inter." },
+  { id: "croquis", label: "Croquis", aide: "L'application moderne, avec quelques traits dessinés à la main : compteurs entourés, échéances surlignées." },
 ];
 export const APPARENCE_DEFAUT: Apparence = "native";
 

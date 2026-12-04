@@ -1,11 +1,11 @@
 /*
  * Apparences d'Argos (réglage « Apparence » de la page Options), appliquées par
- * l'attribut data-theme de <html> : "native" (par défaut), "dsfr", "moderne".
+ * l'attribut data-theme de <html> : "native" (par défaut), "dsfr", "moderne", "croquis".
  * Toutes les couleurs, polices, tailles et rayons de styles.css viennent de ces variables.
  * Les polices sont incluses dans l'extension (sous-ensemble latin) : rien n'est téléchargé.
  */
 
-/* Inter et Source Sans 3 : SIL Open Font License 1.1 (fichiers de @fontsource-variable). */
+/* Inter, Source Sans 3 et Caveat : SIL Open Font License 1.1 (fichiers de @fontsource-variable). */
 @font-face {
   font-family: "Inter Variable";
   font-style: normal;
@@ -19,6 +19,13 @@
   font-display: swap;
   font-weight: 200 900;
   src: url("../node_modules/@fontsource-variable/source-sans-3/files/source-sans-3-latin-wght-normal.woff2") format("woff2-variations");
+}
+@font-face {
+  font-family: "Caveat Variable";
+  font-style: normal;
+  font-display: swap;
+  font-weight: 400 700;
+  src: url("../node_modules/@fontsource-variable/caveat/files/caveat-latin-wght-normal.woff2") format("woff2-variations");
 }
 
 /* --- Native Thunderbird (par défaut) ------------------------------------------------- */
@@ -139,8 +146,8 @@
 [data-theme="dsfr"] .etat.actif { text-transform: uppercase; font-size: 12px; font-weight: 700; letter-spacing: .02em; }
 [data-theme="dsfr"] .secondaire { border-color: var(--accent); color: var(--accent); font-weight: 600; }
 
-/* --- Application moderne ------------------------------------------------------------- */
-:root[data-theme="moderne"] {
+/* --- Application moderne (variables reprises par Croquis) ------------------------------------------------------------- */
+:root[data-theme="moderne"], :root[data-theme="croquis"] {
   --police: "Inter Variable", system-ui, sans-serif;
   --taille: 14px;
   --titre: 26px;
@@ -183,3 +190,94 @@
 [data-theme="moderne"] .contenu h2 { text-transform: none; letter-spacing: 0; font-size: 15px; color: var(--texte); }
 [data-theme="moderne"] .champs, [data-theme="moderne"] .convs, [data-theme="moderne"] .resume { box-shadow: none; }
 [data-theme="moderne"] .etat.actif[data-etat]::before { content: ""; width: 6px; height: 6px; border-radius: 50%; background: currentColor; }
+
+/* --- Croquis ------------------------------------------------------------------------- */
+/* Les variables de « moderne », plus quelques touches dessinées à la main. Clair seulement.
+   Caveat pour les titres de domaines et quelques libellés ; le reste en Inter. */
+:root[data-theme="croquis"] {
+  --police-main: "Caveat Variable", "Inter Variable", cursive;
+  /* Couleurs rabattues : encre, ardoise, terre ; le papier reste presque blanc. */
+  --texte: #2F3440;
+  --gris: #646875;
+  --bord: #A3A6AE;
+  --ligne: #E7E5E0;
+  --fond: #FAF9F6;
+  --surface-2: #F5F3EE;
+  --accent: #475A80;
+  --accent-fort: #36466A;
+  --accent-fond: #EDF0F5;
+  --surligneur: #F3E7B3;
+  --danger: #96494A;
+  --danger-fort: #7A393A;
+  --danger-fond: #F7EBEA;
+  --attention: #7D5B2A;
+  --attention-fond: #F7F0E2;
+  --e-traiter: #8F4546;   --e-traiter-fond: #F5E6E4;
+  --e-attente: #7A5A2A;   --e-attente-fond: #F5EDDB;
+  --e-info: #46597D;      --e-info-fond: #E8EDF4;
+  --e-fait: #456650;      --e-fait-fond: #E6EEE6;
+  --violet: #6B5680;      --violet-fond: #EFEAF3;
+  --infobulle: #2F3440;
+  accent-color: var(--accent);
+  --ombre: none;
+  /* Contours irréguliers : pas dans --rayon, qui sert aussi à composer d'autres rayons. */
+  --contour: 14px 10px 16px 9px / 9px 15px 10px 14px;
+  --carte-1: url("./cadres/carte-1.svg");
+  --carte-2: url("./cadres/carte-2.svg");
+  --carte-3: url("./cadres/carte-3.svg");
+  --trait-1: url("./cadres/trait-1.svg");
+  --trait-2: url("./cadres/trait-2.svg");
+  --trait-3: url("./cadres/trait-3.svg");
+  --accent-1: url("./cadres/accent-1.svg");
+  --accent-2: url("./cadres/accent-2.svg");
+  --accent-3: url("./cadres/accent-3.svg");
+  --danger-1: url("./cadres/danger-1.svg");
+  --danger-2: url("./cadres/danger-2.svg");
+  --danger-3: url("./cadres/danger-3.svg");
+  --contour-pilule: 18px 13px 20px 12px / 13px 19px 12px 18px;
+}
+[data-theme="croquis"] .barre { background: transparent; border-bottom: 0; }
+[data-theme="croquis"] .noeud { color: var(--texte); }
+[data-theme="croquis"] .noeud:is(.ajout, .ajout-dossier) { color: var(--accent); }
+[data-theme="croquis"] .noeud:is(.veille, .clos) { color: var(--gris); }
+/* Couleurs des domaines (données de l'utilisateur) : seulement adoucies à l'affichage. */
+[data-theme="croquis"] :is(.pastille, .surtitre) { filter: saturate(.55); }
+[data-theme="croquis"] .arbre { border-right: 0; }
+[data-theme="croquis"] .noeud.actif { background: none; color: var(--accent); }
+[data-theme="croquis"] .contenu h2 { text-transform: none; letter-spacing: 0; font-size: 15px; color: var(--texte); }
+[data-theme="croquis"] .titre-manuscrit, [data-theme="croquis"] .surtitre,
+[data-theme="croquis"] .noeud.domaine, [data-theme="croquis"] .noeud .compteur { font-family: var(--police-main); font-weight: 700; }
+[data-theme="croquis"] .contenu .titre-manuscrit { font-size: 36px; line-height: 1.1; }
+[data-theme="croquis"] .surtitre, [data-theme="croquis"] .noeud.domaine { font-size: 21px; line-height: 1.1; text-transform: none; letter-spacing: 0; }
+[data-theme="croquis"] .noeud .compteur { font-size: 16px; }
+/* Cadres dessinés (scripts/cadres-croquis.mjs), en border-image : ils suivent la taille de l'élément.
+   --cadre (champs, boutons), --cadre-carte (plus léger) et --cadre-actif (accent) : trois tracés, répartis selon la position. */
+[data-theme="croquis"] * { --cadre: var(--trait-1); --cadre-carte: var(--carte-1); --cadre-actif: var(--accent-1); --cadre-danger: var(--danger-1); }
+[data-theme="croquis"] :nth-child(3n + 2) { --cadre: var(--trait-2); --cadre-carte: var(--carte-2); --cadre-actif: var(--accent-2); --cadre-danger: var(--danger-2); }
+[data-theme="croquis"] :nth-child(3n) { --cadre: var(--trait-3); --cadre-carte: var(--carte-3); --cadre-actif: var(--accent-3); --cadre-danger: var(--danger-3); }
+:root[data-theme="croquis"] :is(input:not([type="checkbox"], [type="radio"], [type="color"], [type="file"]), select, textarea, .secondaire, .danger, .segments, .md-rendu, .fil-contenu),
+:root[data-theme="croquis"] :is(.convs, .champs, .resume, .docs-liste, .doc-tuile, .carte-options, .echeances li, .cl-liste, .dialogue, .accueil-theme, .accueil-modele, .accueil-atouts li, .accueil-recap li, .accueil-apercu-conv, .apparence) {
+  border: 2px solid transparent;
+  border-radius: 9px;
+  border-image: var(--cadre) 18 / 9px / 2px stretch;
+}
+:root[data-theme="croquis"] :is(.convs, .champs, .resume, .docs-liste, .doc-tuile, .carte-options, .echeances li, .cl-liste, .dialogue, .accueil-theme, .accueil-modele, .accueil-atouts li, .accueil-recap li, .accueil-apercu-conv, .apparence, .md-rendu, .fil-contenu):not(#_) { border-image-source: var(--cadre-carte); }
+:root[data-theme="croquis"] :is(.convs, .champs, .resume, .docs-liste, .carte-options, .dialogue) { border-image-width: 12px; }
+:root[data-theme="croquis"] :is(input:not([type="checkbox"], [type="radio"], [type="color"], [type="file"]), select, textarea):focus { border-image-source: var(--cadre-actif); outline: 2px solid var(--accent-fond); outline-offset: 2px; }
+:root[data-theme="croquis"] :is(.accueil-theme.actif, .accueil-modele.coche, .apparence:has(input:checked), .doc-tuile:hover, .secondaire:hover:not(:disabled)):not(#_) { border-image-source: var(--cadre-actif); }
+:root[data-theme="croquis"] button.danger { border-image-source: var(--cadre-danger); }
+:root[data-theme="croquis"] .primaire { border-radius: var(--contour); }
+[data-theme="croquis"] :is(.etat, .filtre, .suggestion, .marque, .pastille-compte, .noeud .compteur) { border-radius: var(--contour-pilule); }
+[data-theme="croquis"] .resume { border-collapse: separate; border-spacing: 0; }
+/* Ancres des traits (voir croquis.ts). */
+[data-theme="croquis"] :is(.croquis-ancre, .echeance-quand, .noeud.dossier) { position: relative; }
+.croquis-ancre { display: inline-block; }
+[data-theme="croquis"] .rough-annotation { color: var(--accent); }
+[data-theme="croquis"] .resume .rough-annotation { color: var(--e-traiter); }
+[data-theme="croquis"] .echeances .rough-annotation { color: var(--surligneur); }
+/* Coche d'une conversation qui passe à « Fait ». */
+.croquis-coche { width: 18px; height: 18px; margin-left: 4px; vertical-align: -4px; overflow: visible; }
+.croquis-coche path { fill: none; stroke: var(--e-fait); stroke-width: 3; stroke-linecap: round; stroke-linejoin: round; stroke-dasharray: 1; animation: croquis-coche .35s ease-out both; }
+@keyframes croquis-coche { from { stroke-dashoffset: 1; } to { stroke-dashoffset: 0; } }
+@media (prefers-reduced-motion: reduce) { .croquis-coche path { animation: none; } }
+[data-theme="croquis"] .resume tbody tr:first-child td { border-top: 0; }
