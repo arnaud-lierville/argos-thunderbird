@@ -1,0 +1,59 @@
+/* Mise en page du site de présentation. Couleurs, polices et rayons : variables de themes.css
+   (les apparences d'Argos), choisies par le visiteur. */
+* { box-sizing: border-box; }
+body { margin: 0; font-family: var(--police); font-size: calc(var(--taille) + 2px); line-height: 1.55; color: var(--texte); background: var(--fond); }
+a { color: var(--accent); }
+.entete { position: sticky; top: 0; z-index: 2; display: flex; align-items: center; gap: 20px; flex-wrap: wrap; padding: 12px 24px; background: var(--surface); border-bottom: 1px solid var(--ligne); }
+.marque { font-weight: 700; font-size: 20px; color: var(--texte); text-decoration: none; }
+[data-theme="croquis"] .marque { font-family: var(--police-main); font-size: 28px; }
+.entete nav { display: flex; gap: 4px; flex-wrap: wrap; flex: 1; }
+.entete nav a { padding: 6px 10px; border-radius: var(--rayon); color: var(--texte); text-decoration: none; }
+.entete nav a:hover { background: var(--surface-2); }
+.entete nav a[aria-current="page"] { background: var(--accent-fond); color: var(--accent); font-weight: 600; }
+.apparences { display: flex; gap: 4px; }
+.apparences button { height: var(--h-petit); padding: 0 10px; border: 1px solid var(--bord); border-radius: var(--rayon-pilule); background: var(--surface); color: var(--texte); font: inherit; font-size: 13px; cursor: pointer; }
+.apparences button[aria-pressed="true"] { border-color: var(--accent); background: var(--accent-fond); color: var(--accent); font-weight: 600; }
+main { max-width: 980px; margin: 0 auto; padding: 32px 24px 48px; }
+h1 { font-size: calc(var(--titre) + 8px); line-height: 1.2; margin: 0 0 16px; }
+[data-theme="croquis"] h1 { font-family: var(--police-main); font-size: 48px; }
+h2 { font-size: 20px; margin: 32px 0 8px; }
+.chapeau { font-size: 1.15em; color: var(--texte); }
+.note, .telecharger span { color: var(--gris); }
+.telecharger { display: flex; align-items: center; gap: 16px; flex-wrap: wrap; margin: 20px 0; }
+.bouton { display: inline-block; padding: 10px 20px; border-radius: var(--rayon); background: var(--accent); color: var(--sur-accent); font-weight: 600; text-decoration: none; }
+.bouton:hover { background: var(--accent-fort); }
+[data-theme="croquis"] .bouton { border-radius: var(--contour); }
+.capture { margin: 28px 0; }
+.capture img { display: block; width: 100%; height: auto; border: 1px solid var(--ligne); border-radius: var(--rayon-grand); box-shadow: var(--ombre-menu); background: var(--surface); }
+.capture figcaption { margin-top: 8px; font-size: 14px; color: var(--gris); text-align: center; }
+.atouts { display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 16px; margin: 32px 0; }
+.atouts article { padding: 16px; background: var(--surface); border: 1px solid var(--ligne); border-radius: var(--rayon-grand); }
+[data-theme="croquis"] .atouts article { border: 2px solid transparent; border-image: var(--carte-1) 18 / 12px / 2px stretch; }
+.atouts h2 { margin: 0 0 6px; font-size: 16px; }
+.atouts p { margin: 0; font-size: 15px; color: var(--gris); }
+.etapes li { margin-bottom: 10px; }
+.avertissement { padding: 10px 14px; border-left: 4px solid var(--attention); background: var(--attention-fond); border-radius: var(--rayon); }
+code { padding: 1px 5px; border-radius: var(--rayon); background: var(--surface-2); font-size: .9em; }
+.journal h2 { font-size: 18px; padding-top: 16px; border-top: 1px solid var(--ligne); }
+.journal h3 { font-size: 15px; margin: 16px 0 4px; color: var(--gris); }
+.journal li { margin-bottom: 4px; }
+footer { max-width: 980px; margin: 0 auto; padding: 16px 24px 40px; font-size: 14px; color: var(--gris); border-top: 1px solid var(--ligne); }
+@media (max-width: 700px) { .entete { padding: 10px 16px; } main { padding: 24px 16px; } }
+
+/* Annonce du premier passage : cercle, flèche et mot manuscrit autour des boutons d'apparence */
+.apparences { position: relative; }
+.annonce-apparences { position: absolute; top: -14px; left: -14px; pointer-events: none; transition: opacity .5s; }
+.annonce-apparences.sortie { opacity: 0; }
+.annonce-apparences svg { display: block; overflow: visible; }
+.annonce-apparences path { fill: none; stroke: var(--accent); stroke-width: 2.4; stroke-linecap: round; stroke-linejoin: round; stroke-dasharray: 1; stroke-dashoffset: 1; }
+.annonce-cercle { animation: annonce-trace .8s ease-out .4s forwards; }
+.annonce-fleche { animation: annonce-trace .4s ease-out 1.2s forwards; }
+.annonce-fleche.pointe { animation-delay: 1.55s; animation-duration: .15s; }
+.annonce-texte { position: absolute; left: -96px; bottom: -6px; font-family: "Caveat Variable", cursive; font-size: 24px; font-weight: 700; color: var(--accent); white-space: nowrap; opacity: 0; animation: annonce-texte .4s ease-out 1.5s forwards; }
+@keyframes annonce-trace { to { stroke-dashoffset: 0; } }
+@keyframes annonce-texte { to { opacity: 1; } }
+@media (prefers-reduced-motion: reduce) {
+  .annonce-apparences path { animation: none; stroke-dashoffset: 0; }
+  .annonce-texte { animation: none; opacity: 1; }
+}
+@media (max-width: 700px) { .annonce-fleche, .annonce-texte { display: none; } }

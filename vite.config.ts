@@ -1,5 +1,6 @@
 import { defineConfig } from "vite";
 import { resolve } from "node:path";
+import { readFileSync } from "node:fs";
 
 // Build principal : script d'arrière-plan + pages (popup, onglet « Mes dossiers »).
 // Le script du bandeau est construit à part (vite.banner.config.ts) car un script
@@ -7,6 +8,16 @@ import { resolve } from "node:path";
 export default defineConfig({
   base: "./",
   plugins: [
+    {
+      // Licence d'Argos et licences des composants inclus : jointes à l'extension (la licence des
+      // polices, OFL, exige que son texte accompagne les fichiers).
+      name: "licences",
+      generateBundle() {
+        for (const [source, nom] of [["LICENSE", "LICENSE.txt"], ["LICENCES-TIERS.md", "LICENCES-TIERS.md"]]) {
+          this.emitFile({ type: "asset", fileName: nom, source: readFileSync(resolve(__dirname, source), "utf8") });
+        }
+      },
+    },
     {
       // KaTeX déclare chaque police en woff2, woff et ttf : Thunderbird lit le woff2, on ne garde que lui
       // (≈ 300 Ko au lieu de 1,1 Mo dans l'extension).

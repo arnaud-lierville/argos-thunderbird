@@ -1,0 +1,229 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Nouveautés — Argos</title>
+<meta name="description" content="Argos : extension Thunderbird pour rattacher ses conversations à des dossiers et voir ce qui reste à traiter. Tout reste sur votre ordinateur.">
+<script>try{var a=localStorage.getItem("argos.site.apparence");if(a)document.documentElement.dataset.theme=a}catch(e){}</script>
+<link rel="icon" href="favicon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="themes.css">
+<link rel="stylesheet" href="site.css">
+</head>
+<body>
+<header class="entete">
+  <a class="marque" href="index.html">Argos</a>
+  <nav aria-label="Pages"><a href="index.html">Présentation</a><a href="installer.html">Installer</a><a href="nouveautes.html" aria-current="page">Nouveautés</a><a href="confidentialite.html">Vos données</a></nav>
+  <div class="apparences" role="group" aria-label="Apparence de la page"><button type="button" data-apparence="native">Native</button><button type="button" data-apparence="dsfr">DSFR</button><button type="button" data-apparence="moderne">Moderne</button><button type="button" data-apparence="croquis">Croquis</button></div>
+</header>
+<main>
+
+<h1>Nouveautés</h1>
+<p>Les versions « rc » sont des versions de test, diffusées avant la version 1.0.</p>
+<div class="journal"><h2>[Non publié]</h2>
+<h3>Ajouté</h3>
+<ul>
+<li>Site de présentation (installation, nouveautés, vos données), dont le visiteur choisit l'apparence parmi celles d'Argos. Lien « Site d'Argos » dans Options → Version et mises à jour ; adresse du site dans le gestionnaire des modules.</li>
+<li>Licence : Argos est un logiciel libre sous EUPL 1.2. Les licences des composants inclus (polices, icônes, bibliothèques) sont jointes à l'extension.</li>
+<li>Règles de classement (Options → Suivi des mails → Règles) : conditions (expéditeur ou domaine d'adresse, destinataire, objet, compte, liste de diffusion) et un dossier, avec un état. « Proposer » met le dossier en tête des suggestions d'« À classer » ; « Classer automatiquement » rattache la conversation dès l'arrivée du mail (ou au prochain calcul d'« À classer » pour un mail arrivé Thunderbird fermé), et Aujourd'hui liste ce qui a été classé ainsi dans la journée. La première règle qui correspond l'emporte ; une règle dont le dossier est supprimé ou archivé se met en pause.</li>
+<li>À classer : « Toujours classer ainsi… » après un classement, pour créer une règle pré-remplie.</li>
+<li>À classer : corriger une suggestion avec son « × » : « Pas pour ce fil », « Ne plus proposer ce dossier d'après … » (réversible dans Options → Règles → Suggestions écartées), ou « Retirer … de ce dossier ».</li>
+</ul>
+<h3>Modifié</h3>
+<ul>
+<li>À classer : moins de suggestions douteuses. Une personne ne suffit plus si elle n'apparaît que dans un mail du dossier et seulement en copie. Suggestion sûre (règle, établissement, rôle, personne très présente) : pleine ; probable : au trait. Entrée ne classe d'office que sur une suggestion sûre.</li>
+</ul>
+<h3>Données</h3>
+<ul>
+<li>Nouveaux réglages : <code>regles</code>, <code>journalRegles</code> (7 jours) et <code>suggestionsEcartees</code>. Format inchangé (2).</li>
+</ul>
+<h2>[1.0.0-rc.9] — 2026-12-04 (manifest 0.99.9)</h2>
+<p>Apparence « Croquis », recherche étendue, archivage, domaine créé pendant le classement, champs masqués. Format des données inchangé (2).</p>
+<h3>Ajouté</h3>
+<ul>
+<li>Archiver un dossier (« Archiver… » dans la fiche) : il quitte l'arbre, le tableau et la carte du domaine, les suggestions, Aujourd'hui et l'annuaire, et ses conversations ne sont plus suivies (une relance arrive dans « À classer »). Rien n'est effacé ; la recherche et la section « Archives » de la page du domaine le retrouvent, « Désarchiver » lui rend son état d'avant (actif, en veille ou clos).</li>
+<li>Recherche étendue : dès 2 caractères, une vue « Recherche » regroupe dossiers (nom, champs, notes), domaines, conversations (objet, participants), personnes, établissements, documents et liens, mots surlignés. Sans tenir compte des accents ; tous les mots doivent être présents. Documents, liens et texte des mails : ceux déjà lus pendant la session, ou tous avec « Chercher aussi dans… ». Clavier : ↓ vers les résultats, Entrée, Échap.</li>
+<li>Classement : créer un domaine sans quitter la fenêtre (« Classer… », popup du mail, clic droit) : nom, champs repris d'un modèle ou d'un domaine, premier dossier facultatif.</li>
+<li>Dossier : masquer des champs du domaine, à la création (« × ») ou dans la fiche (« Champs… »). Les valeurs sont gardées, les autres dossiers ne changent pas ; une échéance masquée ne remonte plus dans Aujourd'hui.</li>
+<li>Quatrième apparence, « Croquis » : l'application moderne avec quelques touches dessinées à la main (titres de domaines manuscrits, cadres des champs, boutons et cartes tracés à la main, dossier sélectionné souligné, « à traiter » entouré, échéance proche surlignée, coche tracée quand une conversation passe à Fait). Sans animation si le système le demande ; clair seulement. Police Caveat (SIL OFL 1.1) et <code>rough-notation</code> (MIT), incluses dans l'extension.</li>
+</ul>
+<h3>Corrigé</h3>
+<ul>
+<li>Arbre : les dossiers à l'état « actif » ne paraissent plus tous sélectionnés.</li>
+<li>Aujourd'hui : plus de barre vide quand il n'y a rien à classer. Notes : la barre d'outils ne s'affiche qu'en saisie.</li>
+</ul>
+<h3>Données</h3>
+<ul>
+<li>Champ facultatif <code>Dossier.champsMasques</code>, un nouvel état de dossier, « archive », et <code>Dossier.etatAvantArchive</code>. Format inchangé (2). Une version antérieure qui lirait une sauvegarde montrerait un dossier archivé comme un dossier ordinaire.</li>
+</ul>
+<h2>[1.0.0-rc.8] — 2026-12-03 (manifest 0.99.8)</h2>
+<p>Plusieurs comptes, rappel de sauvegarde et passe de fiabilité. Format des données inchangé (2).</p>
+<h3>Ajouté</h3>
+<ul>
+<li>Plusieurs comptes de messagerie (ex. académie et université) :
+<ul>
+<li>Options, nouvelle carte « Comptes » : pour chaque compte de Thunderbird, suivi dans « À classer », nom court et couleur. Les conversations déjà rattachées restent suivies sur tous les comptes.</li>
+<li>Pastille du compte dans « À classer », dans le fil d'une conversation, et sur une conversation quand elle n'est pas sur le compte habituel.</li>
+<li>Filtre par compte dans Aujourd'hui et À classer.</li>
+<li>Domaine : « Compte habituel » (formulaire du domaine). Ses dossiers passent devant dans les suggestions d'« À classer » pour les mails de ce compte.</li>
+</ul>
+</li>
+<li>Rappel de sauvegarde dans Aujourd'hui quand aucune sauvegarde n'a été exportée depuis 14 jours (ou jamais) : « Exporter maintenant » ou « Plus tard » (3 jours). Désinstaller Argos efface ses données, copies automatiques comprises : seul un fichier exporté permet de les retrouver.</li>
+<li>Options, Sauvegarde : date de la dernière sauvegarde, et délai du rappel (0 : jamais).</li>
+</ul>
+<h3>Corrigé</h3>
+<ul>
+<li>Liens d'un dossier : la partie après « # » est gardée (liens CryptPad, visio…), ainsi qu'une parenthèse finale.</li>
+<li>Mail reçu puis réponse envoyée pendant que Thunderbird était fermé (ou lus ensemble) : la conversation passe bien « En attente ». L'état suivi automatiquement est daté du mail, et la relance aussi.</li>
+<li>À classer : deux lectures simultanées ne se doublent plus ; un classement en erreur laisse le fil dans la liste ; Ctrl+C sur un fil n'ouvre plus « Classer… » ; les replis restent ouverts.</li>
+<li>Un mail ouvert pour lecture n'est plus refermé par la mise à jour automatique de l'onglet.</li>
+<li>Notes : « 5$ » et « 10 $, » restent du texte, même à plusieurs sur une ligne.</li>
+<li>Options : une valeur remplacée par une valeur invalide n'est plus enregistrée en quittant la vue.</li>
+</ul>
+<h3>Confidentialité</h3>
+<ul>
+<li>Carte : MapLibre GL JS passe de 4.7.1 à 5.24.1 (faille de sécurité corrigée, GHSA-jrc7-96c5-q579).</li>
+</ul>
+<h3>Données</h3>
+<ul>
+<li>Nouveaux réglages : <code>rappelSauvegardeJours</code>, <code>derniereSauvegarde</code>, <code>rappelSauvegardeReporte</code> et <code>comptes</code>. Champs facultatifs <code>Domaine.compteHabituel</code> et <code>Conversation.comptes</code> (relevé une fois pour les conversations existantes). Format inchangé (2).</li>
+</ul>
+<h2>[1.0.0-rc.7] — 2026-12-03 (manifest 0.99.7)</h2>
+<p>Mails à classer, documents et liens des dossiers, notes en Markdown + LaTeX, options dans l'onglet. Format des données inchangé (2).</p>
+<h3>Ajouté</h3>
+<ul>
+<li>Vue « À classer » (arbre, sous Aujourd'hui, avec un compteur) : les mails des boîtes de réception et des dossiers Envoyés des 14 derniers jours qui ne sont dans aucun dossier, regroupés en fils. Pour chaque fil :
+<ul>
+<li>jusqu'à trois dossiers proposés, classés d'un clic. Ils sont déduits de l'adresse d'un établissement, d'un rôle dans un établissement ou d'une personne déjà présente dans un dossier ;</li>
+<li>« Classer… » pour choisir le dossier (ou « à attribuer plus tard ») et l'état ;</li>
+<li>« Écarter » : le fil ne revient que si un nouveau mail y arrive ;</li>
+<li>lecture des mails sur place, ouverture dans Thunderbird.</li>
+</ul>
+</li>
+<li>« À classer » : sélection de plusieurs fils, raccourcis clavier (↑↓, Entrée, C, E, Espace). Les diffusions et envois automatiques sont repliés à part, avec la règle rappelée en tête et la raison sur chaque fil (« Liste de diffusion », « Automatique », « 42 destinataires »).</li>
+<li>Aujourd'hui : rappel du nombre de conversations à classer, avec un lien vers la vue.</li>
+<li>Options : période relue par « À classer » (14 jours par défaut, de 1 à 60).</li>
+<li>« À classer » : date de début (« Classer à partir du … »), dans la vue ou dans Options. Les fils antérieurs ne sont plus proposés, même dans la période ; elle se change ou se retire à tout moment.</li>
+<li>Fiche d'un dossier : section « Documents », les pièces jointes des mails de ses conversations, en tuiles (miniature pour les images) ou en liste. Elle a des filtres par type (PDF, images, textes, tableurs, présentations, archives). Les exemplaires identiques (même nom, même taille) sont regroupés (« ×3 »). Les images des signatures, les invitations et les cartes de visite sont masquées par défaut. Un clic ouvre le document comme le fait Thunderbird ; « Voir le mail » ouvre le mail d'origine.</li>
+<li>Fiche d'un dossier : section « Liens », les liens internet du texte des mails de ses conversations, sans les messages cités. Ils ont des filtres par catégorie (visio, documents partagés, formulaires, autres). Une même adresse est regroupée (« ×3 »). Le vrai lien des liens « protégés » d'Outlook est affiché. Les liens de désinscription sont ignorés. Les liens de signature (envoyés par la même personne dans au moins 3 mails du dossier) sont masqués par défaut. Un clic ouvre le lien dans le navigateur ; « Voir le mail » ouvre le mail d'origine.</li>
+<li>Notes d'un dossier, description d'un domaine et champs « Texte long » en Markdown avec formules LaTeX (<code>$x^2$</code>, <code>$$ … $$</code>, rendues par KaTeX).
+<ul>
+<li>Le texte s'affiche mis en forme ; « Modifier » ou un double-clic ouvre la saisie, avec une barre d'outils (gras, italique, titre, listes, choses à faire, lien, formule, formule centrée, code), Ctrl+B et Ctrl+I, et un mémo « Aide Markdown ». « Terminé » ou Échap revient à l'affichage.</li>
+<li>Les cases « - [ ] » se cochent directement dans l'affichage. Les liens s'ouvrent dans le navigateur.</li>
+<li>Pas de HTML brut et pas d'image chargée : une image devient un lien.</li>
+</ul>
+</li>
+<li>Bouton « Actualiser » dans la barre de l'onglet : relit tout de suite ce que Thunderbird a reçu (Aujourd'hui, À classer, fiche, documents, liens). Relever de nouveaux mails reste le bouton « Relever » de Thunderbird : aucune API ne permet à une extension de le déclencher.</li>
+</ul>
+<h3>Modifié</h3>
+<ul>
+<li>Les options s'affichent dans l'onglet « Mes dossiers », sans ouvrir d'autre onglet : le bouton « Options » change de vue, le sommaire des options remplace l'arbre (« ← Retour aux dossiers »). L'entrée « Options » du gestionnaire des modules y renvoie.</li>
+<li>Options réorganisées : sommaire (l'entrée de la section affichée est surlignée), réglages regroupés en quatre familles colorées (Démarrage, Suivi des mails, Annuaire, Données), cartes avec icône ; une seule colonne dans une fenêtre étroite.</li>
+<li>Le bouton « Présentation » quitte la barre de l'onglet : il devient « Revoir les premiers pas », dans Options (section Démarrage).</li>
+<li>Un mail d'une conversation suivie arrivé pendant que Thunderbird était fermé est rattrapé (état mis à jour comme à sa réception) quand la vue « À classer » est calculée.</li>
+<li>L'onglet « Mes dossiers » se met à jour seul à l'arrivée d'un mail ou après un envoi : Aujourd'hui, À classer (et son compteur), page du domaine, conversations de la fiche affichée. Rien n'est perdu (fils dépliés, cases cochées, défilement) ; pendant une saisie ou une fenêtre ouverte, la mise à jour attend.</li>
+<li>Fiche d'un dossier : sections pliables, dans l'ordre Notes (pliée par défaut, début des notes visible), Conversations (dépliée), Interlocuteurs, Documents et Liens (pliées). L'état de chaque section est retenu. Interlocuteurs, Documents et Liens ne relisent les mails qu'à l'ouverture.</li>
+<li>« Protagonistes » devient « Interlocuteurs » (fiche, Options).</li>
+</ul>
+<h3>Données</h3>
+<ul>
+<li>Format inchangé (2). Trois nouveaux réglages, inclus dans les sauvegardes : <code>joursAClasser</code>, <code>debutAClasser</code> et <code>ecartes</code> (Message-ID écartés, oubliés après 90 jours). Rien n'est stocké des mails eux-mêmes ; notes et descriptions restent du texte (le Markdown en est une simple lecture).</li>
+</ul>
+<h2>[1.0.0-rc.6] — 2026-12-01 (manifest 0.99.6)</h2>
+<p>Accueil d'une installation neuve. Une installation existante ne voit que le bouton « Présentation » et l'encadré « Pour commencer » ; format des données inchangé (2).</p>
+<h3>Ajouté</h3>
+<ul>
+<li>Accueil d'une installation neuve, dans l'onglet « Mes dossiers » : présentation d'Argos et de la confidentialité de vos données, choix de l'apparence avec essai en direct et aperçu, choix des domaines (modèles cochés tels quels, domaines personnalisés ajoutés à la liste), puis récapitulatif (modifier, retirer). Rien n'est enregistré avant le dernier bouton, « Créer N domaines et terminer ». Bouton « Présentation » pour y revenir. Adresse d'essai <code>dossiers.html?accueil=1</code> (rien n'est enregistré).</li>
+<li>Page d'un domaine encore vide : encadré « Pour commencer » (comment y rattacher des mails).</li>
+</ul>
+<h3>Modifié</h3>
+<ul>
+<li>Plus aucun domaine n'est créé au premier lancement. RPDM2 et PPCR deviennent des modèles (« Partir de »), comme Labomaths.</li>
+</ul>
+<h2>[1.0.0-rc.5] — 2026-12-01 (manifest 0.99.5)</h2>
+<p>Champs des domaines : nouveaux types, échéances, modèles de domaine. Les données passent au format 2 (copie automatique avant).</p>
+<h3>Ajouté</h3>
+<ul>
+<li>Nouveaux types de champ : Texte long, Liste à choix multiples, Oui / non, Lien (ouvert dans le navigateur), Personne (une adresse de l'annuaire, avec lien vers sa fiche).</li>
+<li>Type de champ « Liste de personnes » : des participants (personne de l'annuaire + rôle libre, avec des rôles suggérés propres au champ).</li>
+<li>Champ date « échéance » : le dossier remonte dans la vue Aujourd'hui (nouvelle section « Échéances ») de 7 jours avant la date à 7 jours après ; délai réglable dans Options. L'option se coche ou se décoche à tout moment.</li>
+<li>Nouveau domaine, « Partir de » : onze modèles (Accompagnement d'établissement, Labomaths, Rendez-vous individuel, Inspection individuelle, Stagiaires, Mes formations, Groupe de travail, Examens et concours, Événement, RMD, Inspé) ou les champs d'un domaine existant. Nom, description et champs sont pré-remplis et restent modifiables ; certains champs sont proposés décochés.</li>
+<li>Formulaire du domaine : chaque nouveau champ a une case pour le créer ou non, et un bouton pour le dupliquer (« Personne (2) »…).</li>
+</ul>
+<h3>Modifié</h3>
+<ul>
+<li>Options : la section « Version et mises à jour » se rafraîchit quand on revient sur l'onglet, et signale une mise à jour installée depuis l'ouverture de la page.</li>
+<li>Un champ « Établissement » désigne toujours un établissement de l'annuaire : les champs texte de ce nom passent en type Établissement, y compris ceux des domaines créés au premier lancement (RPDM2, Labomaths, PPCR).</li>
+<li>Les valeurs « à revoir » d'un champ Établissement sont reconnues automatiquement dès que possible (démarrage, mise à jour de la liste des établissements, import).</li>
+<li>Un nouveau champ nommé « Établissement » est toujours créé de type Établissement, même si « Texte » est choisi.</li>
+<li>Page du domaine : « Présentation » devient « Description ». La description se saisit aussi dans le formulaire du domaine (création et modification).</li>
+<li>Formulaire du domaine : une ligne fixe « Notes » rappelle que chaque dossier a ses notes, sans champ à créer.</li>
+<li>Les saisies avec suggestions (Établissement, Personne, participants et rôles, fonction et lieu d'un rôle) ont un chevron et une liste de suggestions aux couleurs du thème, filtrée à la frappe (sans tenir compte des accents), au clavier comme à la souris. Elle remplace la petite liste native de Thunderbird.</li>
+<li>Fiche du dossier : chaque champ a une largeur adaptée à son contenu (date et liste courtes, personne et lien moyens, établissement large). La saisie Rôle des participants prend la largeur de la plus longue suggestion. La liste de suggestions s'élargit pour montrer les libellés longs.</li>
+<li>Fiche d'une personne ou d'un établissement ouverte depuis un dossier (ou une autre page) : le bouton « ← » ramène à cette page (« ← Nom du dossier ») au lieu de la liste.</li>
+</ul>
+<h3>Données</h3>
+<ul>
+<li>Format des données 2 : migration des champs texte « Établissement » (copie automatique avant). Une sauvegarde au format 2 ne peut pas être relue par la RC4 ou une version antérieure.</li>
+</ul>
+<h2>[1.0.0-rc.4] — 2026-11-30 (manifest 0.99.4)</h2>
+<p>Version de test de la mise à jour automatique (0.99.3 → 0.99.4), sans autre changement.</p>
+<h2>[1.0.0-rc.3] — 2026-11-30 (manifest 0.99.3)</h2>
+<p>Première version qui se met à jour seule. Elle s'installe encore à la main, par-dessus la RC2.</p>
+<h3>Ajouté</h3>
+<ul>
+<li>Mises à jour automatiques : Thunderbird vérifie chaque jour la liste des versions publiées sur GitHub et installe la nouvelle.</li>
+<li>Options, section « Version et mises à jour » : version installée, « Vérifier maintenant », « Installer maintenant » quand une version attend.</li>
+<li>Copies automatiques des données (les cinq dernières) avant une mise à jour, une migration, un import ou une restauration ; chacune peut être téléchargée ou restaurée depuis Options.</li>
+</ul>
+<h3>Modifié</h3>
+<ul>
+<li>Apparence moderne : couleur d'accent vert sapin à la place du violet.</li>
+</ul>
+<h3>Données</h3>
+<ul>
+<li>Base locale en version 5 (store des copies automatiques).</li>
+<li>Numéro de format des données et migrations : appliquées au démarrage d'une nouvelle version et à l'import d'une sauvegarde ancienne. Une sauvegarde venant d'une version plus récente d'Argos est refusée.</li>
+</ul>
+<h3>Confidentialité</h3>
+<ul>
+<li>Nouvelle connexion : la liste des versions (<code>updates.json</code>) et le fichier de la mise à jour sont lus sur GitHub. Cela révèle l'adresse IP et la version de Thunderbird, aucune donnée d'Argos. Aucune nouvelle permission.</li>
+</ul>
+<h2>[1.0.0-rc.2] — 2026-11-30 (manifest 0.99.2)</h2>
+<h3>Ajouté</h3>
+<ul>
+<li>Annuaire des personnes : une fiche par adresse, collectée dans les mails suivis (expéditeur, À, Cc), rôles, protagonistes de chaque dossier, recherche, export CSV et vCard.</li>
+<li>Annuaire des établissements de l'académie d'Orléans-Tours (second degré et services), reconnaissance des adresses <code>ce.&lt;UAI&gt;</code>, champ propre de type « Établissement ».</li>
+<li>Carte des établissements.</li>
+<li>Fils de conversation en arbre (qui répond à qui).</li>
+<li>Lecture complète d'un mail dans l'onglet, sans l'ouvrir ailleurs : en-têtes, texte, message cité repliable, pièces jointes.</li>
+<li>Renommer un dossier.</li>
+<li>Trois apparences au choix dans Options : Native Thunderbird (avec mode sombre), inspirée du DSFR, moderne. Icônes SVG à la place des caractères spéciaux.</li>
+</ul>
+<h3>Retiré</h3>
+<ul>
+<li>Le message « N mails cités dans le fil ne sont pas dans votre messagerie » : il s'agissait des brouillons enregistrés par le webmail, pas de mails perdus.</li>
+</ul>
+<h3>Confidentialité</h3>
+<ul>
+<li>Connexions en lecture de données publiques : Annuaire de l'éducation (data.education.gouv.fr) et fonds de carte OpenFreeMap.</li>
+</ul>
+<h2>[1.0.0-rc.1] — 2026-11-29 (manifest 0.99.1)</h2>
+<p>Première version candidate.</p>
+<h3>Ajouté</h3>
+<ul>
+<li>Domaines (RPDM2, Labomaths, PPCR) et dossiers, avec champs propres à chaque domaine ; dossier « Général » par domaine pour les conversations à attribuer.</li>
+<li>Rattachement d'une conversation entière à un ou plusieurs dossiers, avec un état (À traiter, En attente, Pour info, Fait) : bouton et raccourci Ctrl+Maj+D, clic droit sur une sélection de mails.</li>
+<li>Bandeau en haut de chaque mail : dossiers, état modifiable, lien vers la fiche.</li>
+<li>Onglet « Dossiers » : vue Aujourd'hui (à traiter, relances), arbre des domaines et dossiers, fiche éditable, fil des mails, déplacement et retrait de conversations, suppression de dossiers et de domaines.</li>
+<li>Suivi automatique : un mail reçu repasse la conversation « À traiter », un envoi la passe « En attente ».</li>
+<li>Options : délai de relance, export et import de toutes les données (JSON).</li>
+</ul>
+</div>
+</main>
+<footer>
+  <p>Argos est un logiciel libre, sous licence <a href="https://github.com/arnaud-lierville/argos-thunderbird/blob/main/LICENSE">EUPL 1.2</a>. Code source et versions : <a href="https://github.com/arnaud-lierville/argos-thunderbird">dépôt GitHub</a>. Aucune mesure d'audience sur ce site.</p>
+</footer>
+<script src="site.js"></script>
+</body>
+</html>

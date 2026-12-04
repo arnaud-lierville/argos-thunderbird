@@ -1,0 +1,44 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Vos données — Argos</title>
+<meta name="description" content="Argos : extension Thunderbird pour rattacher ses conversations à des dossiers et voir ce qui reste à traiter. Tout reste sur votre ordinateur.">
+<script>try{var a=localStorage.getItem("argos.site.apparence");if(a)document.documentElement.dataset.theme=a}catch(e){}</script>
+<link rel="icon" href="favicon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="themes.css">
+<link rel="stylesheet" href="site.css">
+</head>
+<body>
+<header class="entete">
+  <a class="marque" href="index.html">Argos</a>
+  <nav aria-label="Pages"><a href="index.html">Présentation</a><a href="installer.html">Installer</a><a href="nouveautes.html">Nouveautés</a><a href="confidentialite.html" aria-current="page">Vos données</a></nav>
+  <div class="apparences" role="group" aria-label="Apparence de la page"><button type="button" data-apparence="native">Native</button><button type="button" data-apparence="dsfr">DSFR</button><button type="button" data-apparence="moderne">Moderne</button><button type="button" data-apparence="croquis">Croquis</button></div>
+</header>
+<main>
+
+<h1>Vos données</h1>
+<p class="chapeau">Argos garde tout dans Thunderbird, sur votre ordinateur. Il ne copie pas vos mails et n'envoie rien de ce que vous faites.</p>
+<h2>Ce qui reste sur votre ordinateur</h2>
+<ul>
+  <li>Les domaines, dossiers, notes, rattachements et l'annuaire des interlocuteurs : dans une base locale de Thunderbird.</li>
+  <li>Les mails ne sont jamais déplacés, modifiés ni copiés : Argos garde seulement leur identifiant pour les retrouver.</li>
+  <li>Les sauvegardes sont des fichiers que vous enregistrez où vous voulez.</li>
+</ul>
+<h2>Les seules connexions</h2>
+<p>Trois exceptions, en lecture de données publiques, sans rien envoyer de vous :</p>
+<ul>
+  <li><strong>Annuaire de l'éducation</strong> (data.education.gouv.fr, Licence Ouverte) : la liste des établissements de l'académie, téléchargée au premier lancement puis tous les 30 jours. La recherche se fait sur votre ordinateur.</li>
+  <li><strong>Fonds de carte</strong> (OpenFreeMap, données © OpenStreetMap) : quand une carte s'affiche, les tuiles chargées révèlent la zone affichée et votre adresse IP.</li>
+  <li><strong>Mises à jour</strong> : Thunderbird consulte chaque jour la liste des versions sur GitHub et télécharge la nouvelle version. La requête révèle votre adresse IP et votre version de Thunderbird.</li>
+</ul>
+<h2>Ce site</h2>
+<p>Ce site ne dépose aucun cookie et ne mesure pas l'audience. Le choix d'apparence est gardé dans votre navigateur. Il est hébergé par GitHub Pages, qui peut conserver des journaux techniques (adresse IP).</p>
+</main>
+<footer>
+  <p>Argos est un logiciel libre, sous licence <a href="https://github.com/arnaud-lierville/argos-thunderbird/blob/main/LICENSE">EUPL 1.2</a>. Code source et versions : <a href="https://github.com/arnaud-lierville/argos-thunderbird">dépôt GitHub</a>. Aucune mesure d'audience sur ce site.</p>
+</footer>
+<script src="site.js"></script>
+</body>
+</html>

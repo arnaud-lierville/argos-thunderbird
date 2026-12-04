@@ -93,6 +93,11 @@ export function afficherOptions(zoneSommaire: HTMLElement, zoneContenu: HTMLElem
   }
 
   document.getElementById("premiers-pas")?.addEventListener("click", () => actions.premiersPas());
+  // Site de présentation : l'adresse est celle du manifest (homepage_url).
+  document.getElementById("site-argos")?.addEventListener("click", () => {
+    const url = messenger.runtime.getManifest().homepage_url as string | undefined;
+    if (url) void envoyer({ type: "ouvrirDansNavigateur", url });
+  });
 
   // Règles de classement : liste dans l'ordre, activer, modifier, monter, descendre, supprimer.
   const listeRegles = document.getElementById("liste-regles") as HTMLOListElement;

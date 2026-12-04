@@ -9,6 +9,8 @@ Rubriques : **Ajouté**, **Modifié**, **Corrigé**, **Retiré**, **Données** (
 ## [Non publié]
 
 ### Ajouté
+- Site de présentation (installation, nouveautés, vos données), dont le visiteur choisit l'apparence parmi celles d'Argos. Lien « Site d'Argos » dans Options → Version et mises à jour ; adresse du site dans le gestionnaire des modules.
+- Licence : Argos est un logiciel libre sous EUPL 1.2. Les licences des composants inclus (polices, icônes, bibliothèques) sont jointes à l'extension.
 - Règles de classement (Options → Suivi des mails → Règles) : conditions (expéditeur ou domaine d'adresse, destinataire, objet, compte, liste de diffusion) et un dossier, avec un état. « Proposer » met le dossier en tête des suggestions d'« À classer » ; « Classer automatiquement » rattache la conversation dès l'arrivée du mail (ou au prochain calcul d'« À classer » pour un mail arrivé Thunderbird fermé), et Aujourd'hui liste ce qui a été classé ainsi dans la journée. La première règle qui correspond l'emporte ; une règle dont le dossier est supprimé ou archivé se met en pause.
 - À classer : « Toujours classer ainsi… » après un classement, pour créer une règle pré-remplie.
 - À classer : corriger une suggestion avec son « × » : « Pas pour ce fil », « Ne plus proposer ce dossier d'après … » (réversible dans Options → Règles → Suggestions écartées), ou « Retirer … de ce dossier ».

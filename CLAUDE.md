@@ -67,6 +67,8 @@ Rattacher les conversations de la messagerie académique à des **dossiers** et 
 | `src/apparence.ts` + `public/apparence-init.js` | Applique l'apparence (`data-theme` sur `<html>`) : avant l'affichage depuis `localStorage`, puis recalée sur le réglage `apparence` |
 | `src/icones.ts` | Icônes SVG (tracés Lucide, ISC) : `icone(nom, taille)` |
 | `src/migrations.ts` | Format des données (`SCHEMA_DONNEES`) et migrations, communes au démarrage et à l'import |
+| `scripts/site.mjs` + `docs/` | Site de présentation (GitHub Pages, dossier `docs/`) : pages, thèmes d'Argos au choix du visiteur, version et lien de téléchargement tirés du CHANGELOG et d'`updates.json` |
+| `scripts/captures.mjs` + `scripts/captures/donnees.js` | Captures du site (4 apparences × 4 vues) avec des **données fictives**, Chrome sans fenêtre |
 | `scripts/publier.mjs` + `updates.json` | Publication d'une version : `.xpi` + entrée dans `updates.json` (lu par Thunderbird via `update_url`) |
 
 Règles :
@@ -76,6 +78,7 @@ Règles :
 - Les API de liste renvoient un tableau en MV2 et un objet `{ messages, id }` en MV3 : passer par `enTableau()`.
 - Permissions : `accountsRead`, `messagesRead`, `scripting`, `menus`, rien d'autre. Le bandeau (`scripting.messageDisplay`) n'exige que `scripting` + `messagesRead` ; `accountsRead` est exigée par `messages.onNewMailReceived`. Aucune permission d'écriture (`messagesModify*`, `messagesUpdate`, `messagesMove`, `messagesDelete`, `compose*`) : l'extension ne modifie, ne déplace, ne supprime ni n'envoie aucun mail. Pas de `storage` (IndexedDB n'en a pas besoin) ni de `tabs` (seul `tab.id` est lu).
 - Apparence (30/11/2026) : quatre thèmes au choix dans Options (« Native Thunderbird » par défaut, « Inspirée du DSFR », « Application moderne », « Croquis »). Aucune couleur, police ou taille en dur dans `styles.css` : tout passe par les variables de `themes.css`. Mode sombre (système) pour l'apparence native seulement. Le bandeau reprend les couleurs du thème (polices du système). DSFR : sans la police Marianne ni le bloc-marque (réservés aux sites de l'État). Polices incluses : Inter et Source Sans 3 (OFL 1.1, `@fontsource-variable`, sous-ensemble latin). Icônes : Lucide (ISC), pas d'emoji. **Croquis** (03/12/2026) : variables de « moderne » sauf les couleurs (rabattues ; celles des domaines sont adoucies par `filter`, données inchangées), clair seulement, Caveat (OFL 1.1, `@fontsource-variable/caveat`, sous-ensemble latin) pour les titres de domaines, « Aujourd'hui », « À classer » et les compteurs ; `rough-notation` **0.5.1 figée** (MIT ; graine fixée par son champ privé `_seed`). Traits : dossier sélectionné souligné (arbre), « à traiter » entouré (tableau du domaine), échéance d'aujourd'hui à 3 jours surlignée, coche quand une conversation passe à Fait. Ils sont reposés à la fin d'`afficherArbre` et d'`afficherContenu`, retirés au changement de thème (`MutationObserver`), sans animation avec `prefers-reduced-motion`. Cadres des champs, boutons et cartes : `border-image` (`src/cadres/*.svg`, produits par `scripts/cadres-croquis.mjs`, graine fixe, couleurs fixées dans le script) ; un raccourci `border` plus spécifique l'annulerait. Le parent d'un élément annoté doit être positionné. Le bandeau prend les couleurs de Native.
+- Licence (04/12/2026) : **EUPL 1.2** (`LICENSE`) ; composants inclus et leurs licences dans `LICENCES-TIERS.md` (joints à l'extension par vite.config.ts : l'OFL des polices l'exige). Site et README sans nom d'auteur ; public visé : personnels de l'académie. Captures uniquement avec des données fictives.
 - Mises à jour et données (30/11/2026) :
   - l'id `argos@arnaud.local` ne doit **jamais** changer : la base IndexedDB y est liée (un autre id = base vide). Désinstaller efface aussi la base : toujours mettre à jour par-dessus.
   - Changement de **structure** (store, index) : `DB_VERSION` + `onupgradeneeded` dans `db.ts`. Réorganisation du **contenu** : une migration dans `migrations.ts` (`SCHEMA_DONNEES` + 1), appliquée au démarrage (`migrerSiBesoin`, après une copie, remplacement atomique) et à l'import d'une sauvegarde ancienne (le champ `version` d'une sauvegarde = son format). Ne jamais lire des données sans passer par là.
@@ -104,14 +107,16 @@ Versions candidates (RC) : `X.Y.Z-rc.N` dans package.json et le CHANGELOG. Le `v
 
 Le tag et le nom du `.xpi` suivent toujours le manifest (c'est lui que `updates.json` référence). Un correctif n'a pas besoin de RC. Une RC sert à tester avant de diffuser : tous les Thunderbird qui ont Argos la reçoivent (pas de canal « bêta » séparé).
 
+**Documentation au fil de l'eau** (décidé le 04/12/2026) : dans le même commit qu'un changement visible, en plus du CHANGELOG, mettre à jour ce qui le décrit : `README.md` (ce que fait Argos, installer), les pages du site (`scripts/site.mjs`, puis `npm run site`), `DEVELOPPEMENT.md` (commandes, prérequis). La page « Vos données » du site, le README et la section Confidentialité du CHANGELOG sont **obligatoires** dès qu'une connexion réseau ou une permission change. Les captures du site sont refaites par `npm run publier` (ou `npm run captures`) ; la version et la page Nouveautés aussi.
+
 **CHANGELOG.md** (Keep a Changelog, en français) : chaque changement visible va dans `[Non publié]` au moment où il est commité (rubriques Ajouté, Modifié, Corrigé, Retiré, Données, Confidentialité). À la publication, `[Non publié]` devient `[<version package.json>] — <date> (manifest <version>)` ; `npm run publier` refuse de publier sans cette section et affiche les notes à coller dans la Release.
 
 Publier (depuis la RC3, la première avec `update_url`) :
 1. CHANGELOG + version (manifest + package.json), commiter, fusionner ;
-2. `npm run publier` (construit `argos-<version>.xpi`, met à jour `updates.json`) ;
+2. `npm run publier` (construit `argos-<version>.xpi`, met à jour `updates.json`, refait les captures et le site `docs/`, puis liste les changements à vérifier dans README / site / DEVELOPPEMENT.md) ;
 3. pousser le code ;
 4. Release GitHub `v<version manifest>` avec le `.xpi`, notes du CHANGELOG, « pre-release » pour une RC, **Publish** (pas brouillon) ;
-5. seulement ensuite : commiter et pousser `updates.json` (sinon Thunderbird trouve l'annonce avant le fichier : 404, il réessaie le lendemain). Ne pas reconstruire le `.xpi` entre 2 et 4 (empreinte dans `updates.json`).
+5. seulement ensuite : commiter et pousser `updates.json` et `docs/` (site régénéré par `npm run publier`) (sinon Thunderbird trouve l'annonce avant le fichier : 404, il réessaie le lendemain). Ne pas reconstruire le `.xpi` entre 2 et 4 (empreinte dans `updates.json`).
 
 ## Commandes
 
@@ -154,8 +159,6 @@ Plus tard (demandé le 29/11/2026) : **synchroniser les données Argos entre deu
 - un fichier dans un dossier déjà synchronisé (Nextcloud, apps.education.fr…) : l'extension ne peut pas écrire un fichier arbitraire sans passer par l'utilisateur (téléchargement / sélection de fichier) ;
 - `storage.sync` n'est pas synchronisé par Thunderbird : à écarter.
 Dans tous les cas il faut une **fusion** (les deux machines modifient), pas un remplacement : horodater chaque objet (`modifieLe`) et garder le plus récent, gérer les suppressions. Les mails sont repérés par `Message-ID`, donc les conversations se retrouvent d'une machine à l'autre.
-
-Plus tard, à préciser (demandé le 02/12/2026) : **page de présentation d'Argos** (pour le dépôt GitHub, dans le module, et une page web avec le téléchargement des versions).
 
 V3 : Albert (résumés, actions, suggestions), avec domaines exclus (PPCR notamment).
 

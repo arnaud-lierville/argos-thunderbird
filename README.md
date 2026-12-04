@@ -1,36 +1,37 @@
 # Argos
 
-Extension Thunderbird pour suivre ses dossiers à partir de ses mails : on rattache chaque conversation à un dossier (RPDM2, Labomaths, PPCR…), avec un état, et l'onglet « Mes dossiers » montre ce qui reste à traiter.
+**Vos dossiers, à partir de vos mails.** Argos est une extension pour Thunderbird. Elle rattache les conversations de votre messagerie académique à des dossiers (un collège accompagné, un laboratoire, un rendez-vous de carrière…) et montre chaque jour ce qui reste à traiter.
 
-Les mails ne sont jamais déplacés ni modifiés, et toutes les données restent dans Thunderbird.
+Les mails ne sont jamais déplacés ni modifiés. Toutes les données restent dans Thunderbird, sur votre ordinateur.
 
-## Installer pour développer
+**Présentation, captures et téléchargement : [arnaud-lierville.github.io/argos-thunderbird](https://arnaud-lierville.github.io/argos-thunderbird/)**
 
-Prérequis : Node.js 20 ou plus, Thunderbird 128 ou plus.
+![Aujourd'hui : ce qui est à traiter, les échéances et les relances](docs/captures/native/aujourdhui.png)
 
-```
-npm install
-npm run build
-```
+## Ce que fait Argos
 
-Puis dans Thunderbird :
+- **Rattacher** une conversation entière à un dossier, en un geste, avec un état : À traiter, En attente, Pour info, Fait. Les réponses suivantes suivent toutes seules.
+- **Aujourd'hui** : ce qui attend une action, les échéances proches, les relances sans réponse.
+- **À classer** : les mails récents hors dossiers, avec des suggestions ; des règles peuvent classer d'office.
+- **Fiche de dossier** : champs propres au domaine, notes en Markdown avec formules, interlocuteurs, pièces jointes et liens trouvés dans les mails.
+- Annuaire des établissements de l'académie d'Orléans-Tours, carte, recherche, plusieurs comptes, quatre apparences.
 
-1. Menu **Outils → Outils de développement → Déboguer les modules** (ou `about:debugging` dans un onglet).
-2. **Charger un module temporaire…**, puis choisir `dist/manifest.json`.
-3. Un bouton **Dossiers** apparaît dans la barre de gauche, un bouton **Rattacher à un dossier** au-dessus de chaque mail, et un bandeau Argos en haut du mail affiché.
+## Installer
 
-Après une modification : `npm run build`, puis **Recharger** sur la même page. Un module temporaire disparaît quand on quitte Thunderbird : il faut le recharger à chaque lancement (ou installer le `.xpi`).
+1. Télécharger le fichier `.xpi` de la dernière version dans les [Releases](https://github.com/arnaud-lierville/argos-thunderbird/releases).
+2. Thunderbird → **Outils → Modules complémentaires et thèmes** → roue dentée → **Installer un module depuis un fichier…**
+3. Les mises à jour arrivent ensuite toutes seules.
 
-## Utiliser
+Thunderbird 128 ou plus, sur Mac ou Windows.
 
-- Ouvrir un mail, cliquer sur **Rattacher à un dossier** (ou `Ctrl+Maj+D`), taper quelques lettres, choisir le dossier et l'état, Entrée.
-- Si le dossier n'existe pas : taper son nom et choisir « + Créer … dans RPDM2 » (ou un autre domaine).
-- Les réponses suivantes de la conversation sont rattachées automatiquement.
+> **Désinstaller Argos efface ses données** (pas les mails). Pour mettre à jour, laissez faire la mise à jour automatique, et exportez de temps en temps une sauvegarde : **Options → Sauvegarde → Exporter les données**.
 
-## Construire un fichier d'installation
+## Vos données
 
-```
-npm run xpi
-```
+Tout reste dans Thunderbird. Seules connexions, en lecture de données publiques : l'Annuaire de l'éducation (liste des établissements), le fond de carte OpenFreeMap, et la vérification quotidienne des mises à jour sur GitHub. Détails : [Vos données](https://arnaud-lierville.github.io/argos-thunderbird/confidentialite.html).
 
-Le fichier `argos.xpi` s'installe depuis **Outils → Modules complémentaires → ⚙ → Installer un module depuis un fichier**. Thunderbird peut refuser un module non signé : dans ce cas, garder le chargement temporaire pendant le développement.
+## Licence
+
+Argos est un logiciel libre, sous licence [EUPL 1.2](LICENSE). Les composants inclus (polices, icônes, bibliothèques) gardent leur licence : voir [LICENCES-TIERS.md](LICENCES-TIERS.md).
+
+Pour contribuer ou essayer une version en cours : [DEVELOPPEMENT.md](DEVELOPPEMENT.md).

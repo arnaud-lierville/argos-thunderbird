@@ -1,0 +1,62 @@
+// Données fictives pour les captures de la page de présentation (scripts/captures.mjs).
+// Rien de réel : personnes, dossiers et mails sont inventés. Remplace l'arrière-plan d'Argos :
+// les pages appellent messenger.runtime.sendMessage, qui répond ici.
+(() => {
+  const P = new URLSearchParams(location.search);
+  localStorage.setItem("argos.apparence", P.get("theme") || "native");
+  localStorage.setItem("argos.sectionsFiche", JSON.stringify({ notes: true, conversations: true, documents: true }));
+  const j = (n) => new Date(Date.now() + n * 864e5).toISOString();
+  const jour = (n) => j(n).slice(0, 10);
+  const domaines = [
+    { id: "rpdm", nom: "RPDM2", couleur: "#1d6fd8", ordre: 1, dossierGeneralId: "g1", description: "",
+      champs: [{ id: "etab", label: "Établissement", type: "etablissement" }, { id: "visite", label: "Prochaine visite", type: "date", echeance: true }, { id: "statut", label: "Statut", type: "choix", options: ["Projet", "Suivi", "Bilan"] }] },
+    { id: "labo", nom: "Labomaths", couleur: "#15803d", ordre: 2, dossierGeneralId: "g2", champs: [{ id: "coord", label: "Coordonnateur", type: "texte" }] },
+    { id: "ppcr", nom: "PPCR", couleur: "#7c3aed", ordre: 3, dossierGeneralId: "g3", champs: [{ id: "date", label: "Date du rendez-vous", type: "date", echeance: true }] },
+  ];
+  const d = (id, domaineId, nom, valeurs = {}, notes = "") => ({ id, domaineId, nom, etat: "actif", valeurs, notes, creeLe: j(-60), modifieLe: j(-2) });
+  const dossiers = [
+    d("g1", "rpdm", "Général"), d("g2", "labo", "Général"), d("g3", "ppcr", "Général"),
+    d("hugo", "rpdm", "Collège Victor Hugo", { etab: "0450000A", visite: jour(2), statut: "Suivi" },
+      "## Visite du 12\n- [x] Préparer l'ordre du jour\n- [ ] Envoyer le compte rendu\n\nProgression sur les fractions : passer de $\\frac{1}{2}$ à $\\frac{3}{4}$."),
+    d("curie", "rpdm", "Collège Marie Curie", { visite: jour(9), statut: "Projet" }),
+    d("labo-v", "labo", "Labo du bassin de Vierzon", { coord: "Mme Leblanc" }),
+    d("labo-o", "labo", "Labo Orléans Nord"),
+    d("rdv", "ppcr", "Rendez-vous de carrière — 1er échelon", { date: jour(1) }),
+  ];
+  const conv = (id, sujet, qui, n) => ({ id, sujet, messageIds: [id], participants: qui, dernierMail: j(-n), comptes: [] });
+  const ligne = (id, dossierId, etat, c, n = 0) => {
+    const dossier = dossiers.find((x) => x.id === dossierId);
+    return { id, conversationId: c.id, dossierId, domaineId: dossier.domaineId, etat, etatDepuis: j(-n), conversation: c, dossier, domaine: domaines.find((x) => x.id === dossier.domaineId) };
+  };
+  const c1 = conv("c1", "Visite en classe de 5e", ["Claire Martin <c.martin@ex.fr>", "Paul Roche <p.roche@ex.fr>"], 0);
+  const c2 = conv("c2", "Ordre du jour du conseil pédagogique", ["Paul Roche <p.roche@ex.fr>"], 1);
+  const c3 = conv("c3", "Séance labo : les grandeurs", ["Anne Leblanc <a.leblanc@ex.fr>"], 2);
+  const c4 = conv("c4", "Compte rendu à relire", ["Julie Faure <j.faure@ex.fr>"], 9);
+  const mail = (id, auteur, sujet, n, deMoi = false) => ({ headerMessageId: id, auteur, destinataires: ["moi@ac-orleans-tours.fr"], date: j(-n), sujet, deMoi });
+  const R = {
+    listerDomainesEtDossiers: { domaines, dossiers },
+    listerContacts: [], listerComptes: [],
+    listerEtablissements: { etablissements: [{ uai: "0450000A", nom: "Collège Victor Hugo", type: "Collège", nature: "COLLEGE", section: false, statut: "Public", adresse: "", codePostal: "45000", commune: "Orléans", departement: "Loiret", telephone: "", mail: "", web: "", educationPrioritaire: "", caracteristiques: [], bassin: "", onisep: "" }], majLe: j(-3) },
+    lireReglages: { apparence: P.get("theme") || "native", delaiRelanceJours: 7, delaiEcheanceJours: 7, seuilDiffusion: 15, joursAClasser: 14, debutAClasser: "", rappelSauvegardeJours: 14, derniereSauvegarde: j(-1) },
+    vueAujourdhui: { aTraiter: [ligne("r1", "hugo", "a_traiter", c1), ligne("r2", "hugo", "a_traiter", c2, 1), ligne("r3", "labo-v", "a_traiter", c3, 2)], relances: [ligne("r4", "curie", "en_attente", c4, 9)], delaiJours: 7,
+      echeances: [{ dossier: dossiers[7], domaine: domaines[2], champ: "Date du rendez-vous", date: jour(1), jours: 1 }, { dossier: dossiers[3], domaine: domaines[0], champ: "Prochaine visite", date: jour(2), jours: 2 }, { dossier: dossiers[4], domaine: domaines[0], champ: "Prochaine visite", date: jour(6), jours: 6 }],
+      delaiEcheanceJours: 7, classeesParRegle: [] },
+    aClasser: { jours: 14, debut: "", debutEffectif: "", seuilDiffusion: 15, groupes: [
+      { cle: "k1", sujet: "Inscription au stage « Enseigner l'algorithmique »", mails: [mail("k1", "Formation continue <dafpen@ex.fr>", "Inscription", 0)], dernier: j(0), diffusion: false, ecarte: false, suggestions: [{ dossierId: "g2", raison: "règle « Formations »", force: "sure", source: { cle: "regle:a", nom: "Formations" } }] },
+      { cle: "k2", sujet: "Question sur la progression de 4e", mails: [mail("k2", "Claire Martin <c.martin@ex.fr>", "Question", 0), mail("k2b", "Moi <moi@ac-orleans-tours.fr>", "Re: Question", 0, true)], dernier: j(0), diffusion: false, ecarte: false, suggestions: [{ dossierId: "hugo", raison: "Claire Martin y figure (6 mails)", force: "sure", source: { cle: "personne:c", nom: "Claire Martin" } }, { dossierId: "curie", raison: "Claire Martin y figure (2 mails)", force: "probable", source: { cle: "personne:c", nom: "Claire Martin" } }] },
+      { cle: "k3", sujet: "Lettre d'information du réseau", mails: [mail("k3", "Réseau <ne-pas-repondre@ex.fr>", "Lettre", 1)], dernier: j(-1), diffusion: true, raisonDiffusion: "Automatique", ecarte: false, suggestions: [] },
+    ] },
+    resumeDomaine: [{ dossier: dossiers[3], aTraiter: 2, enAttente: 1, total: 6 }, { dossier: dossiers[4], aTraiter: 0, enAttente: 1, total: 3 }],
+    conversationsDuDossier: [ligne("r1", "hugo", "a_traiter", c1), ligne("r2", "hugo", "en_attente", c2, 1)],
+    documentsDuDossier: [{ nom: "Compte-rendu-visite.pdf", taille: 412000, contentType: "application/pdf", genre: "pdf", headerMessageId: "c1", partName: "1.2", messageId: 1, date: j(-1), auteur: "Claire Martin <c.martin@ex.fr>", deMoi: false, sujet: "Visite en classe de 5e", exemplaires: 2, masque: false },
+      { nom: "Progression-5e.ods", taille: 38000, contentType: "application/vnd.oasis.opendocument.spreadsheet", genre: "tableur", headerMessageId: "c2", partName: "1.3", messageId: 2, date: j(-4), auteur: "Paul Roche <p.roche@ex.fr>", deMoi: false, sujet: "Ordre du jour", exemplaires: 1, masque: false },
+      { nom: "Seance-fractions.odt", taille: 52000, contentType: "application/vnd.oasis.opendocument.text", genre: "texte", headerMessageId: "c2", partName: "1.4", messageId: 2, date: j(-6), auteur: "Moi <moi@ac-orleans-tours.fr>", deMoi: true, sujet: "Ordre du jour", exemplaires: 1, masque: false }],
+    prendreFicheDemandee: P.get("vue"),
+    infosMiseAJour: { version: "1.0.0", derniere: null, enAttente: null, instantanes: [] },
+    listerRegles: [], listerSuggestionsEcartees: [],
+  };
+  window.messenger = {
+    runtime: { sendMessage: async (r) => structuredClone(R[r.type] ?? null), onMessage: { addListener() {} }, getManifest: () => ({ version: "1.0.0" }) },
+    messages: { getAttachmentFile: async () => { throw new Error("capture"); } },
+  };
+})();

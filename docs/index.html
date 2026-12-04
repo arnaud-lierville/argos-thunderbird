@@ -1,0 +1,48 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Argos — suivi de dossiers dans Thunderbird</title>
+<meta name="description" content="Argos : extension Thunderbird pour rattacher ses conversations à des dossiers et voir ce qui reste à traiter. Tout reste sur votre ordinateur.">
+<script>try{var a=localStorage.getItem("argos.site.apparence");if(a)document.documentElement.dataset.theme=a}catch(e){}</script>
+<link rel="icon" href="favicon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="themes.css">
+<link rel="stylesheet" href="site.css">
+</head>
+<body>
+<header class="entete">
+  <a class="marque" href="index.html">Argos</a>
+  <nav aria-label="Pages"><a href="index.html" aria-current="page">Présentation</a><a href="installer.html">Installer</a><a href="nouveautes.html">Nouveautés</a><a href="confidentialite.html">Vos données</a></nav>
+  <div class="apparences" role="group" aria-label="Apparence de la page"><button type="button" data-apparence="native">Native</button><button type="button" data-apparence="dsfr">DSFR</button><button type="button" data-apparence="moderne">Moderne</button><button type="button" data-apparence="croquis">Croquis</button></div>
+</header>
+<main>
+
+<section class="intro">
+  <h1>Vos dossiers, à partir de vos mails</h1>
+  <p class="chapeau">Argos est une extension pour Thunderbird. Elle rattache les conversations de votre messagerie académique à des <strong>dossiers</strong> (un collège accompagné, un laboratoire, un rendez-vous de carrière…) et montre chaque jour <strong>ce qui reste à traiter</strong>.</p>
+  <p class="telecharger"><a class="bouton" href="https://github.com/arnaud-lierville/argos-thunderbird/releases/download/v0.99.9/argos-0.99.9.xpi">Télécharger Argos 1.0.0-rc.9</a>
+<span>4 décembre 2026 · Thunderbird 128 ou plus · Mac et Windows</span></p>
+  <p class="note">Les mails ne sont jamais déplacés ni modifiés. Toutes les données restent dans Thunderbird, sur votre ordinateur.</p>
+</section>
+<figure class="capture"><img src="captures/native/aujourdhui.png" data-vue="aujourdhui" alt="Aujourd'hui : ce qui est à traiter, les échéances proches et les relances" loading="lazy" width="1200" height="760"><figcaption>Aujourd'hui : ce qui est à traiter, les échéances proches et les relances</figcaption></figure>
+<section class="atouts">
+  <article><h2>Rattacher en un geste</h2><p>Sur un mail, « Rattacher à un dossier » : la conversation entière rejoint le dossier, avec un état (À traiter, En attente, Pour info, Fait). Les réponses suivantes suivent toutes seules.</p></article>
+  <article><h2>Voir ce qui reste</h2><p>La vue Aujourd'hui rassemble ce qui attend une action, les dates qui approchent et les mails restés sans réponse depuis une semaine.</p></article>
+  <article><h2>Classer ce qui arrive</h2><p>« À classer » montre les mails récents qui ne sont dans aucun dossier, avec les dossiers probables. Des règles peuvent les classer d'office.</p></article>
+  <article><h2>Tout le dossier au même endroit</h2><p>Champs propres au domaine (établissement, dates, personnes), notes en Markdown avec formules, interlocuteurs, pièces jointes et liens trouvés dans les mails.</p></article>
+</section>
+<figure class="capture"><img src="captures/native/a-classer.png" data-vue="a-classer" alt="À classer : les mails récents hors dossiers, avec des suggestions" loading="lazy" width="1200" height="760"><figcaption>À classer : les mails récents hors dossiers, avec des suggestions</figcaption></figure>
+<figure class="capture"><img src="captures/native/dossier.png" data-vue="dossier" alt="La fiche d'un dossier : champs, notes, conversations, documents" loading="lazy" width="1200" height="760"><figcaption>La fiche d'un dossier : champs, notes, conversations, documents</figcaption></figure>
+<figure class="capture"><img src="captures/native/domaine.png" data-vue="domaine" alt="La page d'un domaine : ses dossiers et ce qui reste à traiter" loading="lazy" width="1200" height="760"><figcaption>La page d'un domaine : ses dossiers et ce qui reste à traiter</figcaption></figure>
+<section class="pour-qui">
+  <h2>Pour qui ?</h2>
+  <p>Pour les personnels de l'académie d'Orléans-Tours qui suivent beaucoup de dossiers par mail : accompagnement d'établissements (RPDM2), laboratoires de mathématiques, rendez-vous de carrière (PPCR), formations, groupes de travail… Des modèles de domaines sont proposés au premier lancement. L'annuaire des établissements de l'académie est intégré.</p>
+</section>
+</main>
+<footer>
+  <p>Argos est un logiciel libre, sous licence <a href="https://github.com/arnaud-lierville/argos-thunderbird/blob/main/LICENSE">EUPL 1.2</a>. Code source et versions : <a href="https://github.com/arnaud-lierville/argos-thunderbird">dépôt GitHub</a>. Aucune mesure d'audience sur ce site.</p>
+</footer>
+<script src="site.js"></script>
+</body>
+</html>

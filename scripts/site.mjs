@@ -1,0 +1,160 @@
+// Page de présentation d'Argos (dossier docs/, servi par GitHub Pages une fois activé) :
+// accueil, installer, nouveautés, confidentialité. Aucune ressource extérieure, aucune mesure
+// d'audience. Les apparences d'Argos (themes.css) s'appliquent au site, au choix du visiteur.
+//   npm run site        (lancé aussi par npm run publier : version et lien de téléchargement)
+// Ne publie rien : les fichiers sont seulement écrits dans docs/.
+
+import { cpSync, existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import MarkdownIt from "markdown-it";
+
+const DEPOT = "https://github.com/arnaud-lierville/argos-thunderbird";
+const md = new MarkdownIt({ html: false, linkify: true });
+
+// Dernière version publiée : premier titre de version du CHANGELOG présent dans updates.json.
+const journal = readFileSync("CHANGELOG.md", "utf8");
+const updates = JSON.parse(readFileSync("updates.json", "utf8"));
+const publiees = Object.values(updates.addons)[0].updates;
+const titres = [...journal.matchAll(/^## \[([^\]]+)\] — (\d{4}-\d{2}-\d{2})(?: \(manifest ([\d.]+)\))?/gm)];
+const derniere = titres
+  .map((m) => ({ version: m[1], date: m[2], manifest: m[3] ?? m[1] }))
+  .find((v) => publiees.some((u) => u.version === v.manifest));
+if (!derniere) throw new Error("Aucune version du CHANGELOG n'est dans updates.json.");
+const lien = publiees.find((u) => u.version === derniere.manifest).update_link;
+const dateFr = (iso) => new Date(`${iso}T12:00`).toLocaleDateString("fr-FR", { day: "numeric", month: "long", year: "numeric" });
+
+// Thèmes : themes.css d'Argos, avec ses polices et cadres copiés à côté.
+mkdirSync("docs/polices", { recursive: true });
+let themes = readFileSync("src/themes.css", "utf8");
+themes = themes.replace(/url\("\.\.\/node_modules\/@fontsource-variable\/[^/]+\/files\/([^"]+)"\)/g, (_, fichier) => {
+  const source = [...readFileSync("src/themes.css", "utf8").matchAll(/url\("\.\.\/(node_modules\/[^"]+)"\)/g)].map((m) => m[1]).find((s) => s.endsWith(fichier));
+  cpSync(source, `docs/polices/${fichier}`);
+  return `url("polices/${fichier}")`;
+});
+writeFileSync("docs/themes.css", themes);
+cpSync("src/cadres", "docs/cadres", { recursive: true });
+// Favicon : l'icône d'Argos (celle du module dans Thunderbird).
+cpSync("public/icons/argos.svg", "docs/favicon.svg");
+
+const PAGES = [
+  ["index.html", "Présentation"],
+  ["installer.html", "Installer"],
+  ["nouveautes.html", "Nouveautés"],
+  ["confidentialite.html", "Vos données"],
+];
+const APPARENCES = [
+  ["native", "Native"],
+  ["dsfr", "DSFR"],
+  ["moderne", "Moderne"],
+  ["croquis", "Croquis"],
+];
+
+function gabarit(fichier, titre, corps) {
+  const nav = PAGES.map(([f, t]) => `<a href="${f}"${f === fichier ? ' aria-current="page"' : ""}>${t}</a>`).join("");
+  const choix = APPARENCES.map(([id, t]) => `<button type="button" data-apparence="${id}">${t}</button>`).join("");
+  return `<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>${titre === "Présentation" ? "Argos — suivi de dossiers dans Thunderbird" : `${titre} — Argos`}</title>
+<meta name="description" content="Argos : extension Thunderbird pour rattacher ses conversations à des dossiers et voir ce qui reste à traiter. Tout reste sur votre ordinateur.">
+<script>try{var a=localStorage.getItem("argos.site.apparence");if(a)document.documentElement.dataset.theme=a}catch(e){}</script>
+<link rel="icon" href="favicon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="themes.css">
+<link rel="stylesheet" href="site.css">
+</head>
+<body>
+<header class="entete">
+  <a class="marque" href="index.html">Argos</a>
+  <nav aria-label="Pages">${nav}</nav>
+  <div class="apparences" role="group" aria-label="Apparence de la page">${choix}</div>
+</header>
+<main>
+${corps}
+</main>
+<footer>
+  <p>Argos est un logiciel libre, sous licence <a href="${DEPOT}/blob/main/LICENSE">EUPL 1.2</a>. Code source et versions : <a href="${DEPOT}">dépôt GitHub</a>. Aucune mesure d'audience sur ce site.</p>
+</footer>
+<script src="site.js"></script>
+</body>
+</html>
+`;
+}
+
+const telecharger = `<p class="telecharger"><a class="bouton" href="${lien}">Télécharger Argos ${derniere.version}</a>
+<span>${dateFr(derniere.date)} · Thunderbird 128 ou plus · Mac et Windows</span></p>`;
+
+const capture = (vue, legende) => `<figure class="capture"><img src="captures/native/${vue}.png" data-vue="${vue}" alt="${legende}" loading="lazy" width="1200" height="760"><figcaption>${legende}</figcaption></figure>`;
+
+const accueil = `
+<section class="intro">
+  <h1>Vos dossiers, à partir de vos mails</h1>
+  <p class="chapeau">Argos est une extension pour Thunderbird. Elle rattache les conversations de votre messagerie académique à des <strong>dossiers</strong> (un collège accompagné, un laboratoire, un rendez-vous de carrière…) et montre chaque jour <strong>ce qui reste à traiter</strong>.</p>
+  ${telecharger}
+  <p class="note">Les mails ne sont jamais déplacés ni modifiés. Toutes les données restent dans Thunderbird, sur votre ordinateur.</p>
+</section>
+${capture("aujourdhui", "Aujourd'hui : ce qui est à traiter, les échéances proches et les relances")}
+<section class="atouts">
+  <article><h2>Rattacher en un geste</h2><p>Sur un mail, « Rattacher à un dossier » : la conversation entière rejoint le dossier, avec un état (À traiter, En attente, Pour info, Fait). Les réponses suivantes suivent toutes seules.</p></article>
+  <article><h2>Voir ce qui reste</h2><p>La vue Aujourd'hui rassemble ce qui attend une action, les dates qui approchent et les mails restés sans réponse depuis une semaine.</p></article>
+  <article><h2>Classer ce qui arrive</h2><p>« À classer » montre les mails récents qui ne sont dans aucun dossier, avec les dossiers probables. Des règles peuvent les classer d'office.</p></article>
+  <article><h2>Tout le dossier au même endroit</h2><p>Champs propres au domaine (établissement, dates, personnes), notes en Markdown avec formules, interlocuteurs, pièces jointes et liens trouvés dans les mails.</p></article>
+</section>
+${capture("a-classer", "À classer : les mails récents hors dossiers, avec des suggestions")}
+${capture("dossier", "La fiche d'un dossier : champs, notes, conversations, documents")}
+${capture("domaine", "La page d'un domaine : ses dossiers et ce qui reste à traiter")}
+<section class="pour-qui">
+  <h2>Pour qui ?</h2>
+  <p>Pour les personnels de l'académie d'Orléans-Tours qui suivent beaucoup de dossiers par mail : accompagnement d'établissements (RPDM2), laboratoires de mathématiques, rendez-vous de carrière (PPCR), formations, groupes de travail… Des modèles de domaines sont proposés au premier lancement. L'annuaire des établissements de l'académie est intégré.</p>
+</section>`;
+
+const installer = `
+<h1>Installer et mettre à jour</h1>
+${telecharger}
+<ol class="etapes">
+  <li><strong>Télécharger</strong> le fichier <code>.xpi</code> ci-dessus. Votre navigateur peut demander de confirmer : c'est le fichier de l'extension.</li>
+  <li>Dans Thunderbird : menu <strong>Outils → Modules complémentaires et thèmes</strong>.</li>
+  <li>Roue dentée → <strong>Installer un module depuis un fichier…</strong>, puis choisir le fichier téléchargé. Accepter les autorisations demandées.</li>
+  <li>Un bouton <strong>Dossiers</strong> apparaît dans la barre de gauche de Thunderbird. Au premier lancement, l'accueil présente Argos et propose des domaines prêts à l'emploi.</li>
+</ol>
+<h2>Mises à jour</h2>
+<p>Thunderbird vérifie chaque jour s'il existe une nouvelle version et l'installe au démarrage suivant. Pour ne pas attendre : <strong>Modules complémentaires et thèmes → roue dentée → Rechercher des mises à jour</strong>. Avant chaque mise à jour, Argos fait une copie de ses données.</p>
+<h2>Sauvegarder vos données</h2>
+<p class="avertissement"><strong>Désinstaller Argos efface ses données</strong> (pas les mails). Pour mettre à jour, ne désinstallez jamais : laissez faire la mise à jour automatique.</p>
+<p>Exportez une sauvegarde de temps en temps : Argos → <strong>Options → Sauvegarde → Exporter les données</strong>. Le fichier sert aussi à passer d'un ordinateur à l'autre (Importer une sauvegarde). Argos vous le rappelle au bout de 14 jours sans sauvegarde.</p>
+<h2>Autorisations demandées</h2>
+<ul>
+  <li><strong>Lire vos comptes et vos mails</strong> : pour reconstituer les conversations et les suivre. Rien n'est écrit, déplacé ni supprimé dans votre messagerie.</li>
+  <li><strong>Afficher un bandeau sur le mail ouvert</strong> et <strong>un menu au clic droit</strong>.</li>
+</ul>`;
+
+const nouveautes = `
+<h1>Nouveautés</h1>
+<p>Les versions « rc » sont des versions de test, diffusées avant la version 1.0.</p>
+<div class="journal">${md.render(journal.replace(/^# .*\n/, "").replace(/^Toutes les évolutions[\s\S]*?(?=^## \[)/m, "").replace(/^## \[Non publié\]\s*(?=^## )/m, ""))}</div>`;
+
+const confidentialite = `
+<h1>Vos données</h1>
+<p class="chapeau">Argos garde tout dans Thunderbird, sur votre ordinateur. Il ne copie pas vos mails et n'envoie rien de ce que vous faites.</p>
+<h2>Ce qui reste sur votre ordinateur</h2>
+<ul>
+  <li>Les domaines, dossiers, notes, rattachements et l'annuaire des interlocuteurs : dans une base locale de Thunderbird.</li>
+  <li>Les mails ne sont jamais déplacés, modifiés ni copiés : Argos garde seulement leur identifiant pour les retrouver.</li>
+  <li>Les sauvegardes sont des fichiers que vous enregistrez où vous voulez.</li>
+</ul>
+<h2>Les seules connexions</h2>
+<p>Trois exceptions, en lecture de données publiques, sans rien envoyer de vous :</p>
+<ul>
+  <li><strong>Annuaire de l'éducation</strong> (data.education.gouv.fr, Licence Ouverte) : la liste des établissements de l'académie, téléchargée au premier lancement puis tous les 30 jours. La recherche se fait sur votre ordinateur.</li>
+  <li><strong>Fonds de carte</strong> (OpenFreeMap, données © OpenStreetMap) : quand une carte s'affiche, les tuiles chargées révèlent la zone affichée et votre adresse IP.</li>
+  <li><strong>Mises à jour</strong> : Thunderbird consulte chaque jour la liste des versions sur GitHub et télécharge la nouvelle version. La requête révèle votre adresse IP et votre version de Thunderbird.</li>
+</ul>
+<h2>Ce site</h2>
+<p>Ce site ne dépose aucun cookie et ne mesure pas l'audience. Le choix d'apparence est gardé dans votre navigateur. Il est hébergé par GitHub Pages, qui peut conserver des journaux techniques (adresse IP).</p>`;
+
+for (const [fichier, titre] of PAGES) {
+  const corps = { "index.html": accueil, "installer.html": installer, "nouveautes.html": nouveautes, "confidentialite.html": confidentialite }[fichier];
+  writeFileSync(`docs/${fichier}`, gabarit(fichier, titre, corps));
+}
+if (!existsSync("docs/.nojekyll")) writeFileSync("docs/.nojekyll", "");
+console.log(`Site écrit dans docs/ (version ${derniere.version}, ${lien}).`);

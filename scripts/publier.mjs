@@ -2,12 +2,13 @@
 //   - vérifie que les versions du manifest et de package.json concordent ;
 //   - vérifie que CHANGELOG.md a une section pour cette version (ses notes servent à la Release) ;
 //   - construit argos-<version>.xpi ;
-//   - ajoute (ou remplace) la version dans updates.json, lu chaque jour par Thunderbird.
+//   - ajoute (ou remplace) la version dans updates.json, lu chaque jour par Thunderbird ;
+//   - régénère le site de présentation (docs/) avec la nouvelle version.
 // Ne commite, ne pousse et ne publie rien : les commandes à lancer sont affichées à la fin.
 //
 // Usage : npm run publier
 
-import { execSync } from "node:child_process";
+import { execFileSync, execSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import { existsSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 
@@ -89,6 +90,16 @@ maj.addons[id].updates = [
   },
 ].sort((a, b) => comparer(a.version, b.version));
 writeFileSync(FICHIER_MAJ, JSON.stringify(maj, null, 2) + "\n");
+// Captures du site (données fictives) : refaites sur cette version. Elles lisent dist/ sans le
+// modifier : le .xpi et son empreinte ne changent pas. Sans Chrome : avertissement, on continue.
+try {
+  execFileSync(process.execPath, ["scripts/captures.mjs"], { stdio: ["ignore", "ignore", "inherit"] });
+  console.log("Captures du site refaites (docs/captures/).");
+} catch {
+  console.warn("Attention : captures du site non refaites (Chrome introuvable ?). Lancer npm run captures à la main.");
+}
+// Site de présentation : version et lien de téléchargement (docs/, publié avec updates.json).
+execFileSync(process.execPath, ["scripts/site.mjs"], { stdio: "inherit" });
 
 console.log(`
 ${xpi} construit, ${FICHIER_MAJ} mis à jour (sha256 ${empreinte.slice(0, 12)}…).
@@ -99,10 +110,19 @@ Pour publier, dans cet ordre (le .xpi doit être en ligne avant que Thunderbird 
      description = les notes ci-dessous, joindre ${xpi}${rc ? ", cocher « Set as a pre-release »" : ""}, Publish release
      (pas « Save draft » : un brouillon n'est pas téléchargeable, Thunderbird échouerait)
   3. Seulement une fois la Release publiée (le lien du .xpi doit répondre) :
-     git add ${FICHIER_MAJ} && git commit -m "Publication ${version}" && git push
+     git add ${FICHIER_MAJ} docs && git commit -m "Publication ${version}" && git push
      Ne pas reconstruire le .xpi entre-temps : son empreinte est dans ${FICHIER_MAJ}.
 
 ----- Notes de version (CHANGELOG.md) -----
 ${notes}
 -------------------------------------------
+
+À relire avant de publier : README.md, les pages du site (scripts/site.mjs → docs/) et
+DEVELOPPEMENT.md décrivent-ils bien ces changements ? La page « Vos données » est obligatoire
+si une connexion réseau ou une permission a changé.
+${notes
+  .split("\n")
+  .filter((l) => /^- /.test(l))
+  .map((l) => `  • ${l.slice(2, 90)}${l.length > 92 ? "…" : ""}`)
+  .join("\n")}
 `);
