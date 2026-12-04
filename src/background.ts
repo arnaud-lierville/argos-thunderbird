@@ -67,7 +67,7 @@ import {
   SEUIL_DIFFUSION_DEFAUT,
   TYPES_CHAMP,
 } from "./types";
-import type { Apparence, ChampPropre, Contact, Conversation, Domaine, Dossier, Etablissement, Rattachement } from "./types";
+import type { Apparence, ChampPropre, Contact, Conversation, Domaine, Dossier, Etablissement, EtatDossier, Rattachement } from "./types";
 
 // Nom d'espace : lettres, chiffres et « _ » uniquement (sinon spaces.create échoue).
 const SPACE_NAME = "argos_dossiers";
@@ -318,7 +318,7 @@ async function vueAujourdhui(): Promise<VueAujourdhui> {
   const tous = await getAll("rattachements");
   // Un rattachement à un dossier clos ne remonte plus.
   const dossiersClos = new Set(
-    (await getAll("dossiers")).filter((d) => d.etat === "clos").map((d) => d.id),
+    (await getAll("dossiers")).filter((d) => d.etat === "clos" || d.etat === "archive").map((d) => d.id),
   );
   const ouverts = tous.filter((r) => !dossiersClos.has(r.dossierId));
   return {
@@ -357,7 +357,7 @@ async function echeances(delai: number): Promise<LigneEcheance[]> {
   const res: LigneEcheance[] = [];
   for (const dossier of await getAll("dossiers")) {
     const domaine = domaines.get(dossier.domaineId);
-    if (!domaine || dossier.etat === "clos") continue;
+    if (!domaine || dossier.etat === "clos" || dossier.etat === "archive") continue;
     for (const c of domaine.champs.filter((x) => x.type === "date" && x.echeance && !x.masque)) {
       // Champ caché dans ce dossier : sa date y serait introuvable.
       if (dossier.champsMasques?.includes(c.id)) continue;
@@ -634,6 +634,9 @@ function adresseDe(auteur: string): string {
 async function suivreMail(messageId: number, envoyeParMoi: boolean): Promise<void> {
   const conv = await conversationDuMail(messageId);
   if (!conv) return;
+  // Seulement dans des dossiers archivés : plus suivie (une relance arrive dans « À classer »).
+  const archives = await dossiersArchives();
+  if ((await getByIndex("rattachements", "conversationId", conv.id)).every((r) => archives.has(r.dossierId))) return;
   await creerOuCompleterConversation(messageId);
   const header = await messenger.messages.get(messageId);
   const dateMail = new Date(header.date).toISOString();
@@ -643,7 +646,7 @@ async function suivreMail(messageId: number, envoyeParMoi: boolean): Promise<voi
   const depuis = dateMail < maintenant ? dateMail : maintenant;
 
   for (const r of await getByIndex("rattachements", "conversationId", conv.id)) {
-    if (r.etatDepuis >= dateMail) continue;
+    if (r.etatDepuis >= dateMail || archives.has(r.dossierId)) continue;
     let nouvel = r.etat;
     if (!envoyeParMoi) nouvel = "a_traiter";
     else if (r.etat === "a_traiter" || r.etat === "pour_info") nouvel = "en_attente";
@@ -652,6 +655,11 @@ async function suivreMail(messageId: number, envoyeParMoi: boolean): Promise<voi
     r.etatDepuis = depuis;
     await put("rattachements", r);
   }
+}
+
+/** Dossiers archivés : ni affichés, ni suivis, ni proposés. */
+async function dossiersArchives(): Promise<Set<string>> {
+  return new Set((await getAll("dossiers")).filter((d) => d.etat === "archive").map((d) => d.id));
 }
 
 /** Parcourt une liste de messages (MV3 : pages successives). */
@@ -1129,7 +1137,7 @@ async function rechercher(texte: string, complet: boolean): Promise<ResultatsRec
       } else if (c.type !== "ouinon") textes.push(v);
     }
     const e = correspond(mots, textes);
-    if (e !== null) res.dossiers.push({ id: d.id, nom: d.nom, domaineId: d.domaineId, clos: d.etat === "clos", extrait: e === d.nom ? "" : e });
+    if (e !== null) res.dossiers.push({ id: d.id, nom: d.nom, domaineId: d.domaineId, etat: d.etat, extrait: e === d.nom ? "" : e });
   }
 
   // Mail → (dossier, objet de la conversation), pour les documents, les liens et le texte.
@@ -1194,7 +1202,7 @@ async function rechercher(texte: string, complet: boolean): Promise<ResultatsRec
     }
   }
   const tri = <T>(l: T[], cle: (x: T) => string) => l.sort((a, b) => cle(a).localeCompare(cle(b), "fr"));
-  tri(res.dossiers, (x) => `${x.clos ? 1 : 0}${x.nom}`);
+  tri(res.dossiers, (x) => `${{ actif: 0, veille: 0, clos: 1, archive: 2 }[x.etat]}${x.nom}`);
   tri(res.personnes, (x) => x.nom);
   tri(res.etablissements, (x) => x.nom);
   return res;
@@ -1290,7 +1298,7 @@ async function contexteSuggestions(convs: Map<string, Conversation>): Promise<Co
     domaines.map((d) => [d.id, d.champs.filter((c) => c.type === "etablissement" && !c.masque).map((c) => c.id)]),
   );
   const ouverts = new Map(
-    (await getAll("dossiers")).filter((d) => d.etat !== "clos" && !generaux.has(d.id)).map((d) => [d.id, d]),
+    (await getAll("dossiers")).filter((d) => d.etat !== "clos" && d.etat !== "archive" && !generaux.has(d.id)).map((d) => [d.id, d]),
   );
 
   const parEmail = new Map<string, Map<string, number>>();
@@ -1400,8 +1408,11 @@ async function calculerAClasser(): Promise<VueAClasser> {
   const moi = await adressesUtilisateur();
   const ecartes = await lireEcartes();
   const convs = new Map((await getAll("conversations")).map((c) => [c.id, c]));
+  // Conversations suivies : rattachées à au moins un dossier non archivé.
+  const archives = await dossiersArchives();
+  const suivies = new Set((await getAll("rattachements")).filter((r) => !archives.has(r.dossierId)).map((r) => r.conversationId));
   const convParId = new Map<string, Conversation>();
-  for (const c of convs.values()) for (const id of c.messageIds) convParId.set(id, c);
+  for (const c of convs.values()) if (suivies.has(c.id)) for (const id of c.messageIds) convParId.set(id, c);
 
   const deMoi = (m: EnteteRecent) => moi.has(adresseDe(m.author)) || !!m.folder?.specialUse?.includes("sent");
   const candidats: { m: EnteteRecent; refs: string[]; liste: boolean }[] = [];
@@ -1918,7 +1929,12 @@ async function traiter(req: Requete, sender: { tab?: { id: number } }): Promise<
       if (domD?.dossierGeneralId === d.id) throw new Error("Le dossier Général fait partie du domaine : il ne se modifie pas.");
       const m = req.modifs;
       if (m.nom !== undefined && m.nom.trim()) d.nom = m.nom.trim();
-      if (m.etat && ["actif", "veille", "clos"].includes(m.etat)) d.etat = m.etat;
+      if (m.etat && ["actif", "veille", "clos", "archive"].includes(m.etat) && m.etat !== d.etat) {
+        // Archiver retient l'état d'avant ; « Désarchiver » le rend (voir dossiers.ts).
+        if (m.etat === "archive") d.etatAvantArchive = d.etat as Exclude<EtatDossier, "archive">;
+        else delete d.etatAvantArchive;
+        d.etat = m.etat;
+      }
       if (m.notes !== undefined) d.notes = m.notes;
       if (m.valeurs) d.valeurs = { ...d.valeurs, ...m.valeurs };
       if (m.champsMasques) {
@@ -2242,7 +2258,7 @@ async function annuaire(): Promise<LigneAnnuaire[]> {
       if (c.dernier > l.dernier) l.dernier = c.dernier;
       for (const dossierId of dossiersDeConv.get(conv.id) ?? []) {
         const d = dossiers.get(dossierId);
-        if (!d || (d.adressesRetirees ?? []).includes(c.email)) continue;
+        if (!d || d.etat === "archive" || (d.adressesRetirees ?? []).includes(c.email)) continue;
         if (!l.domaineIds.includes(d.domaineId)) l.domaineIds.push(d.domaineId);
         if (generaux.has(d.id)) continue;
         if (!l.dossiers.some((x) => x.id === d.id)) l.dossiers.push({ id: d.id, nom: d.nom, domaineId: d.domaineId });
@@ -2396,6 +2412,7 @@ async function ficheEtablissement(uai: string): Promise<FicheEtablissement> {
   const domaines = await getAll("domaines");
   const dossiers: FicheEtablissement["dossiers"] = [];
   for (const d of await getAll("dossiers")) {
+    if (d.etat === "archive") continue;
     const dom = domaines.find((x) => x.id === d.domaineId);
     const champs = (dom?.champs ?? []).filter((c) => c.type === "etablissement" && !c.masque);
     if (champs.some((c) => d.valeurs[c.id] === etablissement.uai)) dossiers.push({ id: d.id, nom: d.nom, domaineId: d.domaineId });

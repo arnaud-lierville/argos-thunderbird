@@ -3,6 +3,7 @@
 
 import type {
   Apparence,
+  EtatDossier,
   ChampPropre,
   Contact,
   Etablissement,
@@ -332,7 +333,7 @@ export interface CompteArgos {
 
 /** Un résultat de recherche : de quoi l'afficher et y aller. `extrait` : le passage trouvé. */
 export interface ResultatsRecherche {
-  dossiers: { id: string; nom: string; domaineId: string; clos: boolean; extrait: string }[];
+  dossiers: { id: string; nom: string; domaineId: string; etat: EtatDossier; extrait: string }[];
   domaines: { id: string; nom: string; extrait: string }[];
   /** `dossierId` : où l'ouvrir (le dossier Général désigne la page du domaine). */
   conversations: { id: string; sujet: string; dossierId: string; extrait: string }[];

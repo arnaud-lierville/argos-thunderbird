@@ -68,7 +68,7 @@ function calculerChoix(): void {
 
   const generaux = new Set(donnees.domaines.map((d) => d.dossierGeneralId));
   for (const d of donnees.dossiers) {
-    if (d.etat === "clos" || generaux.has(d.id)) continue;
+    if (d.etat === "clos" || d.etat === "archive" || generaux.has(d.id)) continue;
     const domaine = dom.get(d.domaineId);
     if (!domaine) continue;
     if (t && !normaliser(`${domaine.nom} ${d.nom}`).includes(t)) continue;

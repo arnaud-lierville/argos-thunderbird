@@ -60,6 +60,8 @@ const ETATS_DOSSIER: { id: EtatDossier; label: string }[] = [
   { id: "veille", label: "En veille" },
   { id: "clos", label: "Clos" },
 ];
+/** Hors de l'arbre et des listes, jamais proposé ; retrouvé par la recherche et la page du domaine. */
+const ARCHIVE: EtatDossier = "archive";
 
 const arbre = document.getElementById("arbre") as HTMLElement;
 const contenu = document.getElementById("contenu") as HTMLElement;
@@ -983,13 +985,14 @@ function afficherArbre(): void {
       if (t && !d.nom.toLowerCase().includes(t)) continue;
       // Les dossiers clos n'apparaissent que dans une recherche (ou s'ils sont ouverts).
       if (d.etat === "clos" && !t && selection !== d.id) continue;
+      if (d.etat === ARCHIVE && selection !== d.id) continue; // retrouvé par la recherche
       // La classe « actif » désigne le nœud sélectionné : pas l'état « actif » du dossier.
       const cls = ["noeud", "dossier", d.etat === "actif" ? "" : d.etat, selection === d.id ? "actif" : ""].filter(Boolean).join(" ");
       const b = el("button", cls);
       const nomDossierArbre = el("span", "", d.nom);
       if (selection === d.id) marquerCroquis(nomDossierArbre, "souligne", d.id);
       b.append(nomDossierArbre);
-      if (d.etat !== "actif") b.append(el("span", "noeud-etat", d.etat === "clos" ? "clos" : "en veille"));
+      if (d.etat !== "actif") b.append(el("span", "noeud-etat", { clos: "clos", veille: "en veille", archive: "archivé" }[d.etat]));
       b.addEventListener("click", () => choisir(d.id));
       items.push(b);
     }
@@ -1159,7 +1162,7 @@ function afficherDomaine(domaineId: string, resume: ResumeDossier[], aAttribuer:
   const modifier = el("button", "secondaire petit", "Modifier le domaine");
   modifier.addEventListener("click", () => ouvrirDomaine(dom));
   const supprimer = el("button", "danger petit", "Supprimer le domaine…");
-  supprimer.addEventListener("click", () => ouvrirSuppressionDomaine(dom, resume, aAttribuer.length));
+  supprimer.addEventListener("click", () => ouvrirSuppressionDomaine(dom, tousLesDossiers, aAttribuer.length));
   const statut = el("span", "statut");
   statut.id = "statut";
   statut.setAttribute("aria-live", "polite");
@@ -1182,7 +1185,10 @@ function afficherDomaine(domaineId: string, resume: ResumeDossier[], aAttribuer:
     });
   });
 
-  const ordreEtat = { actif: 0, veille: 1, clos: 2 } as const;
+  const ordreEtat = { actif: 0, veille: 1, clos: 2, archive: 3 } as const;
+  const tousLesDossiers = resume; // archivés compris : le bilan d'une suppression les compte
+  const archives = resume.filter((r) => r.dossier.etat === ARCHIVE).sort((a, b) => a.dossier.nom.localeCompare(b.dossier.nom, "fr"));
+  resume = resume.filter((r) => r.dossier.etat !== ARCHIVE);
   const lignesTriees = [...resume].sort(
     (a, b) =>
       ordreEtat[a.dossier.etat] - ordreEtat[b.dossier.etat] ||
@@ -1250,7 +1256,45 @@ function afficherDomaine(domaineId: string, resume: ResumeDossier[], aAttribuer:
     }),
     titreAvecAction(`Dossiers (${lignesTriees.length})`, "+ Nouveau dossier", () => ouvrirNouveau({ domaineId: dom.id, nom: "" })),
     tableau,
+    ...(archives.length ? [blocArchives(archives.map((r) => r.dossier))] : []),
   );
+}
+
+/** Page du domaine : dossiers archivés, repliés, avec « Désarchiver ». */
+function blocArchives(dossiers: Dossier[]): HTMLElement {
+  const d = el("details", "repli archives");
+  d.append(el("summary", "", `Archives (${dossiers.length})`));
+  const ul = el("ul", "liste-archives");
+  for (const x of dossiers) {
+    const li = el("li");
+    const nom = el("button", "lien", x.nom);
+    nom.addEventListener("click", () => choisir(x.id));
+    const rendre = el("button", "secondaire petit", "Désarchiver");
+    rendre.title = "Le dossier retrouve son état d'avant l'archivage, et ses conversations sont de nouveau suivies";
+    rendre.addEventListener("click", () => void desarchiver(x).then(afficherContenu).catch(erreur));
+    li.append(nom, el("span", "aide", `modifié le ${dateCourte(x.modifieLe)}`), rendre);
+    ul.append(li);
+  }
+  d.append(el("p", "aide", "Archivés : hors de l'arbre, de la carte, des suggestions et d'Aujourd'hui, et leurs conversations ne sont plus suivies. La recherche les retrouve."), ul);
+  return d;
+}
+
+/** Rend l'état d'avant l'archivage (actif s'il n'est pas connu). */
+async function desarchiver(d: Dossier): Promise<void> {
+  await enregistrer(d.id, { etat: d.etatAvantArchive ?? "actif" });
+  afficherArbre();
+}
+
+async function archiver(d: Dossier): Promise<void> {
+  const ok = await confirmer(
+    `Archiver « ${d.nom} » ?\n\nIl quitte l'arbre, la carte, les suggestions et Aujourd'hui, et ses conversations ne sont plus suivies : une nouvelle réponse arrivera dans « À classer ». Rien n'est effacé ; la recherche et la page du domaine le retrouvent, et « Désarchiver » lui rend son état actuel.`,
+    { titre: "Archiver le dossier", ok: "Archiver" },
+  );
+  if (!ok) return;
+  await viderEnAttente();
+  await enregistrer(d.id, { etat: ARCHIVE });
+  afficherArbre();
+  await afficherContenu();
 }
 
 function afficherFiche(d: Dossier, convs: LigneConversation[]): void {
@@ -1279,6 +1323,19 @@ function afficherFiche(d: Dossier, convs: LigneConversation[]): void {
       afficherArbre();
     });
     etats.append(b);
+  }
+  // Archivé : seul « Désarchiver » ; sinon « Archiver… » à côté des états.
+  if (d.etat === ARCHIVE) {
+    etats.replaceChildren(el("span", "etat actif", "Archivé"));
+    (etats.firstChild as HTMLElement).dataset.etat = ARCHIVE;
+    const rendre = el("button", "secondaire petit", "Désarchiver");
+    rendre.addEventListener("click", () => void desarchiver(d).then(afficherContenu).catch(erreur));
+    etats.append(rendre);
+  } else {
+    const archiverBouton = el("button", "secondaire petit", "Archiver…");
+    archiverBouton.title = "Ranger ce dossier : hors des listes, conversations plus suivies, rien n'est effacé";
+    archiverBouton.addEventListener("click", () => void archiver(d).catch(erreur));
+    etats.append(archiverBouton);
   }
   const ligneTitre = el("div", "ligne-titre");
   const supprimer = el("button", "danger petit", "Supprimer le dossier…");
@@ -2758,7 +2815,7 @@ async function afficherRecherche(): Promise<void> {
   };
 
   groupe("dossiers", "Dossiers", r.dossiers, (x) => ({
-    libelle: [...surligner(x.nom, mots), ...(x.clos ? [el("span", "noeud-etat", "clos")] : [])],
+    libelle: [...surligner(x.nom, mots), ...(x.etat === "clos" || x.etat === ARCHIVE ? [el("span", "noeud-etat", x.etat === ARCHIVE ? "archivé" : "clos")] : [])],
     detail: [document.createTextNode(`${domaine(x.domaineId)?.nom ?? ""}${x.extrait ? " · " : ""}`), ...surligner(x.extrait, mots)],
     couleur: domaine(x.domaineId)?.couleur,
     ouvrir: () => choisir(x.id),
@@ -3616,6 +3673,7 @@ function choixClasser(t: string): { id: string; nom: string; domaine: Domaine }[
   const general: { id: string; nom: string; domaine: Domaine }[] = [];
   for (const domaine of donnees.domaines) {
     for (const d of donnees.dossiers.filter((x) => x.domaineId === domaine.id && x.etat !== "clos")) {
+      if (d.etat === ARCHIVE) continue;
       if (d.id === domaine.dossierGeneralId) general.push({ id: d.id, nom: `${domaine.nom} (à attribuer plus tard)`, domaine });
       else res.push({ id: d.id, nom: d.nom, domaine });
     }
@@ -3651,7 +3709,7 @@ function afficherChoixDeplacer(): void {
   if (!aDeplacer) return;
   const l = aDeplacer;
   const dossiers = donnees.dossiers
-    .filter((d) => d.domaineId === l.domaineId && d.etat !== "clos" && d.id !== l.dossierId)
+    .filter((d) => d.domaineId === l.domaineId && d.etat !== "clos" && d.etat !== ARCHIVE && d.id !== l.dossierId)
     .map((d) => ({ d, nom: domaineDuGeneral(d.id) ? `${l.domaine?.nom ?? ""} (à attribuer plus tard)` : d.nom }))
     .filter((x) => !t || x.nom.toLowerCase().includes(t))
     // Le retour « à attribuer » en dernier.

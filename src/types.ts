@@ -10,7 +10,8 @@ export const APPARENCES: { id: Apparence; label: string; aide: string }[] = [
 ];
 export const APPARENCE_DEFAUT: Apparence = "native";
 
-export type EtatDossier = "actif" | "veille" | "clos";
+/** « archive » : rangé ; plus affiché ni suivi, retrouvé par la recherche et la page du domaine. */
+export type EtatDossier = "actif" | "veille" | "clos" | "archive";
 export type EtatRattachement = "a_traiter" | "en_attente" | "pour_info" | "fait";
 
 export const ETATS_RATTACHEMENT: { id: EtatRattachement; label: string }[] = [
@@ -69,6 +70,8 @@ export interface Dossier {
   etat: EtatDossier;
   valeurs: Record<string, string>;
   notes: string;
+  /** État avant l'archivage, rendu par « Désarchiver ». */
+  etatAvantArchive?: Exclude<EtatDossier, "archive">;
   /** Champs du domaine cachés dans ce dossier (identifiants) ; leurs valeurs sont gardées. */
   champsMasques?: string[];
   /** Adresses retirées de la liste des protagonistes de ce dossier (minuscules). */
