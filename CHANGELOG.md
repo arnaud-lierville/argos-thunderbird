@@ -8,6 +8,17 @@ Rubriques : **Ajouté**, **Modifié**, **Corrigé**, **Retiré**, **Données** (
 
 ## [Non publié]
 
+### Ajouté
+- Règles de classement (Options → Suivi des mails → Règles) : conditions (expéditeur ou domaine d'adresse, destinataire, objet, compte, liste de diffusion) et un dossier, avec un état. « Proposer » met le dossier en tête des suggestions d'« À classer » ; « Classer automatiquement » rattache la conversation dès l'arrivée du mail (ou au prochain calcul d'« À classer » pour un mail arrivé Thunderbird fermé), et Aujourd'hui liste ce qui a été classé ainsi dans la journée. La première règle qui correspond l'emporte ; une règle dont le dossier est supprimé ou archivé se met en pause.
+- À classer : « Toujours classer ainsi… » après un classement, pour créer une règle pré-remplie.
+- À classer : corriger une suggestion avec son « × » : « Pas pour ce fil », « Ne plus proposer ce dossier d'après … » (réversible dans Options → Règles → Suggestions écartées), ou « Retirer … de ce dossier ».
+
+### Modifié
+- À classer : moins de suggestions douteuses. Une personne ne suffit plus si elle n'apparaît que dans un mail du dossier et seulement en copie. Suggestion sûre (règle, établissement, rôle, personne très présente) : pleine ; probable : au trait. Entrée ne classe d'office que sur une suggestion sûre.
+
+### Données
+- Nouveaux réglages : `regles`, `journalRegles` (7 jours) et `suggestionsEcartees`. Format inchangé (2).
+
 ## [1.0.0-rc.9] — 2026-12-04 (manifest 0.99.9)
 
 Apparence « Croquis », recherche étendue, archivage, domaine créé pendant le classement, champs masqués. Format des données inchangé (2).

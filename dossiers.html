@@ -27,7 +27,7 @@
         <li data-groupe="demarrage"><span class="sommaire-groupe">Démarrage</span>
           <ul><li><a href="#t-premiers-pas">Premiers pas</a></li><li><a href="#t-apparence">Apparence</a></li></ul></li>
         <li data-groupe="suivi"><span class="sommaire-groupe">Suivi des mails</span>
-          <ul><li><a href="#t-comptes">Comptes</a></li><li><a href="#t-a-classer">À classer</a></li><li><a href="#t-relance">Relances</a></li><li><a href="#t-echeance">Échéances</a></li></ul></li>
+          <ul><li><a href="#t-comptes">Comptes</a></li><li><a href="#t-a-classer">À classer</a></li><li><a href="#t-regles">Règles</a></li><li><a href="#t-relance">Relances</a></li><li><a href="#t-echeance">Échéances</a></li></ul></li>
         <li data-groupe="annuaire"><span class="sommaire-groupe">Annuaire</span>
           <ul><li><a href="#t-annuaire">Diffusion large</a></li></ul></li>
         <li data-groupe="donnees"><span class="sommaire-groupe">Données</span>
@@ -78,6 +78,15 @@
             <button id="effacer-debut" type="button" class="secondaire">Effacer</button>
             <span id="statut-debut" class="statut" aria-live="polite"></span>
           </div>
+        </section>
+        <section class="carte-options large" aria-labelledby="t-regles" data-icone="formulaire">
+          <h3 id="t-regles">Règles de classement</h3>
+          <p>Des conditions (expéditeur, destinataire, objet, compte, liste) et un dossier. Une règle peut <strong>proposer</strong> ce dossier en tête d'« À classer », ou <strong>classer automatiquement</strong> dès l'arrivée du mail. La première règle qui correspond l'emporte. Les mails ne sont jamais modifiés.</p>
+          <ol id="liste-regles" class="liste-regles"></ol>
+          <div class="boutons"><button id="nouvelle-regle" type="button" class="secondaire">+ Nouvelle règle</button></div>
+          <h4>Suggestions écartées</h4>
+          <p class="aide-options">Écartées depuis « À classer » (« × » sur une suggestion, puis « Ne plus proposer ce dossier d'après… »).</p>
+          <ul id="suggestions-ecartees" class="liste-regles"></ul>
         </section>
         <section class="carte-options" aria-labelledby="t-relance" data-icone="horloge">
           <h3 id="t-relance">Relances</h3>

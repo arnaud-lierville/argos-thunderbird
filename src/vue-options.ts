@@ -9,6 +9,9 @@ import { alerte, confirmer } from "./ui";
 import { appliquerApparence } from "./apparence";
 import { APPARENCES, JOURS_A_CLASSER_MAX, type Apparence } from "./types";
 import { icone, type NomIcone } from "./icones";
+import { ouvrirEditeurRegle, resumeRegle } from "./regles";
+import { nomCible } from "./regles";
+import type { DomainesEtDossiers, RegleAffichee, SuggestionEcartee } from "./messages";
 
 export interface ActionsOptions {
   /** « ← Retour aux dossiers ». */
@@ -90,6 +93,89 @@ export function afficherOptions(zoneSommaire: HTMLElement, zoneContenu: HTMLElem
   }
 
   document.getElementById("premiers-pas")?.addEventListener("click", () => actions.premiersPas());
+
+  // Règles de classement : liste dans l'ordre, activer, modifier, monter, descendre, supprimer.
+  const listeRegles = document.getElementById("liste-regles") as HTMLOListElement;
+  const afficherRegles = async (regles?: RegleAffichee[]) => {
+    const [liste, donnees, comptes] = await Promise.all([
+      regles ?? envoyer<RegleAffichee[]>({ type: "listerRegles" }),
+      envoyer<DomainesEtDossiers>({ type: "listerDomainesEtDossiers" }),
+      envoyer<CompteArgos[]>({ type: "listerComptes" }),
+    ]);
+    const editer = (regle: Partial<RegleAffichee>) =>
+      ouvrirEditeurRegle({ regle, donnees, comptes, apres: (l) => void afficherRegles(l).catch(console.error) });
+    (document.getElementById("nouvelle-regle") as HTMLButtonElement).onclick = () => editer({});
+    if (!liste.length) {
+      listeRegles.replaceChildren(Object.assign(document.createElement("li"), { className: "vide", textContent: "Aucune règle. « Toujours classer ainsi… » dans À classer en crée une en un clic." }));
+      return;
+    }
+    const action = (texte: string, titre: string, f: () => Promise<RegleAffichee[]>) => {
+      const b = Object.assign(document.createElement("button"), { type: "button", className: "secondaire petit", textContent: texte, title: titre });
+      b.addEventListener("click", () => void f().then(afficherRegles, console.error));
+      return b;
+    };
+    listeRegles.replaceChildren(
+      ...liste.map((r, i) => {
+        const li = document.createElement("li");
+        li.className = r.active && !r.pause ? "" : "inactive";
+        const active = Object.assign(document.createElement("input"), { type: "checkbox", checked: r.active, title: "Règle active" });
+        active.addEventListener("change", () =>
+          void envoyer<RegleAffichee[]>({ type: "enregistrerRegle", regle: { ...r, active: active.checked } }).then(afficherRegles, console.error),
+        );
+        const texte = document.createElement("div");
+        texte.className = "regle-texte";
+        const titre = document.createElement("strong");
+        titre.textContent = r.nom || `Règle ${i + 1}`;
+        const resume = document.createElement("span");
+        resume.textContent = resumeRegle(r, donnees, comptes);
+        texte.append(titre, resume);
+        if (r.pause) texte.append(Object.assign(document.createElement("span"), { className: "conv-erreur", textContent: `En pause : ${r.pause}.` }));
+        const modifier = Object.assign(document.createElement("button"), { type: "button", className: "secondaire petit", textContent: "Modifier…" });
+        modifier.addEventListener("click", () => editer(r));
+        li.append(
+          active,
+          texte,
+          action("↑", "Monter (passe avant les suivantes)", () => envoyer({ type: "deplacerRegle", id: r.id, sens: -1 })),
+          action("↓", "Descendre", () => envoyer({ type: "deplacerRegle", id: r.id, sens: 1 })),
+          modifier,
+          action("Supprimer", "Supprimer la règle (les conversations déjà classées restent où elles sont)", async () =>
+            (await confirmer(`Supprimer la règle « ${titre.textContent} » ?`, { titre: "Supprimer la règle", ok: "Supprimer", danger: true }))
+              ? envoyer({ type: "supprimerRegle", id: r.id })
+              : liste,
+          ),
+        );
+        return li;
+      }),
+    );
+  };
+  void afficherRegles().catch(console.error);
+
+  const listeEcartees = document.getElementById("suggestions-ecartees") as HTMLUListElement;
+  const afficherEcartees = async (liste?: SuggestionEcartee[]) => {
+    const [ecartees, donnees] = await Promise.all([
+      liste ?? envoyer<SuggestionEcartee[]>({ type: "listerSuggestionsEcartees" }),
+      envoyer<DomainesEtDossiers>({ type: "listerDomainesEtDossiers" }),
+    ]);
+    if (!ecartees.length) {
+      listeEcartees.replaceChildren(Object.assign(document.createElement("li"), { className: "vide", textContent: "Aucune." }));
+      return;
+    }
+    listeEcartees.replaceChildren(
+      ...ecartees.map((e, i) => {
+        const li = document.createElement("li");
+        const t = Object.assign(document.createElement("div"), { className: "regle-texte" });
+        t.append(
+          Object.assign(document.createElement("strong"), { textContent: nomCible(e.dossierId, donnees) }),
+          Object.assign(document.createElement("span"), { textContent: `plus proposé d'après ${e.nom ?? e.source}` }),
+        );
+        const b = Object.assign(document.createElement("button"), { type: "button", className: "secondaire petit", textContent: "Rétablir" });
+        b.addEventListener("click", () => void envoyer<SuggestionEcartee[]>({ type: "retablirSuggestion", index: i }).then(afficherEcartees, console.error));
+        li.append(t, b);
+        return li;
+      }),
+    );
+  };
+  void afficherEcartees().catch(console.error);
 
   // Comptes : suivi dans « À classer », nom court, couleur (enregistrés à chaque changement).
   const listeComptes = document.getElementById("liste-comptes") as HTMLUListElement;

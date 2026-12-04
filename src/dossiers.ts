@@ -37,6 +37,7 @@ import { alerte, confirmer, installerInfobulles } from "./ui";
 import { appliquerApparence, installerApparence } from "./apparence";
 import { MODELES_DOMAINE, PALETTE, type ModeleDomaine } from "./modeles";
 import { afficherDomaineRapide } from "./domaine-rapide";
+import { ouvrirEditeurRegle, type SaisieRegle } from "./regles";
 import { avecSuggestions } from "./suggestions";
 import { installerCroquis, marquerCroquis, poserCroquis, tracerCoche } from "./croquis";
 import { definirOuvertureLiens, editeurMarkdown, texteSansMarques } from "./editeur-markdown";
@@ -1098,6 +1099,7 @@ async function dessinerContenu(): Promise<void> {
       el("h1", "titre-manuscrit", "Aujourd'hui"),
       ...(vue.rappelSauvegarde ? [rappelSauvegarde(vue.rappelSauvegarde.derniere)] : []),
       infoAClasser(),
+      ...(vue.classeesParRegle.length ? [encartRegles(vue.classeesParRegle)] : []),
       ...barreComptes(() => void afficherContenu().catch(erreur)),
       el("h2", "", `À traiter (${aTraiter.length})`),
       listeConversations(aTraiter, { dossier: true, vide: filtreCompte() ? "Rien à traiter sur ce compte." : "Rien à traiter." }),
@@ -2995,6 +2997,28 @@ function nombreAClasser(): number {
   return aTrier().length;
 }
 
+/** Aujourd'hui : conversations classées automatiquement par une règle (à vérifier d'un coup d'œil). */
+function encartRegles(liste: VueAujourdhui["classeesParRegle"]): HTMLElement {
+  const d = el("details", "encart-regles");
+  const n = liste.length;
+  d.append(el("summary", "", n === 1 ? "1 conversation classée par vos règles aujourd'hui" : `${n} conversations classées par vos règles aujourd'hui`));
+  const ul = el("ul");
+  for (const x of liste) {
+    const li = el("li");
+    const b = el("button", "lien", x.sujet || "(sans objet)");
+    b.addEventListener("click", () => {
+      deplies.add(x.conversationId);
+      choisir(x.dossierId);
+    });
+    li.append(b, el("span", "aide", ` → ${nomDossier(x.dossierId)} · règle « ${x.regle} »`));
+    ul.append(li);
+  }
+  const gerer = el("button", "lien", "Gérer les règles");
+  gerer.addEventListener("click", () => choisir(OPTIONS));
+  d.append(ul, el("p", "aide", "Une erreur se corrige avec « Déplacer… » ou « × » dans la fiche. "), gerer);
+  return d;
+}
+
 /** Encadré d'Aujourd'hui : aucune sauvegarde exportée depuis le délai réglé dans Options. */
 function rappelSauvegarde(derniere: string): HTMLElement {
   const zone = el("div", "rappel-sauvegarde");
@@ -3083,6 +3107,22 @@ function nomDossier(dossierId: string): string {
   return donnees.dossiers.find((d) => d.id === dossierId)?.nom ?? "le dossier";
 }
 
+/** Après un classement : « Toujours classer ainsi… » ouvre une règle pré-remplie. */
+let regleProposee: Partial<SaisieRegle> | null = null;
+
+function proposerRegle(fils: GroupeAClasser[], dossierId: string, etat: EtatRattachement): void {
+  const g = fils[0];
+  if (!g) return;
+  const recu = [...g.mails].reverse().find((m) => !m.deMoi);
+  const adresse = (brut: string) => (brut.match(/<([^>]+)>/)?.[1] ?? brut).trim().toLowerCase();
+  regleProposee = {
+    conditions: recu ? { expediteur: adresse(recu.auteur) } : { destinataire: adresse(g.mails[0].destinataires[0] ?? "") },
+    dossierId,
+    etat,
+    action: "proposer",
+  };
+}
+
 function annoncerClassement(b: BilanClassement, dossierId: string): void {
   const n = b.conversations;
   avisAClasser =
@@ -3093,6 +3133,7 @@ function annoncerClassement(b: BilanClassement, dossierId: string): void {
 async function classerFils(fils: GroupeAClasser[], dossierId: string, etat: EtatRattachement): Promise<void> {
   const b = await envoyer<BilanClassement>({ type: "classer", headerMessageIds: fils.flatMap(idsDuFil), dossierId, etat });
   annoncerClassement(b, dossierId);
+  if (b.conversations) proposerRegle(fils, dossierId, etat);
   if (b.erreurs) await chargerAClasser(); // ce qui n'a pas pu être classé reste dans la liste
   retirerFils(b.erreurs ? [] : fils.map((g) => g.cle), "classes");
 }
@@ -3107,6 +3148,7 @@ function ouvrirClasserFils(fils: GroupeAClasser[]): void {
   const etat = fils.every((g) => etatParDefaut(g) === "en_attente") ? "en_attente" : "a_traiter";
   ouvrirClasser(fils.flatMap(idsDuFil), description, etat, (b, dossierId) => {
     annoncerClassement(b, dossierId);
+    if (b.conversations) proposerRegle(fils, dossierId, aClasserEtat ?? etat);
     void (b.erreurs ? chargerAClasser() : Promise.resolve())
       .then(() => retirerFils(b.erreurs ? [] : fils.map((g) => g.cle), "classes"))
       .catch(erreur);
@@ -3190,14 +3232,24 @@ function ligneAClasser(g: GroupeAClasser): HTMLElement {
       const d = donnees.dossiers.find((x) => x.id === s.dossierId);
       const dom = d && donnees.domaines.find((x) => x.id === d.domaineId);
       if (!d || !dom) continue;
-      const b = el("button", "suggestion");
+      // Pleine : suggestion sûre ; au trait : probable.
+      const b = el("button", `suggestion ${s.force}`);
       const p = el("span", "pastille");
       p.style.background = dom.couleur;
       const general = d.id === dom.dossierGeneralId; // jamais nommé « Général »
       b.append(p, document.createTextNode(general ? nomDossier(d.id) : d.nom));
-      b.title = `Classer dans ${general ? nomDossier(d.id) : `${dom.nom} › ${d.nom}`} (${s.raison})`;
+      b.title = `Classer dans ${general ? nomDossier(d.id) : `${dom.nom} › ${d.nom}`} (${s.raison}${s.force === "probable" ? ", suggestion probable" : ""})`;
       b.addEventListener("click", () => void classerFils([g], d.id, etatParDefaut(g)).catch(erreur));
-      actions.append(b);
+      const corriger = avecIcone(el("button", "suggestion-ecarter"), "x", 12);
+      corriger.title = "Suggestion incorrecte : l'écarter";
+      corriger.setAttribute("aria-label", `Écarter la suggestion ${d.nom}`);
+      corriger.addEventListener("click", (ev) => {
+        ev.stopPropagation();
+        menuSuggestion(corriger, g, s);
+      });
+      const groupeSugg = el("span", "groupe-suggestion");
+      groupeSugg.append(b, corriger);
+      actions.append(groupeSugg);
     }
     const classer = el("button", "secondaire petit", "Classer…");
     classer.title = "Choisir le dossier et l'état (touche C)";
@@ -3210,6 +3262,75 @@ function ligneAClasser(g: GroupeAClasser): HTMLElement {
   bas.append(actions);
   li.append(haut, bas, fil);
   return li;
+}
+
+/** Menu du « × » d'une suggestion : pas pour ce fil, plus d'après cette source, retirer la personne. */
+function menuSuggestion(ancre: HTMLElement, g: GroupeAClasser, s: GroupeAClasser["suggestions"][number]): void {
+  document.querySelector(".menu-suggestion")?.remove();
+  const menu = el("div", "menu-suggestion");
+  menu.setAttribute("role", "menu");
+  const [type, valeur] = [s.source.cle.slice(0, s.source.cle.indexOf(":")), s.source.cle.slice(s.source.cle.indexOf(":") + 1)];
+  const fermer = () => {
+    menu.remove();
+    document.removeEventListener("click", dehors, true);
+    document.removeEventListener("keydown", echap, true);
+  };
+  const dehors = (ev: Event) => {
+    if (!menu.contains(ev.target as Node)) fermer();
+  };
+  const echap = (ev: KeyboardEvent) => {
+    if (ev.key === "Escape") {
+      ev.preventDefault();
+      fermer();
+      ancre.focus();
+    }
+  };
+  const choix = (libelle: string, aide: string, action: () => Promise<unknown>) => {
+    const b = el("button", "", libelle);
+    b.setAttribute("role", "menuitem");
+    b.title = aide;
+    b.addEventListener("click", () => {
+      fermer();
+      void action()
+        .then(chargerAClasser)
+        .then(() => {
+          afficherArbre();
+          afficherAClasser();
+        })
+        .catch(erreur);
+    });
+    menu.append(b);
+  };
+  choix("Pas pour ce fil", "Ne plus proposer ce dossier pour ce fil seulement", () =>
+    envoyer({ type: "ecarterSuggestion", ecartee: { dossierId: s.dossierId, fil: g.cle } }),
+  );
+  if (type === "regle") {
+    const b = el("button", "", "Gérer les règles…");
+    b.setAttribute("role", "menuitem");
+    b.addEventListener("click", () => {
+      fermer();
+      choisir(OPTIONS);
+    });
+    menu.append(b);
+  } else {
+    choix(`Ne plus proposer ce dossier d'après ${s.source.nom}`, "Réversible : Options → Règles de classement → Suggestions écartées", () =>
+      envoyer({ type: "ecarterSuggestion", ecartee: { dossierId: s.dossierId, source: s.source.cle, nom: s.source.nom } }),
+    );
+  }
+  if (type === "personne") {
+    choix(`Retirer ${s.source.nom} de ce dossier`, "Il quitte les interlocuteurs du dossier (réversible depuis la fiche)", () =>
+      envoyer({ type: "retirerDuDossier", dossierId: s.dossierId, email: valeur }),
+    );
+  }
+  document.body.append(menu);
+  const r = ancre.getBoundingClientRect();
+  menu.style.top = `${r.bottom + window.scrollY + 4}px`;
+  menu.style.left = `${Math.max(8, r.right + window.scrollX - menu.offsetWidth)}px`;
+  setTimeout(() => {
+    document.addEventListener("click", dehors, true);
+    document.addEventListener("keydown", echap, true);
+  });
+  menu.querySelector("button")?.focus();
 }
 
 /** Les mails d'un fil de « À classer », lisibles sur place (comme le fil d'une conversation). */
@@ -3281,8 +3402,9 @@ function listeAClasser(groupes: GroupeAClasser[]): HTMLElement {
       return;
     }
     else if (ev.key === "Enter") {
-      const suggestion = li.querySelector<HTMLButtonElement>(".suggestion");
-      if (suggestion) suggestion.click();
+      // Entrée ne classe d'office que sur une suggestion sûre ; sinon « Classer… ».
+      const suggestion = li.querySelector<HTMLButtonElement>(".suggestion.sure:first-child");
+      if (suggestion && suggestion === li.querySelector(".suggestion")) suggestion.click();
       else ouvrirClasserFils([g]);
     } else if (touche === "c") ouvrirClasserFils([g]);
     else if (touche === "e") void ecarterFils([g], true).catch(erreur);
@@ -3426,6 +3548,27 @@ function afficherAClasser(): void {
   const avis = el("p", "message", avisAClasser);
   avis.setAttribute("role", "status");
   avisAClasser = "";
+  if (regleProposee && avis.textContent) {
+    const regle = regleProposee;
+    const b = el("button", "lien", "Toujours classer ainsi…");
+    b.title = "Créer une règle d'après ce mail (expéditeur, dossier, état), à ajuster avant d'enregistrer";
+    b.addEventListener("click", () =>
+      ouvrirEditeurRegle({
+        regle,
+        donnees,
+        comptes,
+        apres: () => {
+          avisAClasser = "Règle enregistrée (Options → Règles de classement).";
+          void chargerAClasser().then(() => {
+            afficherArbre();
+            afficherAClasser();
+          }, erreur);
+        },
+      }),
+    );
+    avis.append(" ", b);
+  }
+  regleProposee = null;
   elements.push(avis);
 
   if (fils.length) {
@@ -3776,7 +3919,11 @@ clNouveauDomaine.addEventListener("click", () => {
   });
 });
 
+/** État choisi dans « Classer… » (pour la règle proposée ensuite). */
+let aClasserEtat: EtatRattachement | null = null;
+
 async function classerVers(c: NonNullable<typeof aClasserDlg>, dossierId: string): Promise<void> {
+  aClasserEtat = c.etat;
   const bilan = await envoyer<BilanClassement>({ type: "classer", headerMessageIds: c.ids, dossierId, etat: c.etat });
   dlgDeplacer.close();
   c.apres(bilan, dossierId);

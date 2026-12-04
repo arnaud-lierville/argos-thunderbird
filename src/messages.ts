@@ -4,6 +4,7 @@
 import type {
   Apparence,
   EtatDossier,
+  Regle,
   ChampPropre,
   Contact,
   Etablissement,
@@ -92,6 +93,16 @@ export type Requete =
   | { type: "contenuDuMail"; headerMessageId: string }
   | { type: "ouvrirMail"; headerMessageId: string }
   | { type: "vueAujourdhui" }
+  /** Règles de classement, avec celles en pause (dossier supprimé ou archivé). */
+  | { type: "listerRegles" }
+  /** Crée (sans id) ou modifie une règle ; renvoie la liste. */
+  | { type: "enregistrerRegle"; regle: Omit<Regle, "id" | "creeLe"> & { id?: string } }
+  | { type: "supprimerRegle"; id: string }
+  | { type: "deplacerRegle"; id: string; sens: -1 | 1 }
+  /** Écarte une suggestion d'« À classer » : pour ce fil, ou pour cette source. */
+  | { type: "ecarterSuggestion"; ecartee: Omit<SuggestionEcartee, "le"> }
+  | { type: "listerSuggestionsEcartees" }
+  | { type: "retablirSuggestion"; index: number }
   /**
    * Recherche dans les données d'Argos. `complet` : relit d'abord les mails de tous les dossiers
    * (documents, liens, texte) ; sinon, seulement ce qui a déjà été lu pendant la session.
@@ -312,6 +323,8 @@ export interface VueAujourdhui {
   delaiEcheanceJours: number;
   /** Aucune sauvegarde exportée depuis le délai réglé (et il y a des données à perdre). */
   rappelSauvegarde?: { derniere: string };
+  /** Conversations classées automatiquement par une règle aujourd'hui. */
+  classeesParRegle: { conversationId: string; sujet: string; dossierId: string; regle: string }[];
 }
 
 /** Un compte de Thunderbird vu par Argos. */
@@ -344,6 +357,9 @@ export interface ResultatsRecherche {
   /** Documents, liens et texte des mails : seulement ce qui a été lu pendant la session. */
   partiel: boolean;
 }
+
+/** Une règle, et pourquoi elle est en pause s'il y a lieu. */
+export type RegleAffichee = Regle & { pause?: string };
 
 /** Famille d'un document, pour l'icône et le filtre. */
 export type GenreDocument = "pdf" | "image" | "texte" | "tableur" | "presentation" | "archive" | "autre";
@@ -410,6 +426,23 @@ export interface MailAClasser {
 export interface SuggestionClassement {
   dossierId: string;
   raison: string;
+  /** « sure » : règle, établissement, rôle, personne très présente ; sinon « probable ». */
+  force: "sure" | "probable";
+  /**
+   * D'où vient la suggestion, pour l'écarter : « personne:adresse », « uai:UAI », « regle:id »,
+   * « compte:clé ». `nom` : à afficher (« Vincent Pantaloni »).
+   */
+  source: { cle: string; nom: string };
+}
+
+/** Une suggestion écartée (« Pas pour ce fil » : `fil` ; sinon : `source` → `dossierId`). */
+export interface SuggestionEcartee {
+  dossierId: string;
+  fil?: string;
+  source?: string;
+  /** Libellé lisible de la source (Options). */
+  nom?: string;
+  le: string;
 }
 
 /** Un fil de « À classer » : des mails liés par leurs références, hors conversations suivies. */

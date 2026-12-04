@@ -52,6 +52,8 @@ import type {
   CategorieLien,
   LienDossier,
   ResultatsRecherche,
+  RegleAffichee,
+  SuggestionEcartee,
 } from "./messages";
 import { CLE_SCHEMA, SCHEMA_DONNEES, comparerVersions, migrerDonnees } from "./migrations";
 import { assurerDossierGeneral, preparerDonnees } from "./seed";
@@ -65,9 +67,10 @@ import {
   REPORT_RAPPEL_SAUVEGARDE_JOURS,
   JOURS_A_CLASSER_MAX,
   SEUIL_DIFFUSION_DEFAUT,
+  ETATS_RATTACHEMENT,
   TYPES_CHAMP,
 } from "./types";
-import type { Apparence, ChampPropre, Contact, Conversation, Domaine, Dossier, Etablissement, EtatDossier, Rattachement } from "./types";
+import type { Apparence, ChampPropre, ConditionsRegle, Contact, Conversation, Domaine, Dossier, Etablissement, EtatDossier, Rattachement, Regle } from "./types";
 
 // Nom d'espace : lettres, chiffres et « _ » uniquement (sinon spaces.create échoue).
 const SPACE_NAME = "argos_dossiers";
@@ -330,6 +333,7 @@ async function vueAujourdhui(): Promise<VueAujourdhui> {
     echeances: await echeances(reglages.delaiEcheanceJours),
     delaiEcheanceJours: reglages.delaiEcheanceJours,
     rappelSauvegarde: (await rappelSauvegarde(reglages, tous.length)) ?? undefined,
+    classeesParRegle: await classeesAujourdhui(),
   };
 }
 
@@ -631,12 +635,12 @@ function adresseDe(auteur: string): string {
  * Fait suivre un mail à sa conversation (s'il en a une) et met à jour l'état des rattachements.
  * Rejouer sur le même mail ne change rien : un état choisi après la date du mail est respecté.
  */
-async function suivreMail(messageId: number, envoyeParMoi: boolean): Promise<void> {
+async function suivreMail(messageId: number, envoyeParMoi: boolean): Promise<boolean> {
   const conv = await conversationDuMail(messageId);
-  if (!conv) return;
+  if (!conv) return false;
   // Seulement dans des dossiers archivés : plus suivie (une relance arrive dans « À classer »).
   const archives = await dossiersArchives();
-  if ((await getByIndex("rattachements", "conversationId", conv.id)).every((r) => archives.has(r.dossierId))) return;
+  if ((await getByIndex("rattachements", "conversationId", conv.id)).every((r) => archives.has(r.dossierId))) return false;
   await creerOuCompleterConversation(messageId);
   const header = await messenger.messages.get(messageId);
   const dateMail = new Date(header.date).toISOString();
@@ -655,6 +659,7 @@ async function suivreMail(messageId: number, envoyeParMoi: boolean): Promise<voi
     r.etatDepuis = depuis;
     await put("rattachements", r);
   }
+  return true;
 }
 
 /** Dossiers archivés : ni affichés, ni suivis, ni proposés. */
@@ -681,10 +686,12 @@ async function pourChaqueMessage<T>(liste: unknown, action: (m: T) => Promise<vo
 messenger.messages.onNewMailReceived.addListener(async (_folder: unknown, liste: unknown) => {
   await donneesPretes;
   const moi = await adressesUtilisateur();
-  await pourChaqueMessage<{ id: number; author: string }>(liste, (m) =>
+  await pourChaqueMessage<EnteteMail>(liste, async (m) => {
     // Un mail de soi-même arrivé en réception (copie, liste de diffusion) compte comme un envoi.
-    suivreMail(m.id, moi.has(adresseDe(m.author))),
-  );
+    if (await suivreMail(m.id, moi.has(adresseDe(m.author)))) return;
+    // Pas d'une conversation suivie : une règle « classer » peut le rattacher.
+    await appliquerRegles(m);
+  });
   annoncerMailsArrives();
 });
 
@@ -711,7 +718,8 @@ async function verifierEnvoyes(folderId: string): Promise<void> {
     if (envoyesTraites.has(m.headerMessageId)) return;
     envoyesTraites.add(m.headerMessageId);
     nouveaux++;
-    await suivreMail(m.id, true);
+    // Un envoi hors des conversations suivies : une règle « classer » peut le rattacher.
+    if (!(await suivreMail(m.id, true))) await appliquerRegles(m as unknown as EnteteMail);
   });
   if (nouveaux) annoncerMailsArrives();
 }
@@ -1056,6 +1064,158 @@ async function liensDuDossier(dossierId: string): Promise<LienDossier[]> {
 }
 
 // ---------------------------------------------------------------------------
+// Règles de classement (réglage « regles », dans l'ordre ; la première qui correspond l'emporte)
+// « proposer » : en tête des suggestions d'« À classer » ; « classer » : rattachée dès l'arrivée
+// (ou au prochain calcul d'« À classer » pour un mail arrivé Thunderbird fermé).
+// Journal des classements automatiques (réglage « journalRegles », 7 jours) : encart d'Aujourd'hui.
+// ---------------------------------------------------------------------------
+
+const CLE_REGLES = "regles";
+/** Suggestions écartées : « Pas pour ce fil » (oublié après 90 jours) et sources écartées (gardées). */
+const CLE_SUGGESTIONS_ECARTEES = "suggestionsEcartees";
+
+async function lireSuggestionsEcartees(): Promise<SuggestionEcartee[]> {
+  const v = await reglage(CLE_SUGGESTIONS_ECARTEES);
+  return Array.isArray(v) ? (v as SuggestionEcartee[]) : [];
+}
+
+async function ecrireSuggestionsEcartees(liste: SuggestionEcartee[]): Promise<void> {
+  const limite = new Date(Date.now() - 90 * JOUR_MS).toISOString();
+  await put("reglages", { cle: CLE_SUGGESTIONS_ECARTEES, valeur: liste.filter((e) => !e.fil || e.le > limite) });
+}
+const CLE_JOURNAL_REGLES = "journalRegles";
+
+async function lireRegles(): Promise<Regle[]> {
+  const v = await reglage(CLE_REGLES);
+  return Array.isArray(v) ? (v as Regle[]) : [];
+}
+
+async function ecrireRegles(regles: Regle[]): Promise<void> {
+  await put("reglages", { cle: CLE_REGLES, valeur: regles });
+}
+
+/** Pourquoi une règle ne s'applique pas (dossier supprimé ou archivé), ou undefined. */
+async function pauseDe(r: Regle): Promise<string | undefined> {
+  const d = await get("dossiers", r.dossierId);
+  if (!d) return "le dossier visé n'existe plus";
+  if (d.etat === "archive") return "le dossier visé est archivé";
+  return undefined;
+}
+
+async function listerRegles(): Promise<RegleAffichee[]> {
+  return Promise.all((await lireRegles()).map(async (r) => ({ ...r, pause: await pauseDe(r) })));
+}
+
+/** Règles actives dont le dossier existe et n'est pas archivé. */
+async function reglesValides(): Promise<Regle[]> {
+  const res: Regle[] = [];
+  for (const r of await lireRegles()) if (r.active && !(await pauseDe(r))) res.push(r);
+  return res;
+}
+
+function nettoyerConditions(c: ConditionsRegle): ConditionsRegle {
+  const res: ConditionsRegle = {};
+  for (const k of ["expediteur", "destinataire", "objet", "compte", "liste"] as const) {
+    const v = c[k]?.trim();
+    if (v) res[k] = k === "expediteur" || k === "destinataire" || k === "compte" ? v.toLowerCase() : v;
+  }
+  return res;
+}
+
+async function enregistrerRegle(saisie: Omit<Regle, "id" | "creeLe"> & { id?: string }): Promise<void> {
+  const conditions = nettoyerConditions(saisie.conditions ?? {});
+  if (!Object.keys(conditions).length) throw new Error("Une règle a besoin d'au moins une condition.");
+  for (const k of ["expediteur", "destinataire"] as const) {
+    const v = conditions[k];
+    if (v && !/^[^@\s]*@[^@\s]+$/.test(v)) throw new Error(`${k === "expediteur" ? "Expéditeur" : "Destinataire"} : une adresse, ou « @domaine.fr ».`);
+  }
+  if (!(await get("dossiers", saisie.dossierId))) throw new Error("Dossier introuvable.");
+  if (!ETATS_RATTACHEMENT.some((e) => e.id === saisie.etat)) throw new Error("État inconnu.");
+  if (saisie.action !== "proposer" && saisie.action !== "classer") throw new Error("Action inconnue.");
+  const liste = await lireRegles();
+  const ancienne = saisie.id ? liste.find((r) => r.id === saisie.id) : undefined;
+  const regle: Regle = {
+    id: ancienne?.id ?? newId(),
+    nom: saisie.nom.trim(),
+    active: saisie.active !== false,
+    conditions,
+    dossierId: saisie.dossierId,
+    etat: saisie.etat,
+    action: saisie.action,
+    creeLe: ancienne?.creeLe ?? new Date().toISOString(),
+  };
+  await ecrireRegles(ancienne ? liste.map((r) => (r.id === regle.id ? regle : r)) : [...liste, regle]);
+}
+
+/** « m.dupont@ac-x.fr » correspond à « m.dupont@ac-x.fr » et à « @ac-x.fr ». */
+function adresseCorrespond(adresse: string, motif: string): boolean {
+  return motif.startsWith("@") ? adresse.endsWith(motif) : adresse === motif;
+}
+
+/** Toutes les conditions de la règle sont-elles vraies pour ce mail ? `listId` : son en-tête List-Id. */
+function conditionsVraies(r: Regle, m: EnteteMail, cles: Map<string, string>, listId: string): boolean {
+  const c = r.conditions;
+  if (c.expediteur && !adresseCorrespond(adresseDe(m.author), c.expediteur)) return false;
+  if (c.destinataire && ![...(m.recipients ?? []), ...(m.ccList ?? [])].some((d) => adresseCorrespond(adresseDe(d), c.destinataire!))) return false;
+  if (c.objet && !normaliser(m.subject ?? "").includes(normaliser(c.objet))) return false;
+  if (c.compte && cles.get(m.folder?.accountId ?? "") !== c.compte) return false;
+  if (c.liste && !normaliser(listId).includes(normaliser(c.liste))) return false;
+  return true;
+}
+
+async function regleCorrespond(r: Regle, m: EnteteMail, cles: Map<string, string>): Promise<boolean> {
+  // List-Id n'est que dans les en-têtes complets : lus seulement si la règle en a besoin.
+  return conditionsVraies(r, m, cles, r.conditions.liste ? (await entetesDe(m)).listId : "");
+}
+
+/** Première règle « classer » qui correspond : le fil est rattaché et noté au journal. */
+async function appliquerRegles(m: EnteteMail, regles?: Regle[]): Promise<boolean> {
+  const cles = await clesDesComptes();
+  for (const r of regles ?? (await reglesValides())) {
+    if (r.action !== "classer" || !(await regleCorrespond(r, m, cles))) continue;
+    const d = await get("dossiers", r.dossierId);
+    if (!d) return false;
+    const ratt = await rattacherMail(m.id, d, r.etat);
+    const journal = (((await reglage(CLE_JOURNAL_REGLES)) ?? []) as { conversationId: string; dossierId: string; regleId: string; le: string }[])
+      .filter((x) => x.le > new Date(Date.now() - 7 * JOUR_MS).toISOString() && x.conversationId !== ratt.conversationId);
+    journal.push({ conversationId: ratt.conversationId, dossierId: d.id, regleId: r.id, le: new Date().toISOString() });
+    await put("reglages", { cle: CLE_JOURNAL_REGLES, valeur: journal });
+    return true;
+  }
+  return false;
+}
+
+/** Suggestions d'« À classer » : les règles « proposer » qui correspondent passent devant. */
+function avecRegles(
+  suggestions: SuggestionClassement[],
+  mails: EnteteMail[],
+  regles: Regle[],
+  cles: Map<string, string>,
+): SuggestionClassement[] {
+  // Synchrone : les en-têtes des mails d'« À classer » sont déjà lus (entetesDe).
+  const res: SuggestionClassement[] = [];
+  for (const r of regles) {
+    if (r.action !== "proposer" || res.some((x) => x.dossierId === r.dossierId)) continue;
+    const ok = mails.some((m) => conditionsVraies(r, m, cles, entetesLus.get(m.headerMessageId)?.listId ?? ""));
+    if (ok) res.push({ dossierId: r.dossierId, raison: `règle « ${r.nom || "sans nom"} »`, force: "sure", source: { cle: `regle:${r.id}`, nom: r.nom || "sans nom" } });
+  }
+  return [...res, ...suggestions.filter((s) => !res.some((x) => x.dossierId === s.dossierId))].slice(0, 3);
+}
+
+async function classeesAujourdhui(): Promise<VueAujourdhui["classeesParRegle"]> {
+  const debut = new Date();
+  debut.setHours(0, 0, 0, 0);
+  const regles = new Map((await lireRegles()).map((r) => [r.id, r]));
+  const journal = ((await reglage(CLE_JOURNAL_REGLES)) ?? []) as { conversationId: string; dossierId: string; regleId: string; le: string }[];
+  const res: VueAujourdhui["classeesParRegle"] = [];
+  for (const x of journal.filter((j) => j.le >= debut.toISOString())) {
+    const conv = await get("conversations", x.conversationId);
+    if (conv) res.push({ conversationId: conv.id, sujet: conv.sujet, dossierId: x.dossierId, regle: regles.get(x.regleId)?.nom || "sans nom" });
+  }
+  return res;
+}
+
+// ---------------------------------------------------------------------------
 // Recherche (barre de l'onglet) : dans les données d'Argos, et dans ce qui a été lu des mails
 // pendant la session (texte propre, pièces jointes, liens). Rien ne sort de l'ordinateur.
 // ---------------------------------------------------------------------------
@@ -1228,13 +1388,14 @@ interface EnteteRecent extends EnteteMail {
 }
 
 /** En-têtes utiles d'un mail (références, marques de liste), gardés le temps de la session. */
-const entetesLus = new Map<string, { refs: string[]; liste: boolean }>();
+const entetesLus = new Map<string, { refs: string[]; liste: boolean; listId: string }>();
 
-async function entetesDe(m: EnteteMail): Promise<{ refs: string[]; liste: boolean }> {
+async function entetesDe(m: EnteteMail): Promise<{ refs: string[]; liste: boolean; listId: string }> {
   let e = entetesLus.get(m.headerMessageId);
   if (!e) {
     const full = await messenger.messages.getFull(m.id);
-    e = { refs: idsDe(full), liste: estListe(full.headers ?? {}) };
+    const h = full.headers ?? {};
+    e = { refs: idsDe(full), liste: estListe(h), listId: (h["list-id"] ?? []).join(" ") };
     entetesLus.set(m.headerMessageId, e);
   }
   return e;
@@ -1341,18 +1502,27 @@ function nomDeContact(email: string, ctx: ContexteSuggestions): string {
  * (ce.UAI@…) désigné par un dossier, rôle dans un établissement désigné par un dossier,
  * personne déjà présente dans les conversations d'un dossier. Trois au plus, le plus sûr d'abord.
  */
+/** Au-delà (en points), une suggestion d'après une personne est « sûre ». */
+const SCORE_SUR = 12;
+
 function suggerer(
   correspondants: Map<string, number>,
   ctx: ContexteSuggestions,
   comptes: Set<string> = new Set(),
+  ecartees: Set<string> = new Set(),
 ): SuggestionClassement[] {
-  const scores = new Map<string, { score: number; meilleur: number; raison: string }>();
-  const ajouter = (dossierId: string, points: number, raison: string) => {
-    const s = scores.get(dossierId) ?? { score: 0, meilleur: 0, raison };
+  type Score = { score: number; meilleur: number; raison: string; sure: boolean; source: { cle: string; nom: string } };
+  const scores = new Map<string, Score>();
+  const ajouter = (dossierId: string, points: number, raison: string, source: Score["source"], sure = false) => {
+    // Source écartée pour ce dossier (« Ne plus proposer ce dossier d'après … »).
+    if (ecartees.has(`${source.cle}>${dossierId}`)) return;
+    const s = scores.get(dossierId) ?? { score: 0, meilleur: 0, raison, sure: false, source };
     s.score += points;
+    s.sure ||= sure;
     if (points > s.meilleur) {
       s.meilleur = points;
       s.raison = raison;
+      s.source = source;
     }
     scores.set(dossierId, s);
   };
@@ -1360,17 +1530,20 @@ function suggerer(
     const uai = uaiDeAdresse(email);
     if (uai) {
       const nom = ctx.etablissements.get(uai) ?? uai;
-      for (const id of ctx.parUai.get(uai) ?? []) ajouter(id, 50 * poids, `adresse de l'établissement ${nom}`);
+      for (const id of ctx.parUai.get(uai) ?? []) ajouter(id, 50 * poids, `adresse de l'établissement ${nom}`, { cle: `uai:${uai}`, nom }, true);
     }
     const contact = ctx.contacts.get(email);
     for (const role of contact?.roles ?? []) {
       if (!role.uai) continue;
       const lieu = ctx.etablissements.get(role.uai) ?? role.lieu;
       const raison = `${nomDeContact(email, ctx)} : ${[role.fonction, lieu].filter(Boolean).join(", ")}`;
-      for (const id of ctx.parUai.get(role.uai) ?? []) ajouter(id, 20 * poids, raison);
+      for (const id of ctx.parUai.get(role.uai) ?? []) ajouter(id, 20 * poids, raison, { cle: `uai:${role.uai}`, nom: lieu }, true);
     }
     for (const [id, mails] of ctx.parEmail.get(email) ?? []) {
-      ajouter(id, Math.min(mails, 10) * poids, `${nomDeContact(email, ctx)} y figure (${mails} mail${mails > 1 ? "s" : ""})`);
+      // Signal faible : un seul mail du dossier, et seulement en copie ici.
+      if (mails < 2 && poids < 2) continue;
+      const nom = nomDeContact(email, ctx);
+      ajouter(id, Math.min(mails, 10) * poids, `${nom} y figure (${mails} mail${mails > 1 ? "s" : ""})`, { cle: `personne:${email}`, nom });
     }
   }
   // Compte habituel : les dossiers des domaines habituels de ce compte passent devant.
@@ -1381,11 +1554,18 @@ function suggerer(
   const res = [...scores.entries()]
     .sort((a, b) => b[1].score - a[1].score)
     .slice(0, 3)
-    .map(([dossierId, s]) => ({ dossierId, raison: s.raison }));
+    .map(([dossierId, s]): SuggestionClassement => ({
+      dossierId,
+      raison: s.raison,
+      force: s.sure || s.score >= SCORE_SUR ? "sure" : "probable",
+      source: s.source,
+    }));
   // Rien de mieux : le domaine habituel du compte, « à attribuer plus tard ».
   for (const d of habituels) {
     if (res.length >= 3 || !d.dossierGeneralId || res.some((r) => ctx.domaineDeDossier.get(r.dossierId) === d.id)) continue;
-    res.push({ dossierId: d.dossierGeneralId, raison: `compte habituel du domaine ${d.nom}` });
+    const source = { cle: `compte:${d.compteHabituel}`, nom: `compte habituel du domaine ${d.nom}` };
+    if (ecartees.has(`${source.cle}>${d.dossierGeneralId}`)) continue;
+    res.push({ dossierId: d.dossierGeneralId, raison: source.nom, force: "probable", source });
   }
   return res;
 }
@@ -1441,6 +1621,16 @@ async function calculerAClasser(): Promise<VueAClasser> {
     }
   }
 
+  // Règles « classer » : les mails arrivés pendant que Thunderbird était fermé (ou avant la règle).
+  const regles = await reglesValides();
+  if (regles.some((r) => r.action === "classer")) {
+    const classes = new Set<string>();
+    for (const c of [...candidats].sort((a, b) => new Date(a.m.date).getTime() - new Date(b.m.date).getTime())) {
+      if (await appliquerRegles(c.m, regles)) classes.add(c.m.headerMessageId);
+    }
+    for (let i = candidats.length - 1; i >= 0; i--) if (classes.has(candidats[i].m.headerMessageId)) candidats.splice(i, 1);
+  }
+
   // Fils : deux mails sont du même fil si l'un cite l'autre ou s'ils citent un même mail.
   const parent = new Map<string, string>();
   const racine = (x: string): string => {
@@ -1467,6 +1657,9 @@ async function calculerAClasser(): Promise<VueAClasser> {
 
   const ctx = await contexteSuggestions(convs);
   const cles = await clesDesComptes();
+  const ecartees = await lireSuggestionsEcartees();
+  const ecarteesSources = new Set(ecartees.filter((e) => e.source).map((e) => `${e.source}>${e.dossierId}`));
+  const ecarteesFils = new Set(ecartees.filter((e) => e.fil).map((e) => `${e.fil}>${e.dossierId}`));
   const groupes: GroupeAClasser[] = [];
   for (const membres of fils.values()) {
     membres.sort((a, b) => new Date(a.m.date).getTime() - new Date(b.m.date).getTime());
@@ -1511,7 +1704,12 @@ async function calculerAClasser(): Promise<VueAClasser> {
       diffusion,
       ...(diffusion ? { raisonDiffusion: raisons[0] } : {}),
       ecarte: mails.every((m) => m.headerMessageId in ecartes),
-      suggestions: suggerer(correspondants, ctx, new Set(mails.flatMap((m) => (m.compte ? [m.compte] : [])))),
+      suggestions: avecRegles(
+        suggerer(correspondants, ctx, new Set(mails.flatMap((m) => (m.compte ? [m.compte] : []))), ecarteesSources),
+        membres.map((c) => c.m),
+        regles,
+        cles,
+      ).filter((s) => !ecarteesFils.has(`${mails[0].headerMessageId}>${s.dossierId}`)),
     });
   }
   groupes.sort((a, b) => b.dernier.localeCompare(a.dernier));
@@ -1976,6 +2174,47 @@ async function traiter(req: Requete, sender: { tab?: { id: number } }): Promise<
       if (!m || !sender.tab) return false;
       await messenger.messages.openAttachment(m.id, req.partName, sender.tab.id);
       return true;
+    }
+
+    case "ecarterSuggestion": {
+      const e = req.ecartee;
+      if (!e.dossierId || (!e.fil && !e.source)) throw new Error("Suggestion à écarter mal décrite.");
+      const liste = await lireSuggestionsEcartees();
+      liste.push({ ...e, le: new Date().toISOString() });
+      await ecrireSuggestionsEcartees(liste);
+      return null;
+    }
+
+    case "listerSuggestionsEcartees":
+      return (await lireSuggestionsEcartees()).filter((e) => e.source);
+
+    case "retablirSuggestion": {
+      // L'index est celui de la liste affichée (sources seulement).
+      const tout = await lireSuggestionsEcartees();
+      const cible = tout.filter((e) => e.source)[req.index];
+      const reste = tout.filter((e) => e !== cible);
+      await ecrireSuggestionsEcartees(reste);
+      return reste.filter((e) => e.source);
+    }
+
+    case "listerRegles":
+      return listerRegles();
+
+    case "enregistrerRegle":
+      await enregistrerRegle(req.regle);
+      return listerRegles();
+
+    case "supprimerRegle":
+      await ecrireRegles((await lireRegles()).filter((r) => r.id !== req.id));
+      return listerRegles();
+
+    case "deplacerRegle": {
+      const liste = await lireRegles();
+      const i = liste.findIndex((r) => r.id === req.id);
+      const j = i + req.sens;
+      if (i >= 0 && j >= 0 && j < liste.length) [liste[i], liste[j]] = [liste[j], liste[i]];
+      await ecrireRegles(liste);
+      return listerRegles();
     }
 
     case "rechercher":

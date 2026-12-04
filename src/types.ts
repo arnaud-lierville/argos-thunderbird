@@ -165,6 +165,36 @@ export interface Etablissement {
 /** Au-delà de ce nombre de destinataires (À + Cc), un mail est une diffusion large. */
 export const SEUIL_DIFFUSION_DEFAUT = 15;
 
+/** Conditions d'une règle de classement : toutes celles renseignées doivent être vraies. */
+export interface ConditionsRegle {
+  /** Adresse exacte, ou « @domaine.fr » pour tout un domaine. */
+  expediteur?: string;
+  /** Un destinataire (À ou Cc) : adresse exacte ou « @domaine.fr ». */
+  destinataire?: string;
+  /** L'objet contient ce texte (sans tenir compte des accents ni des majuscules). */
+  objet?: string;
+  /** Compte de réception (clé du compte : son adresse). */
+  compte?: string;
+  /** L'en-tête List-Id contient ce texte. */
+  liste?: string;
+}
+
+/**
+ * Règle de classement (réglage « regles », dans l'ordre : la première qui correspond l'emporte).
+ * « proposer » : en tête des suggestions d'« À classer » ; « classer » : rattachée dès l'arrivée.
+ */
+export interface Regle {
+  id: string;
+  nom: string;
+  active: boolean;
+  conditions: ConditionsRegle;
+  /** Dossier visé (le dossier Général d'un domaine = « à attribuer plus tard »). */
+  dossierId: string;
+  etat: EtatRattachement;
+  action: "proposer" | "classer";
+  creeLe: string;
+}
+
 /** Lien entre une conversation et un dossier. Toujours un dossier : pas de rattachement au domaine seul. */
 export interface Rattachement {
   id: string;
