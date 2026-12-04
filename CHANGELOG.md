@@ -8,6 +8,10 @@ Rubriques : **Ajouté**, **Modifié**, **Corrigé**, **Retiré**, **Données** (
 
 ## [Non publié]
 
+## [1.0.0-rc.10] — 2026-12-04 (manifest 0.99.10)
+
+Règles de classement, suggestions plus sûres et corrigeables, site de présentation, licence EUPL 1.2. Format des données inchangé (2).
+
 ### Ajouté
 - Site de présentation (installation, nouveautés, vos données), dont le visiteur choisit l'apparence parmi celles d'Argos. Lien « Site d'Argos » dans Options → Version et mises à jour ; adresse du site dans le gestionnaire des modules.
 - Licence : Argos est un logiciel libre sous EUPL 1.2. Les licences des composants inclus (polices, icônes, bibliothèques) sont jointes à l'extension.
