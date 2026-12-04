@@ -91,6 +91,11 @@ export type Requete =
   | { type: "contenuDuMail"; headerMessageId: string }
   | { type: "ouvrirMail"; headerMessageId: string }
   | { type: "vueAujourdhui" }
+  /**
+   * Recherche dans les données d'Argos. `complet` : relit d'abord les mails de tous les dossiers
+   * (documents, liens, texte) ; sinon, seulement ce qui a déjà été lu pendant la session.
+   */
+  | { type: "rechercher"; texte: string; complet: boolean }
   /** Pièces jointes des conversations d'un dossier (relues dans Thunderbird). */
   | { type: "documentsDuDossier"; dossierId: string }
   /** Ouvre une pièce jointe comme Thunderbird le fait (onglet, ou application du système). */
@@ -323,6 +328,20 @@ export interface CompteArgos {
   couleur: string;
   /** Compte par défaut de Thunderbird. */
   parDefaut: boolean;
+}
+
+/** Un résultat de recherche : de quoi l'afficher et y aller. `extrait` : le passage trouvé. */
+export interface ResultatsRecherche {
+  dossiers: { id: string; nom: string; domaineId: string; clos: boolean; extrait: string }[];
+  domaines: { id: string; nom: string; extrait: string }[];
+  /** `dossierId` : où l'ouvrir (le dossier Général désigne la page du domaine). */
+  conversations: { id: string; sujet: string; dossierId: string; extrait: string }[];
+  personnes: { email: string; nom: string; extrait: string }[];
+  etablissements: { uai: string; nom: string; commune: string }[];
+  documents: { nom: string; taille: number; genre: GenreDocument; headerMessageId: string; partName: string; dossierId: string; sujet: string }[];
+  liens: { url: string; texte: string; domaine: string; headerMessageId: string; dossierId: string; sujet: string }[];
+  /** Documents, liens et texte des mails : seulement ce qui a été lu pendant la session. */
+  partiel: boolean;
 }
 
 /** Famille d'un document, pour l'icône et le filtre. */

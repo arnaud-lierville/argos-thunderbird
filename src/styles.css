@@ -551,3 +551,20 @@ div.accueil-modele { cursor: default; }
 .choix-champs summary { cursor: pointer; font-size: 12px; color: var(--gris); }
 .choix-champs-liste { display: flex; flex-wrap: wrap; gap: 6px 16px; margin-top: 6px; font-size: 13px; }
 .choix-champs-liste .aide { flex-basis: 100%; margin: 0; }
+
+/* Recherche */
+.resultats-recherche { list-style: none; margin: 0; padding: 0; background: var(--surface); border: 1px solid var(--ligne); border-radius: var(--rayon-grand); }
+.resultats-recherche li + li { border-top: 1px solid var(--ligne); }
+.resultat { display: flex; flex-direction: column; gap: 2px; width: 100%; padding: 8px 12px; border: 0; background: none; text-align: left; color: var(--texte); }
+.resultat:hover, .resultat:focus-visible { background: var(--accent-fond); }
+.resultat-titre { display: flex; align-items: center; gap: 8px; font-weight: 600; }
+.resultat-detail { font-size: 12px; color: var(--gris); overflow-wrap: anywhere; }
+.page-recherche mark { background: var(--attention-fond); color: inherit; border-radius: 2px; padding: 0 1px; }
+.recherche-complete { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin-top: 20px; }
+
+/* Bouton « × » de la recherche (à la place de celui du système, absent ou différent selon la plateforme) */
+.barre .recherche { position: relative; }
+#q { padding-right: 32px; }
+#q::-webkit-search-cancel-button { appearance: none; display: none; }
+.effacer-recherche { position: absolute; top: 50%; right: 6px; transform: translateY(-50%); display: inline-flex; align-items: center; justify-content: center; width: 22px; height: 22px; padding: 0; border: 0; border-radius: var(--rayon-pilule); background: none; color: var(--gris); }
+.effacer-recherche:hover, .effacer-recherche:focus-visible { background: var(--surface-2); color: var(--texte); }

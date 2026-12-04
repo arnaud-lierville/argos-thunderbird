@@ -29,6 +29,7 @@ import {
   type GroupeAClasser,
   type VueAClasser,
   type CompteArgos,
+  type ResultatsRecherche,
 } from "./messages";
 import { exporter, nomHorodate, telecharger } from "./sauvegarde";
 import { icone, type NomIcone } from "./icones";
@@ -1069,6 +1070,10 @@ async function dessinerContenu(): Promise<void> {
     const fiche = await envoyer<FicheContact>({ type: "ficheContact", email: selection.slice(CONTACT.length) });
     if (monTour !== tour) return;
     afficherContact(fiche);
+    return;
+  }
+  if (selection === RECHERCHE) {
+    await afficherRecherche();
     return;
   }
   if (selection === A_CLASSER) {
@@ -2555,6 +2560,7 @@ function revenir(): void {
 function libelleSelection(id: string): string {
   if (id === "aujourdhui") return "Aujourd'hui";
   if (id === OPTIONS) return "Options";
+  if (id === RECHERCHE) return "Recherche";
   if (id === A_CLASSER) return "À classer";
   if (id === ANNUAIRE) return "Annuaire";
   if (id === ETABLISSEMENTS) return "Établissements";
@@ -2615,7 +2621,220 @@ async function charger(): Promise<void> {
   }
 }
 
-q.addEventListener("input", afficherArbre);
+const qEffacer = document.getElementById("q-effacer") as HTMLButtonElement;
+qEffacer.append(icone("x", 14));
+/** Vide la recherche : l'arbre entier revient, et la page d'avant la recherche. */
+function effacerRecherche(): void {
+  q.value = "";
+  qEffacer.hidden = true;
+  afficherArbre();
+  surSaisieRecherche();
+}
+qEffacer.addEventListener("click", () => {
+  effacerRecherche();
+  q.focus();
+});
+q.addEventListener("input", () => {
+  qEffacer.hidden = !q.value;
+  afficherArbre();
+  surSaisieRecherche();
+});
+q.addEventListener("keydown", (ev) => {
+  if (ev.key === "Escape" && q.value) {
+    ev.preventDefault();
+    effacerRecherche();
+  } else if (ev.key === "ArrowDown" && selection === RECHERCHE) {
+    ev.preventDefault();
+    contenu.querySelector<HTMLElement>(".resultat")?.focus();
+  }
+});
+
+// ---------------------------------------------------------------------------
+// Recherche : vue « Résultats » dès 2 caractères (l'arbre continue de filtrer les dossiers)
+// ---------------------------------------------------------------------------
+
+const RECHERCHE = "recherche";
+/** Page affichée avant la recherche (Échap ou recherche vidée : on y revient). */
+let avantRecherche = "aujourdhui";
+/** « Chercher aussi dans tous les documents et liens » demandé pour ce texte. */
+let rechercheComplete = "";
+let minuteurRecherche: number | undefined;
+/** Nombre de résultats montrés par groupe avant « Afficher les N autres ». */
+const RESULTATS_PAR_GROUPE = 8;
+const groupesDeplies = new Set<string>();
+
+function surSaisieRecherche(): void {
+  clearTimeout(minuteurRecherche);
+  const t = q.value.trim();
+  if (t.length < 2) {
+    if (selection === RECHERCHE) choisir(avantRecherche);
+    return;
+  }
+  minuteurRecherche = window.setTimeout(() => {
+    groupesDeplies.clear();
+    if (selection === RECHERCHE) void afficherContenu().catch(erreur);
+    else {
+      avantRecherche = selection;
+      choisir(RECHERCHE);
+    }
+  }, 200);
+}
+
+function motsRecherche(): string[] {
+  return sansAccents(q.value.trim()).split(/\s+/).filter(Boolean);
+}
+
+/** Texte avec les mots cherchés surlignés (sans HTML : des nœuds texte et <mark>). */
+function surligner(texte: string, mots: string[]): Node[] {
+  const n = sansAccents(texte);
+  const marques: [number, number][] = [];
+  for (const m of mots) {
+    for (let i = n.indexOf(m); i >= 0 && m; i = n.indexOf(m, i + m.length)) marques.push([i, i + m.length]);
+  }
+  marques.sort((a, b) => a[0] - b[0]);
+  const res: Node[] = [];
+  let pos = 0;
+  for (const [debut, fin] of marques) {
+    if (debut < pos) continue;
+    if (debut > pos) res.push(document.createTextNode(texte.slice(pos, debut)));
+    res.push(el("mark", "", texte.slice(debut, fin)));
+    pos = fin;
+  }
+  if (pos < texte.length) res.push(document.createTextNode(texte.slice(pos)));
+  return res;
+}
+
+async function afficherRecherche(): Promise<void> {
+  const texte = q.value.trim();
+  if (texte.length < 2) return;
+  const monTour = tour;
+  const complet = rechercheComplete === texte;
+  if (!contenu.querySelector(".page-recherche")) contenu.replaceChildren(el("h1", "", "Recherche"), el("p", "vide", "Recherche…"));
+  const r = await envoyer<ResultatsRecherche>({ type: "rechercher", texte, complet });
+  if (monTour !== tour || q.value.trim() !== texte) return;
+  const mots = motsRecherche();
+  const domaine = (id: string) => donnees.domaines.find((d) => d.id === id);
+  const elements: HTMLElement[] = [el("h1", "", `Recherche : « ${texte} »`)];
+  let total = 0;
+
+  const groupe = <T>(cle: string, titre: string, liste: T[], ligne: (x: T) => { libelle: Node[]; detail?: Node[]; couleur?: string; ouvrir: () => void }) => {
+    if (!liste.length) return;
+    total += liste.length;
+    const deplie = groupesDeplies.has(cle);
+    const ul = el("ul", "resultats-recherche");
+    for (const x of deplie ? liste : liste.slice(0, RESULTATS_PAR_GROUPE)) {
+      const { libelle, detail, couleur, ouvrir } = ligne(x);
+      const li = el("li");
+      const b = el("button", "resultat");
+      const tete = el("span", "resultat-titre");
+      if (couleur) {
+        const p = el("span", "pastille");
+        p.style.background = couleur;
+        tete.append(p);
+      }
+      // Icônes à part, texte d'un seul tenant (sinon l'espacement du titre coupe les mots surlignés).
+      const texte = el("span", "resultat-texte");
+      texte.append(...libelle.filter((n) => !(n instanceof SVGElement)));
+      tete.append(...libelle.filter((n) => n instanceof SVGElement), texte);
+      b.append(tete);
+      if (detail?.length) {
+        const d = el("span", "resultat-detail");
+        d.append(...detail);
+        b.append(d);
+      }
+      b.addEventListener("click", ouvrir);
+      li.append(b);
+      ul.append(li);
+    }
+    elements.push(el("h2", "", `${titre} (${liste.length})`), ul);
+    if (!deplie && liste.length > RESULTATS_PAR_GROUPE) {
+      const plus = el("button", "lien", `Afficher les ${liste.length - RESULTATS_PAR_GROUPE} autres`);
+      plus.addEventListener("click", () => {
+        groupesDeplies.add(cle);
+        void afficherContenu().catch(erreur);
+      });
+      elements.push(plus);
+    }
+  };
+
+  groupe("dossiers", "Dossiers", r.dossiers, (x) => ({
+    libelle: [...surligner(x.nom, mots), ...(x.clos ? [el("span", "noeud-etat", "clos")] : [])],
+    detail: [document.createTextNode(`${domaine(x.domaineId)?.nom ?? ""}${x.extrait ? " · " : ""}`), ...surligner(x.extrait, mots)],
+    couleur: domaine(x.domaineId)?.couleur,
+    ouvrir: () => choisir(x.id),
+  }));
+  groupe("domaines", "Domaines", r.domaines, (x) => ({
+    libelle: surligner(x.nom, mots),
+    detail: x.extrait !== x.nom ? surligner(x.extrait, mots) : [],
+    couleur: domaine(x.id)?.couleur,
+    ouvrir: () => choisir(DOMAINE + x.id),
+  }));
+  groupe("conversations", "Conversations", r.conversations, (x) => {
+    const dossier = donnees.dossiers.find((d) => d.id === x.dossierId);
+    const dom = dossier && domaine(dossier.domaineId);
+    const general = !!domaineDuGeneral(x.dossierId);
+    return {
+      libelle: surligner(x.sujet || "(sans objet)", mots),
+      detail: [document.createTextNode(`${general ? `${dom?.nom ?? ""} (à attribuer)` : (dossier?.nom ?? "")}${x.extrait ? " · " : ""}`), ...surligner(x.extrait, mots)],
+      couleur: dom?.couleur,
+      ouvrir: () => {
+        deplies.add(x.id); // le fil s'ouvre déplié dans la fiche
+        choisir(x.dossierId);
+      },
+    };
+  });
+  groupe("personnes", "Personnes", r.personnes, (x) => ({
+    libelle: surligner(x.nom, mots),
+    detail: x.extrait !== x.nom ? surligner(x.extrait, mots) : [],
+    ouvrir: () => choisir(CONTACT + x.email),
+  }));
+  groupe("etablissements", "Établissements", r.etablissements, (x) => ({
+    libelle: surligner(x.nom, mots),
+    detail: [document.createTextNode(`${x.commune} · ${x.uai}`)],
+    ouvrir: () => choisir(ETAB + x.uai),
+  }));
+  groupe("documents", "Documents", r.documents, (x) => ({
+    libelle: [icone(iconeGenre(x.genre), 14), ...surligner(x.nom, mots)],
+    detail: [document.createTextNode(`${taille(x.taille)} · ${donnees.dossiers.find((d) => d.id === x.dossierId)?.nom ?? ""} · « ${x.sujet} »`)],
+    ouvrir: () => void envoyer({ type: "ouvrirDocument", headerMessageId: x.headerMessageId, partName: x.partName }).catch(erreur),
+  }));
+  groupe("liens", "Liens", r.liens, (x) => ({
+    libelle: [icone("lien", 14), ...surligner(x.texte || x.url, mots)],
+    detail: [el("span", "lien-domaine", x.domaine), document.createTextNode(` « ${x.sujet} »`)],
+    ouvrir: () => void envoyer({ type: "ouvrirDansNavigateur", url: x.url }).catch(erreur),
+  }));
+
+  if (!total) elements.push(el("p", "vide", "Aucun résultat."));
+  if (r.partiel) {
+    const p = el("p", "aide recherche-complete");
+    const b = el("button", "secondaire petit", "Chercher aussi dans tous les documents, liens et textes des mails");
+    b.addEventListener("click", () => {
+      rechercheComplete = texte;
+      b.disabled = true;
+      b.textContent = "Lecture des mails de tous les dossiers…";
+      void afficherContenu().catch(erreur);
+    });
+    p.append(
+      document.createTextNode("Documents, liens et texte des mails : seulement ceux déjà lus depuis l'ouverture de Thunderbird. "),
+      b,
+    );
+    elements.push(p);
+  }
+  const page = el("div", "page-recherche");
+  page.append(...elements);
+  contenu.replaceChildren(page);
+  // Clavier : ↑↓ d'un résultat à l'autre, Échap revient à la recherche.
+  page.addEventListener("keydown", (ev) => {
+    const tous = [...page.querySelectorAll<HTMLElement>(".resultat")];
+    const i = tous.indexOf(document.activeElement as HTMLElement);
+    if (i < 0) return;
+    if (ev.key === "ArrowDown") tous[i + 1]?.focus();
+    else if (ev.key === "ArrowUp") (tous[i - 1] ?? q).focus();
+    else if (ev.key === "Escape") q.focus();
+    else return;
+    ev.preventDefault();
+  });
+}
 
 // Les états changent aussi depuis la popup, le bandeau ou à l'arrivée d'une réponse :
 // on rafraîchit quand l'onglet redevient visible.

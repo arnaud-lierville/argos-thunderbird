@@ -256,12 +256,12 @@
 [data-theme="croquis"] :nth-child(3n + 2) { --cadre: var(--trait-2); --cadre-carte: var(--carte-2); --cadre-actif: var(--accent-2); --cadre-danger: var(--danger-2); }
 [data-theme="croquis"] :nth-child(3n) { --cadre: var(--trait-3); --cadre-carte: var(--carte-3); --cadre-actif: var(--accent-3); --cadre-danger: var(--danger-3); }
 :root[data-theme="croquis"] :is(input:not([type="checkbox"], [type="radio"], [type="color"], [type="file"]), select, textarea, .secondaire, .danger, .segments, .md-rendu, .fil-contenu),
-:root[data-theme="croquis"] :is(.convs, .champs, .resume, .docs-liste, .doc-tuile, .carte-options, .echeances li, .cl-liste, .dialogue, .accueil-theme, .accueil-modele, .accueil-atouts li, .accueil-recap li, .accueil-apercu-conv, .apparence) {
+:root[data-theme="croquis"] :is(.convs, .champs, .resume, .docs-liste, .doc-tuile, .carte-options, .echeances li, .cl-liste, .dialogue, .accueil-theme, .accueil-modele, .accueil-atouts li, .accueil-recap li, .accueil-apercu-conv, .apparence, .resultats-recherche) {
   border: 2px solid transparent;
   border-radius: 9px;
   border-image: var(--cadre) 18 / 9px / 2px stretch;
 }
-:root[data-theme="croquis"] :is(.convs, .champs, .resume, .docs-liste, .doc-tuile, .carte-options, .echeances li, .cl-liste, .dialogue, .accueil-theme, .accueil-modele, .accueil-atouts li, .accueil-recap li, .accueil-apercu-conv, .apparence, .md-rendu, .fil-contenu):not(#_) { border-image-source: var(--cadre-carte); }
+:root[data-theme="croquis"] :is(.convs, .champs, .resume, .docs-liste, .doc-tuile, .carte-options, .echeances li, .cl-liste, .dialogue, .accueil-theme, .accueil-modele, .accueil-atouts li, .accueil-recap li, .accueil-apercu-conv, .apparence, .md-rendu, .fil-contenu, .resultats-recherche):not(#_) { border-image-source: var(--cadre-carte); }
 :root[data-theme="croquis"] :is(.convs, .champs, .resume, .docs-liste, .carte-options, .dialogue) { border-image-width: 12px; }
 :root[data-theme="croquis"] :is(input:not([type="checkbox"], [type="radio"], [type="color"], [type="file"]), select, textarea):focus { border-image-source: var(--cadre-actif); outline: 2px solid var(--accent-fond); outline-offset: 2px; }
 :root[data-theme="croquis"] :is(.accueil-theme.actif, .accueil-modele.coche, .apparence:has(input:checked), .doc-tuile:hover, .secondaire:hover:not(:disabled)):not(#_) { border-image-source: var(--cadre-actif); }
@@ -275,6 +275,7 @@
 [data-theme="croquis"] .rough-annotation { color: var(--accent); }
 [data-theme="croquis"] .resume .rough-annotation { color: var(--e-traiter); }
 [data-theme="croquis"] .echeances .rough-annotation { color: var(--surligneur); }
+[data-theme="croquis"] .page-recherche mark { background: var(--surligneur); }
 /* Coche d'une conversation qui passe à « Fait ». */
 .croquis-coche { width: 18px; height: 18px; margin-left: 4px; vertical-align: -4px; overflow: visible; }
 .croquis-coche path { fill: none; stroke: var(--e-fait); stroke-width: 3; stroke-linecap: round; stroke-linejoin: round; stroke-dasharray: 1; animation: croquis-coche .35s ease-out both; }

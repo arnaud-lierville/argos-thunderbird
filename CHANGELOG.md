@@ -9,6 +9,7 @@ Rubriques : **Ajouté**, **Modifié**, **Corrigé**, **Retiré**, **Données** (
 ## [Non publié]
 
 ### Ajouté
+- Recherche étendue : dès 2 caractères, une vue « Recherche » regroupe dossiers (nom, champs, notes), domaines, conversations (objet, participants), personnes, établissements, documents et liens, mots surlignés. Sans tenir compte des accents ; tous les mots doivent être présents. Documents, liens et texte des mails : ceux déjà lus pendant la session, ou tous avec « Chercher aussi dans… ». Clavier : ↓ vers les résultats, Entrée, Échap.
 - Classement : créer un domaine sans quitter la fenêtre (« Classer… », popup du mail, clic droit) : nom, champs repris d'un modèle ou d'un domaine, premier dossier facultatif.
 - Dossier : masquer des champs du domaine, à la création (« × ») ou dans la fiche (« Champs… »). Les valeurs sont gardées, les autres dossiers ne changent pas ; une échéance masquée ne remonte plus dans Aujourd'hui.
 - Quatrième apparence, « Croquis » : l'application moderne avec quelques touches dessinées à la main (titres de domaines manuscrits, cadres des champs, boutons et cartes tracés à la main, dossier sélectionné souligné, « à traiter » entouré, échéance proche surlignée, coche tracée quand une conversation passe à Fait). Sans animation si le système le demande ; clair seulement. Police Caveat (SIL OFL 1.1) et `rough-notation` (MIT), incluses dans l'extension.

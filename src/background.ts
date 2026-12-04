@@ -51,6 +51,7 @@ import type {
   GenreDocument,
   CategorieLien,
   LienDossier,
+  ResultatsRecherche,
 } from "./messages";
 import { CLE_SCHEMA, SCHEMA_DONNEES, comparerVersions, migrerDonnees } from "./migrations";
 import { assurerDossierGeneral, preparerDonnees } from "./seed";
@@ -1047,6 +1048,159 @@ async function liensDuDossier(dossierId: string): Promise<LienDossier[]> {
 }
 
 // ---------------------------------------------------------------------------
+// Recherche (barre de l'onglet) : dans les données d'Argos, et dans ce qui a été lu des mails
+// pendant la session (texte propre, pièces jointes, liens). Rien ne sort de l'ordinateur.
+// ---------------------------------------------------------------------------
+
+/** Texte propre de chaque mail (sans les citations), lu pour la recherche complète. */
+const textesLus = new Map<string, string>();
+
+function normaliser(s: string): string {
+  return s.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
+}
+
+/** Tous les mots présents dans l'un des textes ? Renvoie le passage du premier mot trouvé, sinon null. */
+function correspond(mots: string[], textes: string[]): string | null {
+  const ensemble = normaliser(textes.join(" \u2028 "));
+  if (!mots.every((m) => ensemble.includes(m))) return null;
+  for (const t of textes) {
+    const n = normaliser(t);
+    const i = n.indexOf(mots[0]);
+    if (i < 0) continue;
+    const debut = Math.max(0, i - 40);
+    const extrait = t.slice(debut, i + mots[0].length + 60).replace(/\s+/g, " ").trim();
+    return (debut ? "…" : "") + extrait + (i + mots[0].length + 60 < t.length ? "…" : "");
+  }
+  return "";
+}
+
+async function texteDuMail(m: EnteteMail): Promise<string> {
+  let t = textesLus.get(m.headerMessageId);
+  if (t === undefined) {
+    try {
+      const parts: { contentType: string; content: string }[] = await messenger.messages.listInlineTextParts(m.id);
+      const brut = parts.find((p) => p.contentType === "text/plain");
+      const html = parts.find((p) => p.contentType === "text/html");
+      t = sansCitations(brut ? brut.content : html ? texteDuHtml(html.content) : "");
+    } catch {
+      t = "";
+    }
+    textesLus.set(m.headerMessageId, t);
+  }
+  return t;
+}
+
+async function rechercher(texte: string, complet: boolean): Promise<ResultatsRecherche> {
+  const mots = normaliser(texte).split(/\s+/).filter((m) => m.length > 0);
+  const res: ResultatsRecherche = {
+    dossiers: [], domaines: [], conversations: [], personnes: [], etablissements: [], documents: [], liens: [], partiel: !complet,
+  };
+  if (!mots.length || mots.join("").length < 2) return res;
+  const [domaines, dossiers, conversations, rattachements, contacts] = await Promise.all([
+    getAll("domaines"), getAll("dossiers"), getAll("conversations"), getAll("rattachements"), getAll("contacts"),
+  ]);
+  const etabs = new Map((await getAll("etablissements")).map((e) => [e.uai, e]));
+  const parEmail = new Map(contacts.map((c) => [c.email, c]));
+  const generaux = new Set(domaines.map((d) => d.dossierGeneralId));
+  const nomPersonne = (email: string) => {
+    const c = parEmail.get(email.toLowerCase());
+    return c ? `${c.prenom} ${c.nom}`.trim() || c.nomAffiche || email : email;
+  };
+
+  for (const dom of domaines) {
+    const e = correspond(mots, [dom.nom, dom.description ?? ""]);
+    if (e !== null) res.domaines.push({ id: dom.id, nom: dom.nom, extrait: e });
+  }
+  const domParId = new Map(domaines.map((d) => [d.id, d]));
+  for (const d of dossiers) {
+    if (generaux.has(d.id)) continue;
+    const textes = [d.nom, d.notes];
+    for (const c of domParId.get(d.domaineId)?.champs ?? []) {
+      const v = d.valeurs[c.id];
+      if (!v) continue;
+      if (c.type === "etablissement") textes.push(etabs.get(v)?.nom ?? v, etabs.get(v)?.commune ?? "");
+      else if (c.type === "personne") textes.push(nomPersonne(v), v);
+      else if (c.type === "personnes") {
+        try {
+          for (const p of JSON.parse(v) as { email: string; role: string }[]) textes.push(nomPersonne(p.email), p.email, p.role);
+        } catch {
+          textes.push(v);
+        }
+      } else if (c.type !== "ouinon") textes.push(v);
+    }
+    const e = correspond(mots, textes);
+    if (e !== null) res.dossiers.push({ id: d.id, nom: d.nom, domaineId: d.domaineId, clos: d.etat === "clos", extrait: e === d.nom ? "" : e });
+  }
+
+  // Mail → (dossier, objet de la conversation), pour les documents, les liens et le texte.
+  const dossierDeConv = new Map<string, string>();
+  for (const r of rattachements) {
+    // Un vrai dossier plutôt que Général, quand la conversation est dans les deux.
+    if (!dossierDeConv.has(r.conversationId) || generaux.has(dossierDeConv.get(r.conversationId)!)) dossierDeConv.set(r.conversationId, r.dossierId);
+  }
+  const ouvertsParMail = new Map<string, { dossierId: string; sujet: string }>();
+  for (const c of conversations) {
+    const dossierId = dossierDeConv.get(c.id);
+    if (dossierId) for (const id of c.messageIds) ouvertsParMail.set(id, { dossierId, sujet: c.sujet });
+  }
+  if (complet) {
+    // Relit les mails de tous les dossiers (pièces jointes, liens, texte) : gardé pour la session.
+    for (const d of dossiers) {
+      await documentsDuDossier(d.id).catch(() => []);
+      await liensDuDossier(d.id).catch(() => []);
+    }
+    for (const c of conversations) {
+      if (!dossierDeConv.has(c.id)) continue;
+      for (const m of await chercherMails(c.messageIds)) if (m) await texteDuMail(m);
+    }
+  }
+  for (const c of conversations) {
+    const dossierId = dossierDeConv.get(c.id);
+    if (!dossierId) continue;
+    const textes = [c.sujet, ...c.participants, ...(c.contacts ?? []).map((x) => nomPersonne(x.email))];
+    for (const id of c.messageIds) {
+      const t = textesLus.get(id);
+      if (t) textes.push(t);
+    }
+    const e = correspond(mots, textes);
+    if (e !== null) res.conversations.push({ id: c.id, sujet: c.sujet, dossierId, extrait: e === c.sujet ? "" : e });
+  }
+  for (const [id, pieces] of piecesLues) {
+    const ou = ouvertsParMail.get(id);
+    if (!ou) continue;
+    for (const p of pieces) {
+      if (p.contentType === "text/x-moz-deleted" || estAccessoire(p)) continue;
+      if (correspond(mots, [p.name]) === null) continue;
+      if (res.documents.some((x) => x.nom === p.name && x.taille === p.size && x.dossierId === ou.dossierId)) continue;
+      res.documents.push({ nom: p.name, taille: p.size, genre: genreDocument(p.name, p.contentType), headerMessageId: id, partName: p.partName, ...ou });
+    }
+  }
+  for (const [id, liens] of liensLus) {
+    const ou = ouvertsParMail.get(id);
+    if (!ou) continue;
+    for (const [url, t] of liens) {
+      if (correspond(mots, [url, t]) === null || res.liens.some((x) => x.url === url)) continue;
+      res.liens.push({ url, texte: t, domaine: new URL(url).hostname.replace(/^www\./, ""), headerMessageId: id, ...ou });
+    }
+  }
+  for (const c of contacts) {
+    if (c.ignore) continue;
+    const e = correspond(mots, [`${c.prenom} ${c.nom}`, c.nomAffiche, c.email, c.telephone, ...c.roles.map((r) => `${r.fonction} ${r.lieu}`)]);
+    if (e !== null) res.personnes.push({ email: c.email, nom: nomPersonne(c.email), extrait: e });
+  }
+  for (const e of etabs.values()) {
+    if (correspond(mots, [e.nom, e.commune, e.uai]) !== null && (!e.section || mots.some((m) => normaliser(e.uai) === m))) {
+      res.etablissements.push({ uai: e.uai, nom: e.nom, commune: e.commune });
+    }
+  }
+  const tri = <T>(l: T[], cle: (x: T) => string) => l.sort((a, b) => cle(a).localeCompare(cle(b), "fr"));
+  tri(res.dossiers, (x) => `${x.clos ? 1 : 0}${x.nom}`);
+  tri(res.personnes, (x) => x.nom);
+  tri(res.etablissements, (x) => x.nom);
+  return res;
+}
+
+// ---------------------------------------------------------------------------
 // « À classer » : mails récents (boîtes de réception et Envoyés) hors des conversations suivies
 //
 // Relus dans Thunderbird à chaque demande : rien n'est stocké des mails eux-mêmes, un mail
@@ -1808,6 +1962,9 @@ async function traiter(req: Requete, sender: { tab?: { id: number } }): Promise<
       return true;
     }
 
+    case "rechercher":
+      return rechercher(req.texte, req.complet);
+
     case "vueAujourdhui":
       return vueAujourdhui();
 
@@ -1860,6 +2017,7 @@ async function traiter(req: Requete, sender: { tab?: { id: number } }): Promise<
     }
 
     case "viderCaches":
+      textesLus.clear();
       entetesLus.clear();
       piecesLues.clear();
       liensLus.clear();
