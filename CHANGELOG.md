@@ -19,7 +19,7 @@ Version de test de la 1.1 : classer plus vite et plus juste, détacher un mail h
 - [palette] **Icônes de domaine** : 28 au choix, à la place de la pastille de couleur.
 - [liste] **Arbre filtré** : dossiers actifs, en veille ou tous.
 - [actualiser] **Annuler** : un message confirme chaque action sur une conversation, avec « Annuler ».
-- [cadeau] **Quoi de neuf** : cet écran, après chaque mise à jour.
+- [cadeau] **Quoi de neuf** : après chaque mise à jour, Argos présente ses nouveautés.
 
 ### Ajouté
 - **Classer depuis le mail** : sur un mail qui n'est dans aucun dossier, le bandeau propose « Classer dans … ? » (trait plein : suggestion sûre ; pointillés : probable). Un clic ouvre la fenêtre de rattachement avec ce dossier choisi : rien n'est rattaché sans votre accord.
