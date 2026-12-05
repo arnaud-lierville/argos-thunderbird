@@ -38,7 +38,7 @@ import {
 import journalArgos from "../CHANGELOG.md?raw";
 import { notesDepuis, versionLisible } from "./nouveautes";
 import { exporter, nomHorodate, telecharger } from "./sauvegarde";
-import { icone, type NomIcone } from "./icones";
+import { estIcone, icone, type NomIcone } from "./icones";
 import { ICONES_DOMAINES, iconeDomaine, marqueDomaine } from "./icones-domaines";
 import { alerte, confirmer, installerInfobulles } from "./ui";
 import { appliquerApparence, installerApparence } from "./apparence";
@@ -317,46 +317,143 @@ function taille(octets: number): string {
 // « Quoi de neuf » après une mise à jour (notes du CHANGELOG intégré au build)
 // ---------------------------------------------------------------------------
 
+/** « Quoi de neuf » ouvert par Argos après une mise à jour (et non depuis Options) : confettis. */
+let nouveautesAuto = false;
+
 function afficherNouveautes(infos: InfosMiseAJour, rendreMarkdown: (texte: string) => string): void {
   const jour = (iso: string) => new Date(iso.length === 10 ? `${iso}T12:00` : iso).toLocaleDateString("fr-FR", { day: "numeric", month: "long", year: "numeric" });
   // La dernière mise à jour notée est celle qui a installé cette version : notes depuis la précédente.
   const maj = infos.derniere?.vers === infos.version ? infos.derniere : null;
   const notes = notesDepuis(journalArgos, maj?.de ?? null, infos.version);
   const page = el("section", "nouveautes");
-  page.append(el("h2", "", `Argos ${versionLisible(journalArgos, infos.version)} : quoi de neuf`));
-  if (maj) page.append(el("p", "aide", `Mis à jour depuis la ${versionLisible(journalArgos, maj.de)}, le ${jour(maj.le)}.`));
+
+  // En-tête : l'œil d'Argos et un titre accueillant.
+  const entete = el("div", "nouveautes-entete");
+  const logo = el("img", "nouveautes-logo") as HTMLImageElement;
+  logo.src = "icons/argos.svg";
+  logo.alt = "";
+  const titres = el("div");
+  titres.append(
+    el("h2", "", "Du nouveau dans Argos !"),
+    el("p", "", `Version ${versionLisible(journalArgos, infos.version)}${maj ? ` · depuis la ${versionLisible(journalArgos, maj.de)}` : ""}`),
+  );
+  entete.append(logo, titres);
+  page.append(entete);
+
+  // Une carte par nouveauté (rubrique « En bref ») ; un intertitre par version s'il y en a plusieurs.
+  let rang = 0;
+  const avecCartes = notes.filter((n) => n.enBref.length);
+  for (const n of avecCartes) {
+    if (avecCartes.length > 1) page.append(el("h3", "nouveautes-intertitre", n.version ? `Version ${n.version}` : "En préparation"));
+    const cartes = el("ul", "nouveautes-cartes");
+    for (const b of n.enBref) {
+      const li = el("li");
+      li.style.setProperty("--rang", String(rang++));
+      const pastille = el("span", "nouveautes-icone");
+      pastille.append(icone(estIcone(b.icone) ? b.icone : "etincelles", 22));
+      li.append(pastille, el("strong", "", b.titre), el("span", "", b.texte));
+      cartes.append(li);
+    }
+    page.append(cartes);
+  }
+  if (!avecCartes.length && !notes.length) page.append(el("p", "vide", "Pas de notes pour cette version."));
 
   // La rubrique « Données » du CHANGELOG, technique, est remplacée par cette phrase.
   const recente = (i: InfosMiseAJour["instantanes"][number]) => !maj || Math.abs(new Date(i.le).getTime() - new Date(maj.le).getTime()) < 6 * 3600 * 1000;
   const migration = infos.instantanes.some((i) => i.raison.startsWith("avant la migration") && i.versionArgos === infos.version && recente(i));
   const copie = migration || infos.instantanes.some((i) => i.raison.startsWith("avant la mise à jour") && i.raison.endsWith(`→ ${infos.version}`));
-  const donneesTexte = migration
-    ? "Vos données ont été converties au nouveau format."
-    : "Vos données sont inchangées.";
-  const suite = copie ? " Une copie en a été faite avant la mise à jour (Options → Version et mises à jour → Copies automatiques)." : "";
-  page.append(el("p", "nouveautes-donnees", donneesTexte + suite));
+  const donnees = el("p", "nouveautes-donnees");
+  donnees.append(
+    icone("coche", 16),
+    (migration ? "Vos données ont été converties au nouveau format." : "Vos données sont intactes.") +
+      (copie ? " Une copie en a été faite avant la mise à jour." : ""),
+  );
+  page.append(donnees);
 
-  for (const n of notes) {
-    const art = el("article", "nouveautes-version");
-    art.append(el("h3", "", n.version ? `${n.version}${n.date ? ` · ${jour(n.date)}` : ""}` : "En cours de développement (pas encore publiée)"));
-    const rendu = (md: string) => {
-      const d = el("div", "md-rendu nouveautes-texte");
-      // HTML sûr : markdown-it sans HTML brut (rendu-markdown.ts).
-      d.innerHTML = rendreMarkdown(md);
-      return d;
-    };
-    if (n.resume) art.append(rendu(n.resume));
-    for (const r of n.rubriques) art.append(el("h4", "", r.titre), rendu(r.markdown));
-    page.append(art);
+  // Tout le détail (le CHANGELOG, sans la rubrique « Données »), replié.
+  if (notes.some((n) => n.resume || n.rubriques.length)) {
+    const detail = el("details", "nouveautes-detail");
+    detail.append(el("summary", "", `Tout le détail (${notes.map((n) => n.version ?? "en préparation").join(", ")})`));
+    for (const n of notes) {
+      detail.append(el("h3", "", n.version ? `${n.version}${n.date ? ` · ${jour(n.date)}` : ""}` : "En préparation (pas encore publiée)"));
+      const rendu = (md: string) => {
+        const d = el("div", "md-rendu nouveautes-texte");
+        // HTML sûr : markdown-it sans HTML brut (rendu-markdown.ts).
+        d.innerHTML = rendreMarkdown(md);
+        return d;
+      };
+      if (n.resume) detail.append(rendu(n.resume));
+      for (const r of n.rubriques) detail.append(el("h4", "", r.titre), rendu(r.markdown));
+    }
+    page.append(detail);
   }
-  if (!notes.length) page.append(el("p", "vide", "Pas de notes pour cette version."));
-  const voir = el("button", "primaire", "Voir mes dossiers");
-  voir.addEventListener("click", () => choisir("aujourdhui"));
+
+  const parti = el("button", "primaire", "C'est parti !");
+  parti.addEventListener("click", () => choisir("aujourdhui"));
   const actions = el("div", "actions");
-  actions.append(voir);
+  actions.append(parti);
   page.append(actions);
   contenu.replaceChildren(page);
   window.scrollTo(0, 0);
+  if (nouveautesAuto) {
+    nouveautesAuto = false;
+    lancerConfettis(couleursConfettis());
+  }
+}
+
+/** Couleurs des domaines (sinon la palette des modèles), pour les confettis. */
+function couleursConfettis(): string[] {
+  const c = donnees.domaines.map((d) => d.couleur).filter(Boolean);
+  return c.length >= 3 ? c : [...c, ...PALETTE.map((p) => p.couleur)];
+}
+
+/** Une seconde de confettis par-dessus la page ; rien si le système demande moins d'animations. */
+function lancerConfettis(couleurs: string[]): void {
+  if (matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+  const toile = document.createElement("canvas");
+  toile.className = "confettis";
+  toile.setAttribute("aria-hidden", "true");
+  const ratio = devicePixelRatio || 1;
+  toile.width = innerWidth * ratio;
+  toile.height = innerHeight * ratio;
+  document.body.append(toile);
+  const ctx = toile.getContext("2d");
+  if (!ctx) return toile.remove();
+  ctx.scale(ratio, ratio);
+  const morceaux = Array.from({ length: 140 }, () => ({
+    x: innerWidth / 2 + (Math.random() - 0.5) * innerWidth * 0.3,
+    y: innerHeight * 0.25,
+    vx: (Math.random() - 0.5) * 14,
+    vy: -Math.random() * 12 - 4,
+    angle: Math.random() * Math.PI,
+    vitesseAngle: (Math.random() - 0.5) * 0.3,
+    l: 6 + Math.random() * 6,
+    h: 3 + Math.random() * 4,
+    couleur: couleurs[Math.floor(Math.random() * couleurs.length)],
+  }));
+  const debut = performance.now();
+  const DUREE = 1800;
+  const image = (t: number) => {
+    const ecoule = t - debut;
+    ctx.clearRect(0, 0, innerWidth, innerHeight);
+    ctx.globalAlpha = Math.max(0, 1 - Math.max(0, ecoule - DUREE * 0.6) / (DUREE * 0.4));
+    for (const m of morceaux) {
+      m.vy += 0.35;
+      m.vx *= 0.99;
+      m.x += m.vx;
+      m.y += m.vy;
+      m.angle += m.vitesseAngle;
+      ctx.save();
+      ctx.translate(m.x, m.y);
+      ctx.rotate(m.angle);
+      ctx.fillStyle = m.couleur;
+      ctx.fillRect(-m.l / 2, -m.h / 2, m.l, m.h);
+      ctx.restore();
+    }
+    if (ecoule < DUREE) requestAnimationFrame(image);
+    else toile.remove();
+  };
+  requestAnimationFrame(image);
 }
 
 // ---------------------------------------------------------------------------
@@ -5280,6 +5377,7 @@ document.getElementById("options")?.addEventListener("click", () => choisir(OPTI
 async function afficherFicheDemandee(): Promise<void> {
   const id = await envoyer<string | null>({ type: "prendreFicheDemandee" });
   if (!id) return;
+  if (id === NOUVEAUTES) nouveautesAuto = true; // ouverte par Argos après une mise à jour
   if (id === OPTIONS || id === NOUVEAUTES) return choisir(id);
   if (!id.startsWith(CONTACT) && !id.startsWith(ETAB) && !donnees.dossiers.some((d) => d.id === id)) await charger();
   choisir(id);

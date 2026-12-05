@@ -131,7 +131,7 @@ ${telecharger}
 const nouveautes = `
 <h1>Nouveautés</h1>
 <p>Les versions « rc » sont des versions de test, diffusées avant la version finale correspondante.</p>
-<div class="journal">${md.render(journal.replace(/^# .*\n/, "").replace(/^Toutes les évolutions[\s\S]*?(?=^## \[)/m, "").replace(/^## \[Non publié\]\s*(?=^## )/m, ""))}</div>`;
+<div class="journal">${md.render(journal.replace(/^- \[[a-zA-Z]+\] /gm, "- ").replace(/^# .*\n/, "").replace(/^Toutes les évolutions[\s\S]*?(?=^## \[)/m, "").replace(/^## \[Non publié\]\s*(?=^## )/m, ""))}</div>`;
 
 const confidentialite = `
 <h1>Vos données</h1>

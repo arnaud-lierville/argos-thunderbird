@@ -8,6 +8,14 @@ Rubriques : **Ajouté**, **Modifié**, **Corrigé**, **Retiré**, **Données** (
 
 ## [Non publié]
 
+### En bref
+- [ciseaux] **Détacher un mail** : une réponse hors sujet quitte sa conversation d'un clic.
+- [etincelles] **Argos apprend** : il propose des règles d'après vos classements et met en pause celles qui se trompent.
+- [drapeau] **Classer depuis le mail** : le bandeau propose le dossier probable, la fenêtre montre aussi vos dossiers récents.
+- [palette] **Icônes de domaine** : 28 au choix, à la place de la pastille de couleur.
+- [liste] **Arbre filtré** : dossiers actifs, en veille ou tous.
+- [cadeau] **Quoi de neuf** : cet écran, après chaque mise à jour.
+
 ### Ajouté
 - Bandeau du mail : sur un mail qui n'est dans aucun dossier, « Classer dans … ? » propose le ou les dossiers probables (mêmes suggestions et règles qu'« À classer » ; pleine : sûre, pointillés : probable). Un clic ouvre la fenêtre de rattachement avec ce dossier choisi : rien n'est rattaché sans validation.
 - Fenêtre de rattachement : avant toute recherche, les suggestions pour ce mail, puis les 5 dossiers où vous avez classé ou changé un état en dernier, puis tous les dossiers. Entrée ne valide d'office qu'une suggestion sûre (ou le dossier choisi dans le bandeau).
@@ -19,7 +27,7 @@ Rubriques : **Ajouté**, **Modifié**, **Corrigé**, **Retiré**, **Données** (
 - Mise en pause : une règle « Classer automatiquement » dont 2 conversations ont été déplacées ou retirées dans les 7 jours après leur classement se met en pause ; Aujourd'hui le signale (« Revoir la règle… »). Sortir une conversation du dossier « à attribuer plus tard » n'est pas une erreur.
 - Bilan (Options → Règles) : pour chaque règle, classements, suggestions suivies, corrections, dernière utilisation, « inutilisée depuis 90 jours » ; pour chaque sorte de suggestion, affichées, suivies, refusées.
 - Fenêtre de rattachement : « Toujours classer ainsi… » après un rattachement ouvre une règle pré-remplie dans l'onglet Argos.
-- « Quoi de neuf » : après une mise à jour, l'onglet Argos s'ouvre une fois sur les nouveautés des versions installées depuis la précédente (notes intégrées à l'extension, rien n'est téléchargé), avec une phrase sur vos données (inchangées ou converties, copie faite avant). À revoir dans Options → Version et mises à jour.
+- « Quoi de neuf » : après une mise à jour, l'onglet Argos s'ouvre une fois sur les nouveautés des versions installées depuis la précédente, en quelques cartes, avec des confettis (sauf si le système demande moins d'animations) et une phrase sur vos données (intactes ou converties, copie faite avant). Tout le détail reste dépliable. Notes intégrées à l'extension : rien n'est téléchargé. À revoir dans Options → Version et mises à jour.
 - Détacher un mail de sa conversation, quand quelqu'un a répondu à un vieux mail pour parler d'autre chose : « Détacher ce mail… » dans le bandeau, ou les ciseaux d'un mail dans le fil de la fiche. Les réponses que ce mail a reçues partent avec lui (la confirmation les liste). Ensuite, « Détacher et classer ailleurs… » ou « Détacher (à classer plus tard) » : ils reviennent dans « À classer ». Les réponses à venir ne rejoignent plus l'ancienne conversation ; si ces mails en avaient changé l'état, elle reprend celui d'avant (pour les mails arrivés après cette mise à jour), sauf s'il a été choisi à la main depuis. Les mails ne sont pas modifiés.
 
 ### Modifié
@@ -35,6 +43,10 @@ Rubriques : **Ajouté**, **Modifié**, **Corrigé**, **Retiré**, **Données** (
 ## [1.0.0] — 2026-12-05
 
 Première version stable : celle de la 1.0.0-rc.10, vérifiée sur Mac et sous Windows, avec deux corrections. Format des données inchangé (2).
+
+### En bref
+- [coche] **Version stable** : vérifiée sur Mac et sous Windows.
+- [drapeau] **Suggestions plus justes** : votre compte principal ne propose plus un domaine pour chaque mail.
 
 ### Corrigé
 - Suggestions : « à attribuer plus tard » d'après le compte habituel n'est plus proposé que pour un compte réservé à un domaine : ni le compte par défaut de Thunderbird (il reçoit de tout), ni un compte habituel de plusieurs domaines (chaque mail les proposait tous). Ces domaines gardent la priorité quand une personne ou un établissement les suggère.

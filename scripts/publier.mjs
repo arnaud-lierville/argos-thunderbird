@@ -53,7 +53,16 @@ if (!section || !section[1].trim()) {
   );
   process.exit(1);
 }
-const notes = section[1].trim();
+// « En bref » (affiché dans Argos par « Quoi de neuf ») : obligatoire, une ligne par nouveauté.
+if (!/^### En bref\n(- \[[a-zA-Z]+\] \*\*.+?\*\*\s*:.+\n?)+/m.test(section[1])) {
+  console.error(
+    `La section ${paquet.version} de CHANGELOG.md n'a pas de rubrique « ### En bref » (lue par « Quoi de neuf » dans Argos).\n` +
+      "Format : « - [icone] **Titre** : une phrase. », icône de src/icones.ts.",
+  );
+  process.exit(1);
+}
+// Les icônes ([ciseaux]) ne servent qu'à Argos : retirées des notes de la Release.
+const notes = section[1].trim().replace(/^- \[[a-zA-Z]+\] /gm, "- ");
 
 function comparer(a, b) {
   const pa = a.split(".").map(Number);

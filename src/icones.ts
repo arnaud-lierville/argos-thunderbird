@@ -20,6 +20,15 @@ const TRACES = {
     ["path", { d: "M21.17 6.81a1 1 0 0 0-3.99-3.99L3.84 16.17a2 2 0 0 0-.5.83l-1.32 4.35a.5.5 0 0 0 .62.62l4.35-1.32a2 2 0 0 0 .83-.5z" }],
   ],
   externe: [["path", { d: "M15 3h6v6M10 14 21 3M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6" }]],
+  etincelles: [
+    ["path", { d: "M9.937 15.5A2 2 0 0 0 8.5 14.063l-6.135-1.582a.5.5 0 0 1 0-.962L8.5 9.936A2 2 0 0 0 9.937 8.5l1.582-6.135a.5.5 0 0 1 .963 0L14.063 8.5A2 2 0 0 0 15.5 9.937l6.135 1.581a.5.5 0 0 1 0 .964L15.5 14.063a2 2 0 0 0-1.437 1.437l-1.582 6.135a.5.5 0 0 1-.963 0z" }],
+    ["path", { d: "M20 3v4M22 5h-4M4 17v2M5 18H3" }],
+  ],
+  cadeau: [
+    ["rect", { x: "3", y: "8", width: "18", height: "4", rx: "1" }],
+    ["path", { d: "M12 8v13M19 12v7a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2v-7M7.5 8a2.5 2.5 0 0 1 0-5A4.8 8 0 0 1 12 8a4.8 8 0 0 1 4.5-5 2.5 2.5 0 0 1 0 5" }],
+  ],
+  coche: [["path", { d: "M20 6 9 17l-5-5" }]],
   ciseaux: [
     ["circle", { cx: "6", cy: "6", r: "3" }],
     ["path", { d: "M8.12 8.12 12 12M20 4 8.12 15.88" }],
@@ -138,6 +147,11 @@ const TRACES = {
 } satisfies Record<string, [string, Record<string, string>][]>;
 
 export type NomIcone = keyof typeof TRACES;
+
+/** Vrai si ce nom (lu dans un texte, ex. le CHANGELOG) est celui d'une icône. */
+export function estIcone(nom: string): nom is NomIcone {
+  return Object.hasOwn(TRACES, nom);
+}
 
 /** Une icône décorative (aria-hidden), à la couleur du texte. */
 export function icone(nom: NomIcone, taille = 16): SVGSVGElement {

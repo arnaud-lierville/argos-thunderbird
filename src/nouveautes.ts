@@ -12,13 +12,32 @@ const RUBRIQUES: Record<string, string> = {
   Confidentialité: "Confidentialité",
 };
 
+/** Une ligne d'« En bref » : `- [icone] **Titre** : phrase.` */
+export interface Nouveaute {
+  icone: string;
+  titre: string;
+  texte: string;
+}
+
 export interface NotesVersion {
   /** Version de package.json (« 1.1.0-rc.1 »), ou null pour « Non publié ». */
   version: string | null;
   date?: string;
   /** Résumé en tête de section (Markdown), s'il y en a un. */
   resume: string;
+  /** Rubrique « En bref » (écrite pour cet écran), vide si la version n'en a pas. */
+  enBref: Nouveaute[];
   rubriques: { titre: string; markdown: string }[];
+}
+
+/** « - [ciseaux] **Détacher un mail** : une réponse… » → { icone, titre, texte }. */
+export function lireEnBref(markdown: string): Nouveaute[] {
+  const res: Nouveaute[] = [];
+  for (const ligne of markdown.split("\n")) {
+    const m = /^- \[([a-zA-Z]+)\] \*\*(.+?)\*\*\s*:\s*(.+)$/.exec(ligne.trim());
+    if (m) res.push({ icone: m[1], titre: m[2], texte: m[3] });
+  }
+  return res;
 }
 
 /** Découpe le CHANGELOG en sections de version, de la plus récente à la plus ancienne. */
@@ -32,6 +51,7 @@ function sections(journal: string): (NotesVersion & { manifest?: string })[] {
     const nonPublie = m[1] === "Non publié";
     const corps = lignes.join("\n");
     const [resume, ...parties] = corps.split(/^### /m);
+    const enBref = lireEnBref(parties.find((p) => p.startsWith("En bref"))?.slice("En bref".length) ?? "");
     const rubriques = parties
       .map((p) => {
         const [titre, ...reste] = p.split("\n");
@@ -44,6 +64,7 @@ function sections(journal: string): (NotesVersion & { manifest?: string })[] {
       ...(nonPublie ? {} : { manifest: m[3] ?? m[1] }),
       // « Format des données inchangé (2). » : remplacé à l'écran par une phrase simple.
       resume: resume.replace(/\s*Format des données[^.]*\./g, "").trim(),
+      enBref,
       rubriques,
     });
   }
@@ -65,7 +86,7 @@ export function notesDepuis(journal: string, de: string | null, vers: string): N
     (s) => s.manifest && comparerVersions(s.manifest, vers) <= 0 && (!de || comparerVersions(s.manifest, de) > 0),
   );
   const connue = toutes.some((s) => s.manifest && comparerVersions(s.manifest, vers) === 0);
-  const enCours = connue ? [] : toutes.filter((s) => s.version === null && (s.resume || s.rubriques.length));
+  const enCours = connue ? [] : toutes.filter((s) => s.version === null && (s.resume || s.enBref.length || s.rubriques.length));
   // Sans version précédente connue : seulement la version installée.
   const choisies = de ? [...enCours, ...publiees] : [...enCours, ...publiees.slice(0, enCours.length ? 0 : 1)];
   return choisies.map(({ manifest: _m, ...n }) => n);
