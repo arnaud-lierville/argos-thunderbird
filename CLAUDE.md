@@ -150,8 +150,7 @@ Pièges rencontrés :
 - Bandeau : `confirm()` et `alert()` ne marchent pas dans le document du mail (Thunderbird les bloque, sans erreur). Confirmer dans le bandeau lui-même.
 - `spaces.create` : le nom n'accepte que lettres, chiffres et `_` (un tiret fait échouer la création). `spaces.open` prend l'id numérique de l'espace (le retrouver avec `spaces.query({ name, isSelfOwned: true })`), pas son nom.
 
-Reste à faire pour la V1 :
-8. Vérifier le comportement sur Windows (par l'utilisateur, une fois la version candidate (RC) prête).
+V1 terminée : comportement vérifié sous Windows par l'utilisateur le 05/12/2026 (fonctionne). 1.0.0 publiée le 05/12/2026.
 
 V2 : règles de suggestion, pièces jointes regroupées, étiquettes Thunderbird en option, archivage d'un dossier clos.
 - Étiquettes (décidé le 29/11/2026 : plus tard) : seul moyen de marquer la liste des mails (aucune API de colonne). Par domaine seulement (pas par dossier), option désactivée par défaut, permissions `messagesTags` + `messagesUpdate` demandées à l'activation (`optional_permissions`, à vérifier). C'est une exception à la règle « aucune permission d'écriture » : à acter dans Règles au moment de la faire. Points : étiqueter chaque mail du fil (et les réponses), retirer à « × » / « Déplacer », étiquettes IMAP probablement synchronisées sur le serveur, laissées sur les mails si on désinstalle.

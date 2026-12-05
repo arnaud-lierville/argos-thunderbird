@@ -20,10 +20,6 @@ Rubriques : **Ajouté**, **Modifié**, **Corrigé**, **Retiré**, **Données** (
 - Bilan (Options → Règles) : pour chaque règle, classements, suggestions suivies, corrections, dernière utilisation, « inutilisée depuis 90 jours » ; pour chaque sorte de suggestion, affichées, suivies, refusées.
 - Fenêtre de rattachement : « Toujours classer ainsi… » après un rattachement ouvre une règle pré-remplie dans l'onglet Argos.
 
-### Corrigé
-- Suggestions : « à attribuer plus tard » d'après le compte habituel n'est plus proposé que pour un compte réservé à un domaine : ni le compte par défaut de Thunderbird (il reçoit de tout), ni un compte habituel de plusieurs domaines (chaque mail les proposait tous). Ces domaines gardent la priorité quand une personne ou un établissement les suggère.
-- À classer : un nom de suggestion trop long débordait sur le bord de sa pastille ; il se termine maintenant par « … » (nom complet dans l'infobulle).
-
 ### Modifié
 - Arbre : les dossiers clos sont affichés par défaut (filtre « Tous ») ; « Actifs » ou « + en veille » les masquent.
 - Toute modification de règle (création, modification, ordre, suppression, règle intégrée, suggestion écartée ou rétablie, pause, passage en automatique) recalcule aussitôt « À classer » et les suggestions des bandeaux affichés.
@@ -31,6 +27,14 @@ Rubriques : **Ajouté**, **Modifié**, **Corrigé**, **Retiré**, **Données** (
 ### Données
 - Domaine : nouveau champ facultatif `icone`. Format inchangé (2) ; une sauvegarde relue par une version antérieure ignore l'icône.
 - Nouveaux réglages : `journalClassement` (90 jours : conversation, dossier, règle ou suggestions affichées, adresse de l'expéditeur, List-Id ; jamais l'objet ni le contenu des mails), `propositionsRegles`, `reglesIntegrees`. Règle : champs facultatifs `modifieLe`, `pauseAuto`, `promotionRefusee`, `promotionReporteeLe`. Format inchangé (2).
+
+## [1.0.0] — 2026-12-05
+
+Première version stable : celle de la 1.0.0-rc.10, vérifiée sur Mac et sous Windows, avec deux corrections. Format des données inchangé (2).
+
+### Corrigé
+- Suggestions : « à attribuer plus tard » d'après le compte habituel n'est plus proposé que pour un compte réservé à un domaine : ni le compte par défaut de Thunderbird (il reçoit de tout), ni un compte habituel de plusieurs domaines (chaque mail les proposait tous). Ces domaines gardent la priorité quand une personne ou un établissement les suggère.
+- À classer : un nom de suggestion trop long débordait sur le bord de sa pastille ; il se termine maintenant par « … » (nom complet dans l'infobulle).
 
 ## [1.0.0-rc.10] — 2026-12-04 (manifest 0.99.10)
 
