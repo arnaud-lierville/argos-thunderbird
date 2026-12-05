@@ -95,7 +95,7 @@ const accueil = `
 </section>
 ${capture("aujourdhui", "Aujourd'hui : ce qui est à traiter, les échéances proches et les relances")}
 <section class="atouts">
-  <article><h2>Rattacher en un geste</h2><p>Sur un mail, « Rattacher à un dossier » : la conversation entière rejoint le dossier, avec un état (À traiter, En attente, Pour info, Fait). Les réponses suivantes suivent toutes seules.</p></article>
+  <article><h2>Rattacher en un geste</h2><p>Sur un mail, « Rattacher à un dossier » : la conversation entière rejoint le dossier, avec un état (À traiter, En attente, Pour info, Fait). Les réponses suivantes suivent toutes seules. Sur un mail hors dossier, le bandeau propose déjà le dossier probable.</p></article>
   <article><h2>Voir ce qui reste</h2><p>La vue Aujourd'hui rassemble ce qui attend une action, les dates qui approchent et les mails restés sans réponse depuis une semaine.</p></article>
   <article><h2>Classer ce qui arrive</h2><p>« À classer » montre les mails récents qui ne sont dans aucun dossier, avec les dossiers probables. Des règles peuvent les classer d'office.</p></article>
   <article><h2>Tout le dossier au même endroit</h2><p>Champs propres au domaine (établissement, dates, personnes), notes en Markdown avec formules, interlocuteurs, pièces jointes et liens trouvés dans les mails.</p></article>

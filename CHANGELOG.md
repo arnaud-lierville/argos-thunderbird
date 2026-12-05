@@ -8,6 +8,18 @@ Rubriques : **Ajouté**, **Modifié**, **Corrigé**, **Retiré**, **Données** (
 
 ## [Non publié]
 
+### Ajouté
+- Bandeau du mail : sur un mail qui n'est dans aucun dossier, « Classer dans … ? » propose le ou les dossiers probables (mêmes suggestions et règles qu'« À classer » ; pleine : sûre, pointillés : probable). Un clic ouvre la fenêtre de rattachement avec ce dossier choisi : rien n'est rattaché sans validation.
+- Fenêtre de rattachement : avant toute recherche, les suggestions pour ce mail, puis les 5 dossiers où vous avez classé ou changé un état en dernier, puis tous les dossiers. Entrée ne valide d'office qu'une suggestion sûre (ou le dossier choisi dans le bandeau).
+- Icône de domaine, facultative : 28 icônes au choix dans le formulaire du domaine (les modèles en proposent une). Elle remplace la pastille de couleur devant le nom du domaine (arbre, popup, bandeau, Aujourd'hui, À classer, en-têtes).
+- Arbre : filtre des dossiers par état (Actifs, + en veille, Tous), gardé d'une session à l'autre ; sans effet pendant une recherche.
+
+### Modifié
+- Arbre : les dossiers clos sont affichés par défaut (filtre « Tous ») ; « Actifs » ou « + en veille » les masquent.
+
+### Données
+- Domaine : nouveau champ facultatif `icone`. Format inchangé (2) ; une sauvegarde relue par une version antérieure ignore l'icône.
+
 ## [1.0.0-rc.10] — 2026-12-04 (manifest 0.99.10)
 
 Règles de classement, suggestions plus sûres et corrigeables, site de présentation, licence EUPL 1.2. Format des données inchangé (2).

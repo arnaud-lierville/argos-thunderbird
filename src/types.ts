@@ -61,6 +61,8 @@ export interface Domaine {
    * dans les suggestions d'« À classer » ; sa pastille n'est pas affichée sur les conversations.
    */
   compteHabituel?: string;
+  /** Icône du domaine (clé de `ICONES_DOMAINES`, icones-domaines.ts), facultative. */
+  icone?: string;
 }
 
 export interface Dossier {

@@ -33,6 +33,7 @@ import {
 } from "./messages";
 import { exporter, nomHorodate, telecharger } from "./sauvegarde";
 import { icone, type NomIcone } from "./icones";
+import { ICONES_DOMAINES, iconeDomaine, marqueDomaine } from "./icones-domaines";
 import { alerte, confirmer, installerInfobulles } from "./ui";
 import { appliquerApparence, installerApparence } from "./apparence";
 import { MODELES_DOMAINE, PALETTE, type ModeleDomaine } from "./modeles";
@@ -144,8 +145,7 @@ function listeEcheances(lignes: LigneEcheance[]): HTMLElement {
     const li = el("li", l.jours < 0 ? "depassee" : "");
     const nom = el("button", "lien", l.dossier.nom);
     nom.addEventListener("click", () => choisir(l.dossier.id));
-    const pastille = el("span", "pastille");
-    pastille.style.background = l.domaine.couleur;
+    const pastille = marqueDomaine(l.domaine);
     const quand =
       l.jours === 0 ? "aujourd'hui" : l.jours > 0 ? `dans ${l.jours} j` : `dépassée de ${-l.jours} j`;
     const caseQuand = el("span", l.jours < 0 ? "echeance-quand fort" : "echeance-quand");
@@ -225,8 +225,7 @@ function ligneConversation(l: LigneConversation, opts: { dossier: boolean; relan
   haut.append(deplier);
   if (opts.dossier) {
     const cible = el("button", "conv-dossier");
-    const p = el("span", "pastille");
-    if (l.domaine) p.style.background = l.domaine.couleur;
+    const p = marqueDomaine(l.domaine);
     const general = !!domaineDuGeneral(l.dossierId);
     cible.append(p, document.createTextNode(general ? (l.domaine?.nom ?? "—") : (l.dossier?.nom ?? "—")));
     cible.title = general
@@ -916,6 +915,40 @@ function majListeEtablissements(): void {
 // Arbre et contenu
 // ---------------------------------------------------------------------------
 
+const CLE_FILTRE_ETAT = "argos.filtreEtatArbre";
+type FiltreEtat = "actifs" | "ouverts" | "tous";
+const FILTRES_ETAT: { id: FiltreEtat; libelle: string; aide: string }[] = [
+  { id: "actifs", libelle: "Actifs", aide: "Dossiers actifs seulement" },
+  { id: "ouverts", libelle: "+ en veille", aide: "Dossiers actifs et en veille" },
+  { id: "tous", libelle: "Tous", aide: "Tous les dossiers, clos compris (les archivés sont sur la page de leur domaine)" },
+];
+
+/** Dossiers montrés dans l'arbre selon leur état (réglage gardé dans localStorage, « Tous » par défaut). */
+function filtreEtat(): FiltreEtat {
+  const v = localStorage.getItem(CLE_FILTRE_ETAT);
+  return FILTRES_ETAT.some((f) => f.id === v) ? (v as FiltreEtat) : "tous";
+}
+
+/** « Actifs · + en veille · Tous », au-dessus des domaines. */
+function barreFiltreEtat(): HTMLElement {
+  const actuel = filtreEtat();
+  const groupe = el("div", "segments filtre-arbre");
+  groupe.setAttribute("role", "group");
+  groupe.setAttribute("aria-label", "Dossiers affichés");
+  for (const f of FILTRES_ETAT) {
+    const b = el("button", f.id === actuel ? "segment actif" : "segment", f.libelle);
+    b.type = "button";
+    b.title = f.aide;
+    b.setAttribute("aria-pressed", String(f.id === actuel));
+    b.addEventListener("click", () => {
+      localStorage.setItem(CLE_FILTRE_ETAT, f.id);
+      afficherArbre();
+    });
+    groupe.append(b);
+  }
+  return groupe;
+}
+
 function afficherArbre(): void {
   if (selection === OPTIONS) return; // le sommaire des options est dessiné par la vue elle-même
   const t = q.value.trim().toLowerCase();
@@ -961,15 +994,15 @@ function afficherArbre(): void {
     }
   }
 
+  if (donnees.domaines.length) items.push(barreFiltreEtat());
+  const filtre = filtreEtat();
   for (const dom of donnees.domaines) {
     const cle = DOMAINE + dom.id;
     // Ligne du domaine : son nom (ouvre sa page) et un « + » (nouveau dossier dans ce domaine).
     const ligne = el("div", selection === cle ? "ligne-domaine actif" : "ligne-domaine");
     const titre = el("button", selection === cle ? "noeud domaine actif" : "noeud domaine");
     titre.title = `Page du domaine ${dom.nom} : description, à attribuer, dossiers`;
-    const p = el("span", "pastille");
-    p.style.background = dom.couleur;
-    titre.append(p, document.createTextNode(dom.nom));
+    titre.append(marqueDomaine(dom), document.createTextNode(dom.nom));
     titre.addEventListener("click", () => choisir(cle));
     const plus = avecIcone(el("button", "plus-domaine"), "plus", 15);
     plus.title = `Nouveau dossier dans ${dom.nom}`;
@@ -984,9 +1017,12 @@ function afficherArbre(): void {
     for (const d of dossiers) {
       if (d.id === dom.dossierGeneralId) continue; // présenté par le domaine lui-même
       if (t && !d.nom.toLowerCase().includes(t)) continue;
-      // Les dossiers clos n'apparaissent que dans une recherche (ou s'ils sont ouverts).
-      if (d.etat === "clos" && !t && selection !== d.id) continue;
       if (d.etat === ARCHIVE && selection !== d.id) continue; // retrouvé par la recherche
+      // Filtre par état : sans effet pendant une recherche, ni sur le dossier ouvert.
+      if (!t && selection !== d.id) {
+        if (filtre === "actifs" && d.etat !== "actif") continue;
+        if (filtre === "ouverts" && d.etat === "clos") continue;
+      }
       // La classe « actif » désigne le nœud sélectionné : pas l'état « actif » du dossier.
       const cls = ["noeud", "dossier", d.etat === "actif" ? "" : d.etat, selection === d.id ? "actif" : ""].filter(Boolean).join(" ");
       const b = el("button", cls);
@@ -1161,6 +1197,8 @@ function afficherDomaine(domaineId: string, resume: ResumeDossier[], aAttribuer:
   const entete = el("div", "entete");
   const sur = el("div", "surtitre", "Domaine");
   sur.style.color = dom.couleur;
+  const ic = iconeDomaine(dom.icone, 13);
+  if (ic) sur.prepend(ic);
   const modifier = el("button", "secondaire petit", "Modifier le domaine");
   modifier.addEventListener("click", () => ouvrirDomaine(dom));
   const supprimer = el("button", "danger petit", "Supprimer le domaine…");
@@ -1304,6 +1342,8 @@ function afficherFiche(d: Dossier, convs: LigneConversation[]): void {
   const entete = el("div", "entete");
   const sur = el("div", "surtitre", dom?.nom ?? "");
   if (dom) sur.style.color = dom.couleur;
+  const ic = iconeDomaine(dom?.icone, 13);
+  if (ic) sur.prepend(ic);
 
   // État du dossier : actif / en veille / clos.
   const etats = el("div", "etats-dossier");
@@ -2176,8 +2216,7 @@ function afficherEtablissement(f: FicheEtablissement): void {
   for (const d of f.dossiers) {
     const dom = donnees.domaines.find((x) => x.id === d.domaineId);
     const li = el("li");
-    const p = el("span", "pastille");
-    if (dom) p.style.background = dom.couleur;
+    const p = marqueDomaine(dom);
     const b = el("button", "lien", d.nom);
     b.addEventListener("click", () => choisir(d.id));
     li.append(p, b, el("span", "aide", dom ? ` ${dom.nom}` : ""));
@@ -2554,8 +2593,7 @@ function afficherContact(f: FicheContact): void {
   for (const d of f.dossiers) {
     const dom = donnees.domaines.find((x) => x.id === d.domaineId);
     const li = el("li");
-    const p = el("span", "pastille");
-    if (dom) p.style.background = dom.couleur;
+    const p = marqueDomaine(dom);
     const b = el("button", "lien", d.nom);
     b.addEventListener("click", () => choisir(d.id));
     li.append(p, b, el("span", "aide", dom ? ` ${dom.nom}` : ""));
@@ -3234,8 +3272,7 @@ function ligneAClasser(g: GroupeAClasser): HTMLElement {
       if (!d || !dom) continue;
       // Pleine : suggestion sûre ; au trait : probable.
       const b = el("button", `suggestion ${s.force}`);
-      const p = el("span", "pastille");
-      p.style.background = dom.couleur;
+      const p = marqueDomaine(dom);
       const general = d.id === dom.dossierGeneralId; // jamais nommé « Général »
       b.append(p, document.createTextNode(general ? nomDossier(d.id) : d.nom));
       b.title = `Classer dans ${general ? nomDossier(d.id) : `${dom.nom} › ${d.nom}`} (${s.raison}${s.force === "probable" ? ", suggestion probable" : ""})`;
@@ -3839,9 +3876,7 @@ function afficherChoixDeplacer(): void {
         const li = el("li");
         const b = el("button", "noeud choix-dossier");
         b.type = "button";
-        const p = el("span", "pastille");
-        p.style.background = x.domaine.couleur;
-        b.append(p, el("span", "", x.nom), el("span", "aide", x.domaine.nom));
+        b.append(marqueDomaine(x.domaine), el("span", "", x.nom), el("span", "aide", x.domaine.nom));
         b.addEventListener("click", () => void classerVers(c, x.id).catch(erreur));
         li.append(b);
         return li;
@@ -4004,14 +4039,17 @@ const dmCompteBloc = document.getElementById("dm-compte-bloc") as HTMLElement;
 const dmDepartBloc = document.getElementById("dm-depart-bloc") as HTMLElement;
 const dmDepart = document.getElementById("dm-depart") as HTMLSelectElement;
 /** Nom et description proposés par le dernier modèle choisi (remplacés au changement de modèle s'ils n'ont pas été retouchés). */
-let dmSuggestion = { nom: "", description: "" };
+let dmSuggestion = { nom: "", description: "", icone: "" };
 const dmCouleurs = document.getElementById("dm-couleurs") as HTMLElement;
+const dmIcones = document.getElementById("dm-icones") as HTMLElement;
 const dmChampsListe = document.getElementById("dm-champs") as HTMLOListElement;
 const dmErreur = document.getElementById("dm-erreur") as HTMLElement;
 const dmValider = document.getElementById("dm-valider") as HTMLButtonElement;
 
 let dmDomaine: Domaine | null = null;
 let dmCouleur = PALETTE[0].couleur;
+/** Icône choisie (clé de ICONES_DOMAINES), "" pour aucune. */
+let dmIcone = "";
 let dmChamps: ChampEdite[] = [];
 
 function ouvrirDomaine(dom?: Domaine): void {
@@ -4029,6 +4067,7 @@ function ouvrirDomaine(dom?: Domaine): void {
   // Nouvelle couleur par défaut : la première de la palette pas encore prise.
   const prises = new Set(donnees.domaines.map((d) => d.couleur.toLowerCase()));
   dmCouleur = dom?.couleur.toLowerCase() ?? (PALETTE.find((p) => !prises.has(p.couleur)) ?? PALETTE[0]).couleur;
+  dmIcone = dom?.icone ?? "";
   dmChamps = (dom?.champs ?? [])
     .filter((c) => !c.masque)
     .map((c) => ({
@@ -4042,9 +4081,10 @@ function ouvrirDomaine(dom?: Domaine): void {
   dmErreur.hidden = true;
   // « Partir de » : seulement à la création.
   dmDepartBloc.hidden = !!dom;
-  dmSuggestion = { nom: "", description: "" };
+  dmSuggestion = { nom: "", description: "", icone: "" };
   if (!dom) remplirDeparts();
   afficherPalette();
+  afficherIcones();
   afficherChampsDomaine();
   dlgDomaine.showModal();
   dmNom.focus();
@@ -4064,9 +4104,34 @@ function afficherPalette(): void {
       radio.value = p.couleur;
       radio.checked = p.couleur === dmCouleur;
       radio.setAttribute("aria-label", p.nom);
-      radio.addEventListener("change", () => (dmCouleur = p.couleur));
+      radio.addEventListener("change", () => {
+        dmCouleur = p.couleur;
+        afficherIcones(); // les icônes prennent la couleur choisie
+      });
       const carre = el("span", "nuance-carre");
       carre.style.background = p.couleur;
+      lab.append(radio, carre);
+      return lab;
+    }),
+  );
+}
+
+/** Choix de l'icône du domaine : « Aucune » (pastille de couleur), puis les icônes proposées. */
+function afficherIcones(): void {
+  const choix: [string, string][] = [["", "Aucune (pastille de couleur)"], ...Object.entries(ICONES_DOMAINES).map(([k, v]): [string, string] => [k, v.libelle])];
+  dmIcones.replaceChildren(
+    ...choix.map(([cle, libelle]) => {
+      const lab = el("label", "nuance nuance-icone");
+      lab.title = libelle;
+      const radio = el("input");
+      radio.type = "radio";
+      radio.name = "dm-icone";
+      radio.value = cle;
+      radio.checked = cle === dmIcone;
+      radio.setAttribute("aria-label", libelle);
+      radio.addEventListener("change", () => (dmIcone = cle));
+      const carre = el("span", "nuance-carre");
+      carre.append(marqueDomaine({ couleur: dmCouleur, icone: cle }, 18));
       lab.append(radio, carre);
       return lab;
     }),
@@ -4101,12 +4166,14 @@ dmDepart.addEventListener("change", () => {
     ecarte: "decoche" in c && c.decoche ? true : undefined,
   }));
   // Nom et description : proposés par un modèle, sans écraser ce que l'utilisateur a tapé.
-  const suggestion = { nom: modele?.nom ?? "", description: modele?.description ?? "" };
+  const suggestion = { nom: modele?.nom ?? "", description: modele?.description ?? "", icone: modele?.icone ?? "" };
   if (dmNom.value.trim() === dmSuggestion.nom) dmNom.value = suggestion.nom;
   if (dmDescription.value.trim() === dmSuggestion.description) dmDescription.value = suggestion.description;
+  if (dmIcone === dmSuggestion.icone) dmIcone = suggestion.icone;
   dmSuggestion = suggestion;
   dmErreur.hidden = true;
   afficherChampsDomaine();
+  afficherIcones();
 });
 
 /** « Personne » → « Personne (2) », ou le premier numéro libre parmi les champs du formulaire. */
@@ -4267,6 +4334,7 @@ function champsSaisis(champs: ChampEdite[]): DomaineSaisi["champs"] {
     nom: dmNom.value,
     couleur: dmCouleur,
     description: dmDescription.value,
+    icone: dmIcone,
     ...(dmCompteBloc.hidden ? {} : { compteHabituel: dmCompte.value }),
     champs: champsSaisis(dmChamps),
   };
@@ -4587,6 +4655,7 @@ interface BrouillonDomaine {
   nom: string;
   description: string;
   couleur: string;
+  icone: string;
   champs: ChampEdite[];
 }
 let brouillons: BrouillonDomaine[] = [];
@@ -4616,7 +4685,7 @@ function brouillonsLibres(): BrouillonDomaine[] {
 }
 
 function saisieDuBrouillon(b: BrouillonDomaine): DomaineSaisi {
-  return { nom: b.nom, couleur: b.couleur, description: b.description, champs: champsSaisis(b.champs) };
+  return { nom: b.nom, couleur: b.couleur, icone: b.icone, description: b.description, champs: champsSaisis(b.champs) };
 }
 
 interface DomaineAcreer {
@@ -4655,7 +4724,7 @@ function domainesAcreer(): DomaineAcreer[] {
       const couleur = (PALETTE.find((p) => !prises.has(p.couleur)) ?? PALETTE[prises.size % PALETTE.length]).couleur;
       prises.add(couleur);
       res.push({
-        saisi: { nom: m.nom, couleur, description: m.description, champs: champsDuModele(m) },
+        saisi: { nom: m.nom, couleur, icone: m.icone, description: m.description, champs: champsDuModele(m) },
         retirer: () => modelesCoches.delete(m.id),
         decocher: () => modelesCoches.delete(m.id),
         modifier: () => ouvrirDomaineAccueil(m.id, undefined, couleur),
@@ -4712,7 +4781,7 @@ function accueilChoixModeles(): HTMLElement[] {
       else modelesCoches.delete(m.id);
       allerEtape(3);
     });
-    tete.append(caseModele, el("strong", "", m.titre));
+    tete.append(caseModele, marqueDomaine({ couleur: "currentColor", icone: m.icone }), el("strong", "", m.titre));
     const champs = champsDuModele(m).map((c) => c.label);
     carte.append(tete, el("span", "", m.description), el("span", "aide", champs.join(" · ")));
     const pied = el("div", "accueil-modele-pied");
@@ -4748,9 +4817,7 @@ function carteBrouillon(b: BrouillonDomaine, m?: ModeleDomaine): HTMLElement {
     b.coche = caseB.checked;
     allerEtape(3);
   });
-  const pastille = el("span", "pastille");
-  pastille.style.background = b.couleur;
-  tete.append(caseB, pastille, el("strong", "", b.nom));
+  tete.append(caseB, marqueDomaine(b), el("strong", "", b.nom));
   const retirer = avecIcone(el("button", "retirer"), "x", 14);
   retirer.type = "button";
   retirer.title = m ? "Retirer la personnalisation (revenir au modèle)" : "Retirer ce domaine de la liste";
@@ -4831,7 +4898,7 @@ async function ajouterBrouillon(saisi: DomaineSaisi): Promise<void> {
     dmErreur.hidden = false;
     return;
   }
-  const etat = { nom, description: (saisi.description ?? "").trim(), couleur: saisi.couleur, champs: dmChamps.map((c) => ({ ...c })) };
+  const etat = { nom, description: (saisi.description ?? "").trim(), couleur: saisi.couleur, icone: saisi.icone ?? "", champs: dmChamps.map((c) => ({ ...c })) };
   if (edite) {
     Object.assign(edite, etat);
   } else {
@@ -4851,12 +4918,10 @@ function resumeChamps(champs: DomaineSaisi["champs"]): string {
 }
 
 /** Une ligne du récapitulatif : pastille, nom, actions, description, champs. */
-function ligneRecap(nom: string, couleur: string, description: string | undefined, champs: string, actions: HTMLElement[]): HTMLLIElement {
+function ligneRecap(nom: string, marque: { couleur: string; icone?: string }, description: string | undefined, champs: string, actions: HTMLElement[]): HTMLLIElement {
   const li = el("li");
   const tete = el("div", "accueil-recap-tete");
-  const pastille = el("span", "pastille");
-  pastille.style.background = couleur;
-  tete.append(pastille, el("strong", "", nom), ...actions);
+  tete.append(marqueDomaine(marque), el("strong", "", nom), ...actions);
   li.append(tete);
   if (description) li.append(el("span", "", description));
   li.append(el("span", "aide", champs));
@@ -4884,7 +4949,7 @@ async function accueilRecapitulatif(): Promise<HTMLElement[]> {
       d.decocher();
       allerEtape(4);
     });
-    const li = ligneRecap(d.saisi.nom, d.saisi.couleur, d.saisi.description, resumeChamps(d.saisi.champs), [modifier, retirer]);
+    const li = ligneRecap(d.saisi.nom, d.saisi, d.saisi.description, resumeChamps(d.saisi.champs), [modifier, retirer]);
     if (erreurCreationAccueil?.nom === d.saisi.nom) li.append(el("p", "conv-erreur", erreurCreationAccueil.message));
     prevus.append(li);
   }
@@ -4892,7 +4957,7 @@ async function accueilRecapitulatif(): Promise<HTMLElement[]> {
   const existants = el("ul", "accueil-recap");
   for (const dom of donnees.domaines) {
     const champs = dom.champs.filter((c) => !c.masque);
-    existants.append(ligneRecap(dom.nom, dom.couleur, dom.description, resumeChamps(champs), []));
+    existants.append(ligneRecap(dom.nom, dom, dom.description, resumeChamps(champs), []));
   }
 
   const res: HTMLElement[] = [
@@ -4918,6 +4983,7 @@ function ouvrirDomaineAccueil(modeleId: string, brouillon?: BrouillonDomaine, co
     dmNom.value = brouillon.nom;
     dmDescription.value = brouillon.description;
     dmCouleur = brouillon.couleur;
+    dmIcone = brouillon.icone;
     dmChamps = brouillon.champs.map((c) => ({ ...c }));
     dmDepartBloc.hidden = true;
     afficherChampsDomaine();
@@ -4929,6 +4995,7 @@ function ouvrirDomaineAccueil(modeleId: string, brouillon?: BrouillonDomaine, co
     }
   }
   afficherPalette();
+  afficherIcones();
 }
 
 /** Page d'un domaine encore vide : comment y faire entrer des mails. */

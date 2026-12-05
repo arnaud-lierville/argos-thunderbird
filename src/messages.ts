@@ -27,6 +27,8 @@ export interface DomaineSaisi {
   description?: string;
   /** Compte habituel (id de compte) ; "" pour aucun. */
   compteHabituel?: string;
+  /** Icône (clé de `ICONES_DOMAINES`) ; "" pour aucune. */
+  icone?: string;
   champs: (Omit<ChampPropre, "id"> & { id?: string })[];
 }
 
@@ -85,7 +87,10 @@ export type Requete =
   | { type: "reporterRappelSauvegarde" }
   | { type: "ouvrirFiche"; dossierId: string }
   | { type: "prendreFicheDemandee" }
-  | { type: "ouvrirPopupRattachement" }
+  /** Ouvre la popup de rattachement ; `dossierId` : choix présélectionné (suggestion du bandeau). */
+  | { type: "ouvrirPopupRattachement"; dossierId?: string }
+  /** Popup : suggestions pour le mail affiché, dossiers récents, choix présélectionné par le bandeau. */
+  | { type: "aideAuRattachement"; messageId?: number }
   | { type: "resumeDomaine"; domaineId: string }
   | { type: "deplacer"; rattachementId: string; dossierId: string }
   | { type: "detacher"; rattachementId: string }
@@ -134,6 +139,26 @@ export interface InfoRattachement {
   expediteur?: Contact;
   /** Établissement de l'expéditeur, si son adresse est celle d'un établissement (ce.UAI@…). */
   etablissementExpediteur?: Etablissement;
+  /** Mail dans aucun dossier : dossiers proposés (bandeau). */
+  suggestions?: SuggestionAffichee[];
+}
+
+/** Une suggestion prête à afficher hors d'« À classer » (bandeau, popup). */
+export interface SuggestionAffichee extends SuggestionClassement {
+  /** Nom du dossier ; pour un dossier Général, celui du domaine (jamais « Général »). */
+  nom: string;
+  domaine: Domaine;
+  /** Dossier Général du domaine : « à attribuer plus tard ». */
+  general: boolean;
+}
+
+/** Ce que la popup affiche avant toute recherche. */
+export interface AideRattachement {
+  suggestions: SuggestionAffichee[];
+  /** Dossiers ouverts où un rattachement a changé en dernier (ids), 5 au plus. */
+  recents: string[];
+  /** Dossier choisi dans le bandeau, à présélectionner. */
+  preselection?: string;
 }
 
 /** Un rattachement avec tout ce qu'il faut pour l'afficher (vue Aujourd'hui, fiche). */

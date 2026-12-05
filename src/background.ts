@@ -54,9 +54,12 @@ import type {
   ResultatsRecherche,
   RegleAffichee,
   SuggestionEcartee,
+  SuggestionAffichee,
+  AideRattachement,
 } from "./messages";
 import { CLE_SCHEMA, SCHEMA_DONNEES, comparerVersions, migrerDonnees } from "./migrations";
 import { assurerDossierGeneral, preparerDonnees } from "./seed";
+import { ICONES_DOMAINES } from "./icones-domaines";
 import {
   APPARENCE_DEFAUT,
   APPARENCES,
@@ -1716,6 +1719,77 @@ async function calculerAClasser(): Promise<VueAClasser> {
   return { groupes, jours, debut, debutEffectif, seuilDiffusion };
 }
 
+/**
+ * Suggestions pour un mail qui n'est dans aucun dossier (bandeau, popup) : mêmes calculs que
+ * pour un fil d'« À classer », sur ce seul mail. Diffusion (liste, adresse automatique, plus de
+ * destinataires que le seuil) : seulement les règles.
+ */
+async function suggestionsDuMail(messageId: number): Promise<SuggestionAffichee[]> {
+  const m: EnteteMail = await messenger.messages.get(messageId);
+  const { seuilDiffusion } = await lireReglages();
+  const moi = await adressesUtilisateur();
+  const e = await entetesDe(m); // remplit aussi entetesLus (List-Id, pour les règles)
+  const destinataires = [...(m.recipients ?? []), ...(m.ccList ?? [])];
+  const deMoi = moi.has(adresseDe(m.author)) || !!m.folder?.specialUse?.includes("sent");
+  const large = e.liste || destinataires.length > seuilDiffusion;
+  const diffusion = !deMoi && (large || NE_PAS_REPONDRE.test(adresseDe(m.author)));
+
+  const convs = new Map((await getAll("conversations")).map((c) => [c.id, c]));
+  const ctx = await contexteSuggestions(convs);
+  const cles = await clesDesComptes();
+  const ecartees = await lireSuggestionsEcartees();
+  const ecarteesSources = new Set(ecartees.filter((x) => x.source).map((x) => `${x.source}>${x.dossierId}`));
+  // « Pas pour ce fil » : le fil est repéré par son plus ancien mail, ici le mail ou l'un de ceux qu'il cite.
+  const fils = new Set([m.headerMessageId, ...e.refs]);
+  const ecarteeIci = (dossierId: string) => ecartees.some((x) => x.fil && x.dossierId === dossierId && fils.has(x.fil));
+
+  // Correspondants pondérés comme dans « À classer ».
+  const correspondants = new Map<string, number>();
+  if (!diffusion) {
+    const compter = (brut: string, poids: number) => {
+      const a = analyserAdresse(brut);
+      if (!a || moi.has(a.email) || NE_PAS_REPONDRE.test(a.email) || ctx.contacts.get(a.email)?.ignore) return;
+      correspondants.set(a.email, Math.max(correspondants.get(a.email) ?? 0, poids));
+    };
+    if (!deMoi) compter(m.author, 2);
+    if (!large) for (const d of destinataires) compter(d, deMoi ? 2 : 1);
+  }
+  const compte = cles.get(m.folder?.accountId ?? "");
+  const brutes = diffusion ? [] : suggerer(correspondants, ctx, new Set(compte ? [compte] : []), ecarteesSources);
+  const suggestions = avecRegles(brutes, [m], await reglesValides(), cles).filter((x) => !ecarteeIci(x.dossierId));
+  return afficherSuggestions(suggestions);
+}
+
+/** Complète des suggestions avec leur dossier et leur domaine (les introuvables sont omises). */
+async function afficherSuggestions(liste: SuggestionClassement[]): Promise<SuggestionAffichee[]> {
+  const res: SuggestionAffichee[] = [];
+  for (const x of liste) {
+    const d = await get("dossiers", x.dossierId);
+    const domaine = d ? await get("domaines", d.domaineId) : undefined;
+    if (!d || !domaine) continue;
+    const general = domaine.dossierGeneralId === d.id;
+    res.push({ ...x, nom: general ? domaine.nom : d.nom, domaine, general });
+  }
+  return res;
+}
+
+/** Dossiers ouverts où un rattachement a changé en dernier (classement, changement d'état), `n` au plus. */
+async function dossiersRecents(n = 5): Promise<string[]> {
+  const generaux = new Set((await getAll("domaines")).map((d) => d.dossierGeneralId));
+  const ouverts = new Set(
+    (await getAll("dossiers")).filter((d) => d.etat !== "clos" && d.etat !== "archive" && !generaux.has(d.id)).map((d) => d.id),
+  );
+  const res: string[] = [];
+  for (const r of (await getAll("rattachements")).sort((a, b) => b.etatDepuis.localeCompare(a.etatDepuis))) {
+    if (ouverts.has(r.dossierId) && !res.includes(r.dossierId)) res.push(r.dossierId);
+    if (res.length >= n) break;
+  }
+  return res;
+}
+
+/** Choix fait dans le bandeau, repris par la popup qu'il ouvre (oublié après quelques secondes). */
+let preselectionPopup: { dossierId: string; le: number } | null = null;
+
 /** Rattache à un dossier les conversations de mails de « À classer ». */
 async function classer(headerMessageIds: string[], dossierId: string, etat: Rattachement["etat"]): Promise<BilanClassement> {
   const d = await get("dossiers", dossierId);
@@ -1758,7 +1832,14 @@ async function traiter(req: Requete, sender: { tab?: { id: number } }): Promise<
       // Appelé par le bandeau : le mail est celui de l'onglet qui envoie la requête.
       const id = sender.tab ? await mailAffiche(sender.tab.id) : undefined;
       if (!id) return { rattachements: [] };
-      const info = await infoRattachement(id);
+      const info: InfoRattachement = await infoRattachement(id);
+      // Dans aucun dossier : les dossiers proposés (une erreur ici ne doit pas priver le mail de bandeau).
+      if (!info.rattachements.length) {
+        info.suggestions = await suggestionsDuMail(id).catch((e) => {
+          console.warn("Argos : suggestions du bandeau", e);
+          return [];
+        });
+      }
       // L'expéditeur, s'il a une fiche renseignée dans l'annuaire.
       const header: EnteteMail = await messenger.messages.get(id);
       const adresse = analyserAdresse(header.author);
@@ -1815,6 +1896,7 @@ async function traiter(req: Requete, sender: { tab?: { id: number } }): Promise<
         champs: champsAvecIds(saisi.champs, []),
         ...(saisi.description ? { description: saisi.description } : {}),
         ...(saisi.compteHabituel ? { compteHabituel: saisi.compteHabituel } : {}),
+        ...(saisi.icone ? { icone: saisi.icone } : {}),
         ordre: Math.max(0, ...domaines.map((d) => d.ordre)) + 1,
       };
       await put("domaines", dom);
@@ -1854,6 +1936,10 @@ async function traiter(req: Requete, sender: { tab?: { id: number } }): Promise<
       if (saisi.compteHabituel !== undefined) {
         if (saisi.compteHabituel) modifie.compteHabituel = saisi.compteHabituel;
         else delete modifie.compteHabituel;
+      }
+      if (saisi.icone !== undefined) {
+        if (saisi.icone) modifie.icone = saisi.icone;
+        else delete modifie.icone;
       }
       await put("domaines", modifie);
       const res: DomaineModifie = { domaine: modifie };
@@ -2303,7 +2389,22 @@ async function traiter(req: Requete, sender: { tab?: { id: number } }): Promise<
       return id ?? null;
     }
 
+    case "aideAuRattachement": {
+      const pre = preselectionPopup && Date.now() - preselectionPopup.le < 15_000 ? preselectionPopup.dossierId : undefined;
+      preselectionPopup = null;
+      let suggestions: SuggestionAffichee[] = [];
+      if (req.messageId !== undefined && !(await infoRattachement(req.messageId)).rattachements.length) {
+        suggestions = await suggestionsDuMail(req.messageId).catch((e) => {
+          console.warn("Argos : suggestions de la popup", e);
+          return [];
+        });
+      }
+      const res: AideRattachement = { suggestions, recents: await dossiersRecents(), ...(pre ? { preselection: pre } : {}) };
+      return res;
+    }
+
     case "ouvrirPopupRattachement":
+      preselectionPopup = req.dossierId ? { dossierId: req.dossierId, le: Date.now() } : null;
       // Renvoie false si Thunderbird refuse d'ouvrir la popup (le bandeau affiche alors une aide).
       return messenger.messageDisplayAction.openPopup().catch((e: unknown) => {
         console.warn("Argos : popup non ouverte", e);
@@ -3037,6 +3138,8 @@ async function validerDomaine(d: DomaineSaisi, autres: Domaine[]): Promise<Domai
     champs,
     ...(d.description !== undefined ? { description: d.description.trim() } : {}),
     ...(d.compteHabituel !== undefined ? { compteHabituel: d.compteHabituel } : {}),
+    // Icône inconnue (sauvegarde d'une version plus récente, par exemple) : aucune.
+    ...(d.icone !== undefined ? { icone: d.icone in ICONES_DOMAINES ? d.icone : "" } : {}),
   };
 }
 

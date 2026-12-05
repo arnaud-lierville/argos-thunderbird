@@ -2,11 +2,12 @@
 // Aussi ouverte dans une petite fenêtre par le clic droit sur la liste des mails
 // (popup.html?selection=1) : elle rattache alors tous les mails sélectionnés.
 
-import { envoyer, type Avis, type DomainesEtDossiers } from "./messages";
+import { envoyer, type AideRattachement, type Avis, type DomainesEtDossiers } from "./messages";
 import { ETATS_RATTACHEMENT, type EtatRattachement } from "./types";
 import { installerInfobulles } from "./ui";
 import { installerApparence } from "./apparence";
 import { afficherDomaineRapide } from "./domaine-rapide";
+import { marqueDomaine } from "./icones-domaines";
 
 installerInfobulles();
 installerApparence();
@@ -14,7 +15,14 @@ installerApparence();
 interface Choix {
   libelle: string;
   sousLibelle?: string;
-  couleur: string;
+  /** Domaine (couleur, icône) ; absent pour « Nouveau domaine ». */
+  marque?: { couleur: string; icone?: string };
+  /** Titre de section affiché avant ce choix quand il change (« Suggestions », « Récents »…). */
+  groupe?: string;
+  /** Dossier visé, pour la présélection. */
+  dossierId?: string;
+  /** Pourquoi ce dossier est proposé (suggestion). */
+  raison?: string;
   action: () => Promise<void>;
 }
 
@@ -24,7 +32,10 @@ const etatsBox = document.getElementById("etats") as HTMLDivElement;
 const message = document.getElementById("message") as HTMLParagraphElement;
 
 let etat: EtatRattachement = "a_traiter";
+/** Choix en surbrillance (Entrée le valide) ; -1 : aucun, tant qu'on n'a rien tapé ni choisi. */
 let selection = 0;
+/** Suggestions pour le mail et dossiers récents, montrés tant que la recherche est vide. */
+let aide: AideRattachement = { suggestions: [], recents: [] };
 let choix: Choix[] = [];
 let donnees: DomainesEtDossiers = { domaines: [], dossiers: [] };
 let messageId: number | undefined;
@@ -67,15 +78,41 @@ function calculerChoix(): void {
   choix = [];
 
   const generaux = new Set(donnees.domaines.map((d) => d.dossierGeneralId));
+  // Recherche vide : suggestions pour ce mail, puis dossiers récents, puis tous les autres.
+  const dejaListes = new Set<string>();
+  if (!t) {
+    for (const sg of aide.suggestions) {
+      choix.push({
+        groupe: "Suggestions",
+        dossierId: sg.dossierId,
+        libelle: sg.nom,
+        sousLibelle: sg.general ? "à attribuer plus tard" : sg.domaine.nom,
+        marque: sg.domaine,
+        raison: `${sg.force === "sure" ? "" : "probable : "}${sg.raison}`,
+        action: () => rattacher(sg.dossierId),
+      });
+      dejaListes.add(sg.dossierId);
+    }
+    for (const id of aide.recents) {
+      const d = donnees.dossiers.find((x) => x.id === id);
+      const domaine = d && dom.get(d.domaineId);
+      if (!d || !domaine || dejaListes.has(id)) continue;
+      choix.push({ groupe: "Récents", dossierId: id, libelle: d.nom, sousLibelle: domaine.nom, marque: domaine, action: () => rattacher(id) });
+      dejaListes.add(id);
+    }
+  }
+  const groupeTous = choix.length ? "Tous les dossiers" : undefined;
   for (const d of donnees.dossiers) {
-    if (d.etat === "clos" || d.etat === "archive" || generaux.has(d.id)) continue;
+    if (d.etat === "clos" || d.etat === "archive" || generaux.has(d.id) || dejaListes.has(d.id)) continue;
     const domaine = dom.get(d.domaineId);
     if (!domaine) continue;
     if (t && !normaliser(`${domaine.nom} ${d.nom}`).includes(t)) continue;
     choix.push({
+      groupe: groupeTous,
+      dossierId: d.id,
       libelle: d.nom,
       sousLibelle: domaine.nom,
-      couleur: domaine.couleur,
+      marque: domaine,
       action: () => rattacher(d.id),
     });
   }
@@ -83,12 +120,14 @@ function calculerChoix(): void {
   // pour une conversation pas encore attribuée à un dossier.
   for (const domaine of donnees.domaines) {
     const generalId = domaine.dossierGeneralId;
-    if (!generalId) continue;
+    if (!generalId || dejaListes.has(generalId)) continue;
     if (t && !normaliser(domaine.nom).includes(t)) continue;
     choix.push({
+      groupe: groupeTous,
+      dossierId: generalId,
       libelle: domaine.nom,
       sousLibelle: "à attribuer plus tard",
-      couleur: domaine.couleur,
+      marque: domaine,
       action: () => rattacher(generalId),
     });
   }
@@ -102,7 +141,7 @@ function calculerChoix(): void {
       choix.push({
         libelle: `+ Créer « ${q.value.trim()} »`,
         sousLibelle: `dans ${domaine.nom}`,
-        couleur: domaine.couleur,
+        marque: domaine,
         action: async () => {
           const d = await envoyer<{ id: string }>({
             type: "creerDossier",
@@ -118,12 +157,12 @@ function calculerChoix(): void {
   if (!nomDeDomaine) {
     const nom = q.value.trim();
     choix.push({
+      groupe: groupeTous,
       libelle: nom ? `+ Créer le domaine « ${nom} »…` : "+ Nouveau domaine…",
-      couleur: "transparent",
       action: async () => creerDomaine(nom),
     });
   }
-  selection = Math.min(selection, Math.max(choix.length - 1, 0));
+  selection = Math.min(selection, choix.length - 1);
   afficherChoix();
 }
 
@@ -151,28 +190,53 @@ function creerDomaine(nom: string): void {
 }
 
 function afficherChoix(): void {
-  liste.replaceChildren(
-    ...choix.map((c, i) => {
-      const li = document.createElement("li");
-      li.role = "option";
-      li.ariaSelected = String(i === selection);
-      li.className = i === selection ? "choix actif" : "choix";
-      const pastille = document.createElement("span");
-      pastille.className = "pastille";
-      pastille.style.background = c.couleur;
-      const lib = document.createElement("span");
-      lib.textContent = c.libelle;
-      li.append(pastille, lib);
-      if (c.sousLibelle) {
-        const sous = document.createElement("span");
-        sous.className = "sous";
-        sous.textContent = c.sousLibelle;
-        li.append(sous);
-      }
-      li.addEventListener("click", () => c.action());
-      return li;
-    }),
-  );
+  const items: HTMLLIElement[] = [];
+  choix.forEach((c, i) => {
+    if (c.groupe && c.groupe !== choix[i - 1]?.groupe) {
+      const titre = document.createElement("li");
+      titre.role = "presentation";
+      titre.className = "groupe-choix";
+      titre.textContent = c.groupe;
+      items.push(titre);
+    }
+    const li = document.createElement("li");
+    li.role = "option";
+    li.ariaSelected = String(i === selection);
+    li.className = i === selection ? "choix actif" : "choix";
+    const pastille = c.marque ? marqueDomaine(c.marque) : document.createElement("span");
+    if (!c.marque) pastille.className = "pastille";
+    const lib = document.createElement("span");
+    lib.textContent = c.libelle;
+    li.append(pastille, lib);
+    if (c.sousLibelle) {
+      const sous = document.createElement("span");
+      sous.className = "sous";
+      sous.textContent = c.sousLibelle;
+      li.append(sous);
+    }
+    if (c.raison) {
+      const raison = document.createElement("span");
+      raison.className = "raison";
+      raison.textContent = c.raison;
+      li.append(raison);
+      li.title = c.raison;
+    }
+    li.addEventListener("click", () => c.action());
+    items.push(li);
+  });
+  liste.replaceChildren(...items);
+  items.find((li) => li.classList.contains("actif"))?.scrollIntoView({ block: "nearest" });
+}
+
+/**
+ * Choix en surbrillance à l'ouverture : celui du bandeau, sinon une suggestion sûre en tête,
+ * sinon aucun quand la première suggestion n'est que probable (Entrée ne classe pas au hasard).
+ */
+function selectionInitiale(): void {
+  const pre = aide.preselection ? choix.findIndex((c) => c.dossierId === aide.preselection) : -1;
+  if (pre >= 0) selection = pre;
+  else if (aide.suggestions[0]?.force === "probable") selection = -1;
+  else selection = 0;
 }
 
 function afficherEtats(): void {
@@ -205,7 +269,7 @@ q.addEventListener("keydown", (ev) => {
     afficherChoix();
     ev.preventDefault();
   } else if (ev.key === "ArrowUp") {
-    selection = Math.max(selection - 1, 0);
+    selection = Math.max(selection - 1, Math.min(0, selection));
     afficherChoix();
     ev.preventDefault();
   } else if (ev.key === "Enter") {
@@ -233,18 +297,21 @@ async function rattacherSelection(dossierId: string): Promise<void> {
 async function init(): Promise<void> {
   if (modeSelection) {
     selectionIds = await envoyer<number[]>({ type: "prendreSelection" });
-    const aide = document.querySelector(".aide");
+    const aideTexte = document.querySelector(".aide");
     if (!selectionIds.length) {
       message.textContent = "Aucun mail sélectionné.";
       q.disabled = true;
       return;
     }
-    if (aide) {
+    if (aideTexte) {
       const n = selectionIds.length;
-      aide.textContent = `${n === 1 ? "1 mail sélectionné" : `${n} mails sélectionnés`} : leurs conversations entières seront rattachées · ↑↓ pour choisir · Entrée pour valider`;
+      aideTexte.textContent = `${n === 1 ? "1 mail sélectionné" : `${n} mails sélectionnés`} : leurs conversations entières seront rattachées · ↑↓ pour choisir · Entrée pour valider`;
     }
     document.title = "Rattacher la sélection à un dossier";
-    donnees = await envoyer<DomainesEtDossiers>({ type: "listerDomainesEtDossiers" });
+    [donnees, aide] = await Promise.all([
+      envoyer<DomainesEtDossiers>({ type: "listerDomainesEtDossiers" }),
+      envoyer<AideRattachement>({ type: "aideAuRattachement" }),
+    ]);
     afficherEtats();
     calculerChoix();
     q.focus();
@@ -256,9 +323,14 @@ async function init(): Promise<void> {
     q.disabled = true;
     return;
   }
-  donnees = await envoyer<DomainesEtDossiers>({ type: "listerDomainesEtDossiers" });
+  [donnees, aide] = await Promise.all([
+    envoyer<DomainesEtDossiers>({ type: "listerDomainesEtDossiers" }),
+    envoyer<AideRattachement>({ type: "aideAuRattachement", messageId }),
+  ]);
   afficherEtats();
   calculerChoix();
+  selectionInitiale();
+  afficherChoix();
 }
 
 init().catch((e) => {

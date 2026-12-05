@@ -3,8 +3,9 @@
 // (les imports ci-dessous sont intégrés au fichier par le build).
 // Styles en ligne : le bandeau vit dans le document du mail, sans notre feuille de style.
 
-import type { Avis, InfoRattachement, Reglages, Requete } from "./messages";
-import { ETATS_RATTACHEMENT, type Apparence, type Contact, type EtatRattachement } from "./types";
+import type { Avis, InfoRattachement, Reglages, Requete, SuggestionAffichee } from "./messages";
+import { ETATS_RATTACHEMENT, type Apparence, type Contact, type Domaine, type EtatRattachement } from "./types";
+import { iconeDomaine } from "./icones-domaines";
 
 const ID = "argos-bandeau";
 
@@ -67,8 +68,15 @@ async function afficher(): Promise<void> {
   ].join(";");
 
   if (info.rattachements.length === 0) {
-    bandeau.append(texte("Argos · Aucun dossier", `color:${P.gris}`));
-    // TODO V2 : afficher ici le dossier suggéré par les règles.
+    const suggestions = (info.suggestions ?? []).slice(0, 2);
+    if (suggestions.length) {
+      const bloc = document.createElement("span");
+      bloc.style.cssText = "display:inline-flex;align-items:center;gap:6px;flex-wrap:wrap";
+      bloc.append(texte("Argos · Classer dans", `color:${P.gris}`), ...suggestions.map(suggestion));
+      bandeau.append(bloc);
+    } else {
+      bandeau.append(texte("Argos · Aucun dossier", `color:${P.gris}`));
+    }
   } else {
     for (const r of info.rattachements) bandeau.append(rattachement(r));
   }
@@ -91,7 +99,11 @@ async function afficher(): Promise<void> {
   const actions = document.createElement("span");
   actions.style.cssText = "display:flex;gap:6px;margin-left:auto";
   actions.append(
-    bouton(info.rattachements.length ? "+ Autre dossier" : "+ Rattacher", "Rattacher cette conversation à un dossier", ouvrirPopup),
+    bouton(
+      info.rattachements.length ? "+ Autre dossier" : info.suggestions?.length ? "Autre…" : "+ Rattacher",
+      "Rattacher cette conversation à un dossier",
+      () => ouvrirPopup(),
+    ),
     bouton("Mes dossiers", "Ouvrir l'onglet Mes dossiers", () => envoyer({ type: "ouvrirMesDossiers" })),
   );
   bandeau.append(actions);
@@ -102,13 +114,41 @@ async function afficher(): Promise<void> {
   else document.body.prepend(bandeau);
 }
 
+/** Icône du domaine à sa couleur, ou pastille de couleur. */
+function marque(domaine: Domaine | undefined): HTMLElement {
+  const svg = iconeDomaine(domaine?.icone, 14);
+  if (svg && domaine) {
+    const s = document.createElement("span");
+    s.style.cssText = `display:inline-flex;color:${domaine.couleur}`;
+    s.append(svg);
+    return s;
+  }
+  const pastille = document.createElement("span");
+  pastille.style.cssText = `width:10px;height:10px;border-radius:3px;background:${domaine?.couleur ?? "#888"}`;
+  return pastille;
+}
+
+/**
+ * Dossier proposé : un clic ouvre la popup, ce dossier présélectionné (rien n'est rattaché
+ * sans validation). Pleine : suggestion sûre ; pointillés : probable.
+ */
+function suggestion(sg: SuggestionAffichee): HTMLElement {
+  const nom = sg.general ? `${sg.domaine.nom} (à attribuer plus tard)` : `${sg.domaine.nom} › ${sg.nom}`;
+  const b = bouton("", `Suggestion (${sg.force === "sure" ? "sûre" : "probable"}) : ${sg.raison}. Ouvre la fenêtre de rattachement avec ce dossier choisi.`, () =>
+    ouvrirPopup(sg.dossierId),
+  );
+  b.style.cssText = `display:inline-flex;align-items:center;gap:6px;padding:2px 10px;border:1px ${sg.force === "sure" ? "solid" : "dashed"} ${sg.domaine.couleur};border-radius:${P.pilule};background:#fff;color:${P.texte};cursor:pointer;font:inherit;font-weight:${sg.force === "sure" ? 600 : 400}`;
+  b.append(marque(sg.domaine), texte(`${nom} ?`));
+  b.setAttribute("aria-label", `Classer dans ${nom} ? (${sg.raison})`);
+  return b;
+}
+
 /** Un rattachement : pastille, « Domaine › Dossier » (lien vers la fiche), état modifiable. */
 function rattachement(r: InfoRattachement["rattachements"][number]): HTMLElement {
   const bloc = document.createElement("span");
   bloc.style.cssText = "display:inline-flex;align-items:center;gap:6px";
 
-  const pastille = document.createElement("span");
-  pastille.style.cssText = `width:10px;height:10px;border-radius:3px;background:${r.domaine?.couleur ?? "#888"}`;
+  const pastille = marque(r.domaine);
 
   // Le dossier Général n'est jamais nommé : il s'affiche comme le domaine lui-même.
   const general = r.domaine?.dossierGeneralId === r.dossierId;
@@ -177,8 +217,8 @@ function expediteur(c: Contact): HTMLElement {
   return bloc;
 }
 
-async function ouvrirPopup(): Promise<void> {
-  const ok = await envoyer<boolean | undefined>({ type: "ouvrirPopupRattachement" });
+async function ouvrirPopup(dossierId?: string): Promise<void> {
+  const ok = await envoyer<boolean | undefined>({ type: "ouvrirPopupRattachement", ...(dossierId ? { dossierId } : {}) });
   if (ok === false) {
     // Thunderbird n'a pas ouvert la popup : on indique le chemin manuel, dans le bandeau.
     const bandeau = document.getElementById(ID);

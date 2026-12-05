@@ -18,10 +18,10 @@ interface OptionsDomaineRapide {
 const MODELE = "modele:";
 const DOMAINE = "domaine:";
 
-function champsDe(depart: string, domaines: Domaine[]): Pick<DomaineSaisi, "champs" | "description"> {
+function champsDe(depart: string, domaines: Domaine[]): Pick<DomaineSaisi, "champs" | "description" | "icone"> {
   const modele = MODELES_DOMAINE.find((m) => MODELE + m.id === depart);
   if (modele) {
-    return { champs: modele.champs.filter((c) => !c.decoche).map(({ decoche: _, ...c }) => c), description: modele.description };
+    return { champs: modele.champs.filter((c) => !c.decoche).map(({ decoche: _, ...c }) => c), description: modele.description, icone: modele.icone };
   }
   const domaine = domaines.find((d) => DOMAINE + d.id === depart);
   return {

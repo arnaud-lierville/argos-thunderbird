@@ -8,10 +8,10 @@
   const j = (n) => new Date(Date.now() + n * 864e5).toISOString();
   const jour = (n) => j(n).slice(0, 10);
   const domaines = [
-    { id: "rpdm", nom: "RPDM2", couleur: "#1d6fd8", ordre: 1, dossierGeneralId: "g1", description: "",
+    { id: "rpdm", nom: "RPDM2", couleur: "#1d6fd8", icone: "ecole", ordre: 1, dossierGeneralId: "g1", description: "",
       champs: [{ id: "etab", label: "Établissement", type: "etablissement" }, { id: "visite", label: "Prochaine visite", type: "date", echeance: true }, { id: "statut", label: "Statut", type: "choix", options: ["Projet", "Suivi", "Bilan"] }] },
-    { id: "labo", nom: "Labomaths", couleur: "#15803d", ordre: 2, dossierGeneralId: "g2", champs: [{ id: "coord", label: "Coordonnateur", type: "texte" }] },
-    { id: "ppcr", nom: "PPCR", couleur: "#7c3aed", ordre: 3, dossierGeneralId: "g3", champs: [{ id: "date", label: "Date du rendez-vous", type: "date", echeance: true }] },
+    { id: "labo", nom: "Labomaths", couleur: "#15803d", icone: "calculatrice", ordre: 2, dossierGeneralId: "g2", champs: [{ id: "coord", label: "Coordonnateur", type: "texte" }] },
+    { id: "ppcr", nom: "PPCR", couleur: "#7c3aed", icone: "calendrier", ordre: 3, dossierGeneralId: "g3", champs: [{ id: "date", label: "Date du rendez-vous", type: "date", echeance: true }] },
   ];
   const d = (id, domaineId, nom, valeurs = {}, notes = "") => ({ id, domaineId, nom, etat: "actif", valeurs, notes, creeLe: j(-60), modifieLe: j(-2) });
   const dossiers = [

@@ -12,6 +12,8 @@ export interface ModeleDomaine {
   /** Nom proposé pour le domaine. */
   nom: string;
   description: string;
+  /** Icône proposée (clé de `ICONES_DOMAINES`). */
+  icone: string;
   champs: (Omit<ChampPropre, "id"> & {
     /** Proposé mais décoché dans le formulaire : à cocher pour le créer. */
     decoche?: boolean;
@@ -33,6 +35,7 @@ export const PALETTE = [
 export const MODELES_DOMAINE: ModeleDomaine[] = [
   {
     id: "rpdm2",
+    icone: "ecole",
     titre: "RPDM2",
     nom: "RPDM2",
     description: "Accompagnement d'établissement : un dossier par collège ou équipe accompagnée (visites, bilan, interlocuteurs).",
@@ -47,6 +50,7 @@ export const MODELES_DOMAINE: ModeleDomaine[] = [
   },
   {
     id: "labomaths",
+    icone: "calculatrice",
     titre: "Labomaths",
     nom: "Labomaths",
     description: "Un dossier par laboratoire de mathématiques : référent, niveaux, axes de travail, séances.",
@@ -60,6 +64,7 @@ export const MODELES_DOMAINE: ModeleDomaine[] = [
   },
   {
     id: "ppcr",
+    icone: "calendrier",
     titre: "PPCR",
     nom: "PPCR",
     description: "Rendez-vous de carrière : un dossier par rendez-vous (personne, date, étapes jusqu'au compte rendu).",
@@ -73,6 +78,7 @@ export const MODELES_DOMAINE: ModeleDomaine[] = [
   },
   {
     id: "inspection",
+    icone: "medaille",
     titre: "Inspection individuelle",
     nom: "Inspections",
     description: "Un dossier par inspection : motif, visite, rapport et suites.",
@@ -99,6 +105,7 @@ export const MODELES_DOMAINE: ModeleDomaine[] = [
   },
   {
     id: "stagiaires",
+    icone: "toque",
     titre: "Suivi des stagiaires et néo-titulaires",
     nom: "Stagiaires",
     description: "Un dossier par stagiaire ou néo-titulaire : tuteur, visites, avis.",
@@ -114,6 +121,7 @@ export const MODELES_DOMAINE: ModeleDomaine[] = [
   },
   {
     id: "formation",
+    icone: "tableau",
     titre: "Mes formations",
     nom: "Mes formations",
     description: "Un dossier par formation suivie ou animée : sessions, lieu, frais.",
@@ -128,6 +136,7 @@ export const MODELES_DOMAINE: ModeleDomaine[] = [
   },
   {
     id: "projet",
+    icone: "groupe",
     titre: "Groupe de travail ou projet",
     nom: "Groupes de travail",
     description: "Un dossier par groupe ou projet : pilote, objectif, réunions, livrable.",
@@ -142,6 +151,7 @@ export const MODELES_DOMAINE: ModeleDomaine[] = [
   },
   {
     id: "examens",
+    icone: "liste",
     titre: "Examens et concours",
     nom: "Examens et concours",
     description: "Un dossier par session ou épreuve : rôle tenu, participants, échéances.",
@@ -156,6 +166,7 @@ export const MODELES_DOMAINE: ModeleDomaine[] = [
   },
   {
     id: "evenement",
+    icone: "annonce",
     titre: "Événement",
     nom: "Événements",
     description: "Un dossier par événement (Semaine des maths, olympiades…) : date, participants.",
@@ -167,6 +178,7 @@ export const MODELES_DOMAINE: ModeleDomaine[] = [
   },
   {
     id: "rmd",
+    icone: "lieu",
     titre: "RMD",
     nom: "RMD",
     description: "Un dossier par référent mathématiques : son secteur (circonscription de l'annuaire).",
@@ -178,6 +190,7 @@ export const MODELES_DOMAINE: ModeleDomaine[] = [
   },
   {
     id: "inspe",
+    icone: "livre",
     titre: "Inspé",
     nom: "Inspé",
     description: "Interventions à l'Inspé Centre-Val de Loire : un dossier par module ou intervention.",
