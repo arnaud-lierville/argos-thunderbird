@@ -8,6 +8,10 @@ Rubriques : **Ajouté**, **Modifié**, **Corrigé**, **Retiré**, **Données** (
 
 ## [Non publié]
 
+## [1.1.0-rc.1] — 2026-12-05 (manifest 1.0.99.1)
+
+Version de test de la 1.1 : classer plus vite et plus juste, détacher un mail hors sujet, annuler une action. Format des données inchangé (2).
+
 ### En bref
 - [ciseaux] **Détacher un mail** : une réponse hors sujet quitte sa conversation d'un clic.
 - [etincelles] **Argos apprend** : il propose des règles d'après vos classements et met en pause celles qui se trompent.
@@ -18,24 +22,23 @@ Rubriques : **Ajouté**, **Modifié**, **Corrigé**, **Retiré**, **Données** (
 - [cadeau] **Quoi de neuf** : cet écran, après chaque mise à jour.
 
 ### Ajouté
-- Bandeau du mail : sur un mail qui n'est dans aucun dossier, « Classer dans … ? » propose le ou les dossiers probables (mêmes suggestions et règles qu'« À classer » ; pleine : sûre, pointillés : probable). Un clic ouvre la fenêtre de rattachement avec ce dossier choisi : rien n'est rattaché sans validation.
-- Fenêtre de rattachement : avant toute recherche, les suggestions pour ce mail, puis les 5 dossiers où vous avez classé ou changé un état en dernier, puis tous les dossiers. Entrée ne valide d'office qu'une suggestion sûre (ou le dossier choisi dans le bandeau).
-- Icône de domaine, facultative : 28 icônes au choix dans le formulaire du domaine (les modèles en proposent une). Elle remplace la pastille de couleur devant le nom du domaine (arbre, popup, bandeau, Aujourd'hui, À classer, en-têtes).
-- Arbre : filtre des dossiers par état (Actifs, + en veille, Tous), gardé d'une session à l'autre ; sans effet pendant une recherche.
-- Règles intégrées (Options → Règles) : les suggestions qu'Argos fait de lui-même (adresse d'un établissement, rôle dans un établissement, personne déjà dans un dossier, compte habituel du domaine) et le repli des diffusions, chacune avec un interrupteur.
-- Règles proposées : quand 3 conversations du même expéditeur (ou de la même liste de diffusion) ont été classées à la main dans le même dossier, jamais ailleurs ni corrigées, « À classer » propose d'en faire une règle (« Créer la règle », « Ajuster… », « Pas maintenant » : 30 jours, « Jamais »).
-- Montée en confiance : une règle « Proposer » suivie 5 fois sans refus ni correction peut passer en « Classer automatiquement » (proposé dans « À classer » ; c'est vous qui décidez).
-- Mise en pause : une règle « Classer automatiquement » dont 2 conversations ont été déplacées ou retirées dans les 7 jours après leur classement se met en pause ; Aujourd'hui le signale (« Revoir la règle… »). Sortir une conversation du dossier « à attribuer plus tard » n'est pas une erreur.
-- Bilan (Options → Règles) : pour chaque règle, classements, suggestions suivies, corrections, dernière utilisation, « inutilisée depuis 90 jours » ; pour chaque sorte de suggestion, affichées, suivies, refusées.
-- Fenêtre de rattachement : « Toujours classer ainsi… » après un rattachement ouvre une règle pré-remplie dans l'onglet Argos.
-- Toasts : après un changement d'état, un retrait (×), un déplacement, un classement ou un détachement, un message en bas à droite de l'onglet dit ce qui vient d'être fait, avec « Annuler » (tant que rien d'autre n'a touché ces conversations). Un détachement fait depuis le bandeau s'y annonce de même.
-- « Quoi de neuf » : après une mise à jour, l'onglet Argos s'ouvre une fois sur les nouveautés des versions installées depuis la précédente, en quelques cartes, avec des confettis (sauf si le système demande moins d'animations) et une phrase sur vos données (intactes ou converties, copie faite avant). Tout le détail reste dépliable. Notes intégrées à l'extension : rien n'est téléchargé. À revoir dans Options → Version et mises à jour.
-- Détacher un mail de sa conversation, quand quelqu'un a répondu à un vieux mail pour parler d'autre chose : « Détacher ce mail… » dans le bandeau, ou les ciseaux d'un mail dans le fil de la fiche. Les réponses que ce mail a reçues partent avec lui (la confirmation les liste). Ensuite, « Détacher et classer ailleurs… » ou « Détacher (à classer plus tard) » : ils restent dans « À classer », en tête et marqués « Détaché », même anciens ou rangés hors de la boîte de réception, jusqu'à ce qu'ils soient classés ou écartés. Les réponses à venir ne rejoignent plus l'ancienne conversation ; si ces mails en avaient changé l'état, elle reprend celui d'avant (pour les mails arrivés après cette mise à jour), sauf s'il a été choisi à la main depuis. Les mails ne sont pas modifiés.
+- **Classer depuis le mail** : sur un mail qui n'est dans aucun dossier, le bandeau propose « Classer dans … ? » (trait plein : suggestion sûre ; pointillés : probable). Un clic ouvre la fenêtre de rattachement avec ce dossier choisi : rien n'est rattaché sans votre accord.
+- **Fenêtre de rattachement** : avant toute recherche, les suggestions pour ce mail, vos 5 dossiers récents, puis tous les dossiers. Entrée ne valide d'office qu'une suggestion sûre. Après un rattachement, « Toujours classer ainsi… » crée une règle pré-remplie.
+- **Détacher un mail** de sa conversation, quand quelqu'un a répondu à un vieux mail pour parler d'autre chose : « Détacher ce mail… » dans le bandeau, ou les ciseaux d'un mail dans le fil de la fiche. Les réponses qu'il a reçues partent avec lui. Ensuite, classez-les ailleurs, ou laissez-les dans « À classer » : ils y restent, marqués « Détaché », même anciens. Les réponses à venir ne rejoignent plus l'ancienne conversation, qui reprend l'état qu'elle avait avant ces mails.
+- **Argos apprend de vos classements** :
+  - quand 3 conversations du même expéditeur (ou de la même liste) ont été classées à la main dans le même dossier, « À classer » propose d'en faire une règle ;
+  - une règle « Proposer » suivie 5 fois sans erreur peut passer en « Classer automatiquement » (c'est vous qui décidez) ;
+  - une règle « Classer automatiquement » qui s'est trompée 2 fois (conversation déplacée ou retirée dans les 7 jours) se met en pause, et Aujourd'hui le signale.
+- **Règles intégrées** (Options → Règles) : les suggestions qu'Argos fait de lui-même (établissement, rôle, personne déjà dans un dossier, compte habituel) et le repli des diffusions, chacune avec un interrupteur. Bilan de chaque règle et de chaque sorte de suggestion.
+- **Annuler** : après un changement d'état, un retrait, un déplacement, un classement ou un détachement, un message en bas de l'onglet dit ce qui vient d'être fait, avec « Annuler » (tant que rien d'autre n'a touché ces conversations).
+- **Quoi de neuf** : après une mise à jour, Argos s'ouvre une fois sur les nouveautés. À revoir dans Options → Version et mises à jour.
+- **Icône de domaine**, facultative : 28 au choix, à la place de la pastille de couleur.
+- **Arbre** : filtre des dossiers par état (Actifs, + en veille, Tous), gardé d'une fois sur l'autre.
 
 ### Modifié
-- Arbre : les dossiers clos sont affichés par défaut (filtre « Tous ») ; « Actifs » ou « + en veille » les masquent.
-- Toute modification de règle (création, modification, ordre, suppression, règle intégrée, suggestion écartée ou rétablie, pause, passage en automatique) recalcule aussitôt « À classer » et les suggestions des bandeaux affichés.
-- Conversations : un mail rejoint la conversation de son parent le plus proche (le mail auquel il répond), et non plus la première conversation que citent ses références.
+- Arbre : les dossiers clos sont affichés par défaut (filtre « Tous »).
+- Toute modification d'une règle met aussitôt à jour « À classer » et les suggestions des bandeaux.
+- Un mail rejoint la conversation du mail auquel il répond directement, et non plus la plus ancienne qu'il cite.
 
 ### Données
 - Domaine : nouveau champ facultatif `icone`. Format inchangé (2) ; une sauvegarde relue par une version antérieure ignore l'icône.
