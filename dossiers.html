@@ -250,6 +250,19 @@
       </div>
     </form>
   </dialog>
+  <dialog id="dlg-detacher" class="dialogue" aria-labelledby="dt-titre">
+    <form method="dialog">
+      <h2 id="dt-titre">Détacher ce mail</h2>
+      <p id="dt-question"></p>
+      <ul id="dt-mails" class="dt-mails"></ul>
+      <p id="dt-aide" class="aide">Les mails ne sont pas modifiés. Les réponses à venir ne rejoindront plus cette conversation. Si ces mails avaient changé son état, elle reprend celui d'avant.</p>
+      <div class="actions">
+        <button type="button" id="dt-annuler" class="secondaire">Annuler</button>
+        <button type="button" id="dt-a-classer" class="secondaire">Détacher (à classer plus tard)</button>
+        <button type="button" id="dt-ailleurs" class="primaire">Détacher et classer ailleurs…</button>
+      </div>
+    </form>
+  </dialog>
   <dialog id="dlg-suppr-domaine" class="dialogue" aria-labelledby="sd-titre">
     <form id="form-suppr-domaine">
       <h2 id="sd-titre">Supprimer le domaine</h2>

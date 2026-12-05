@@ -95,7 +95,7 @@ const accueil = `
 </section>
 ${capture("aujourdhui", "Aujourd'hui : ce qui est à traiter, les échéances proches et les relances")}
 <section class="atouts">
-  <article><h2>Rattacher en un geste</h2><p>Sur un mail, « Rattacher à un dossier » : la conversation entière rejoint le dossier, avec un état (À traiter, En attente, Pour info, Fait). Les réponses suivantes suivent toutes seules. Sur un mail hors dossier, le bandeau propose déjà le dossier probable.</p></article>
+  <article><h2>Rattacher en un geste</h2><p>Sur un mail, « Rattacher à un dossier » : la conversation entière rejoint le dossier, avec un état (À traiter, En attente, Pour info, Fait). Les réponses suivantes suivent toutes seules ; une réponse hors sujet se détache d'un clic. Sur un mail hors dossier, le bandeau propose déjà le dossier probable.</p></article>
   <article><h2>Voir ce qui reste</h2><p>La vue Aujourd'hui rassemble ce qui attend une action, les dates qui approchent et les mails restés sans réponse depuis une semaine.</p></article>
   <article><h2>Classer ce qui arrive</h2><p>« À classer » montre les mails récents qui ne sont dans aucun dossier, avec les dossiers probables. Des règles peuvent les classer d'office ; Argos en propose d'après vos classements et met en pause celles qui se trompent.</p></article>
   <article><h2>Tout le dossier au même endroit</h2><p>Champs propres au domaine (établissement, dates, personnes), notes en Markdown avec formules, interlocuteurs, pièces jointes et liens trouvés dans les mails.</p></article>
@@ -130,7 +130,7 @@ ${telecharger}
 
 const nouveautes = `
 <h1>Nouveautés</h1>
-<p>Les versions « rc » sont des versions de test, diffusées avant la version 1.0.</p>
+<p>Les versions « rc » sont des versions de test, diffusées avant la version finale correspondante.</p>
 <div class="journal">${md.render(journal.replace(/^# .*\n/, "").replace(/^Toutes les évolutions[\s\S]*?(?=^## \[)/m, "").replace(/^## \[Non publié\]\s*(?=^## )/m, ""))}</div>`;
 
 const confidentialite = `

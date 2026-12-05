@@ -319,6 +319,7 @@ span.avec-chevron > input { flex: 1; min-width: 0; width: 100%; padding-right: 2
 .fil-ligne .fil-mail { flex: 1; min-width: 0; }
 .fil-ouvrir { flex: none; border: 0; background: none; color: var(--gris); padding: 4px 8px; border-radius: var(--rayon); cursor: pointer; }
 .fil-ouvrir:hover { background: var(--accent-fond); color: var(--texte); }
+.dt-mails { margin: 0 0 1em; padding-left: 1.5em; color: var(--gris); }
 li.deplie > .fil-ligne .fil-apercu { display: none; }
 li.deplie > .fil-ligne .fil-mail { background: var(--accent-fond); }
 .fil-contenu { margin: 4px 0 10px 10px; padding: 10px 14px; border: 1px solid var(--ligne); border-radius: var(--rayon); background: var(--surface); }

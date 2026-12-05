@@ -19,14 +19,17 @@ Rubriques : **Ajouté**, **Modifié**, **Corrigé**, **Retiré**, **Données** (
 - Mise en pause : une règle « Classer automatiquement » dont 2 conversations ont été déplacées ou retirées dans les 7 jours après leur classement se met en pause ; Aujourd'hui le signale (« Revoir la règle… »). Sortir une conversation du dossier « à attribuer plus tard » n'est pas une erreur.
 - Bilan (Options → Règles) : pour chaque règle, classements, suggestions suivies, corrections, dernière utilisation, « inutilisée depuis 90 jours » ; pour chaque sorte de suggestion, affichées, suivies, refusées.
 - Fenêtre de rattachement : « Toujours classer ainsi… » après un rattachement ouvre une règle pré-remplie dans l'onglet Argos.
+- Détacher un mail de sa conversation, quand quelqu'un a répondu à un vieux mail pour parler d'autre chose : « Détacher ce mail… » dans le bandeau, ou les ciseaux d'un mail dans le fil de la fiche. Les réponses que ce mail a reçues partent avec lui (la confirmation les liste). Ensuite, « Détacher et classer ailleurs… » ou « Détacher (à classer plus tard) » : ils reviennent dans « À classer ». Les réponses à venir ne rejoignent plus l'ancienne conversation ; si ces mails en avaient changé l'état, elle reprend celui d'avant (pour les mails arrivés après cette mise à jour), sauf s'il a été choisi à la main depuis. Les mails ne sont pas modifiés.
 
 ### Modifié
 - Arbre : les dossiers clos sont affichés par défaut (filtre « Tous ») ; « Actifs » ou « + en veille » les masquent.
 - Toute modification de règle (création, modification, ordre, suppression, règle intégrée, suggestion écartée ou rétablie, pause, passage en automatique) recalcule aussitôt « À classer » et les suggestions des bandeaux affichés.
+- Conversations : un mail rejoint la conversation de son parent le plus proche (le mail auquel il répond), et non plus la première conversation que citent ses références.
 
 ### Données
 - Domaine : nouveau champ facultatif `icone`. Format inchangé (2) ; une sauvegarde relue par une version antérieure ignore l'icône.
 - Nouveaux réglages : `journalClassement` (90 jours : conversation, dossier, règle ou suggestions affichées, adresse de l'expéditeur, List-Id ; jamais l'objet ni le contenu des mails), `propositionsRegles`, `reglesIntegrees`. Règle : champs facultatifs `modifieLe`, `pauseAuto`, `promotionRefusee`, `promotionReporteeLe`. Format inchangé (2).
+- Conversation : champ facultatif `detaches` (mails détachés) ; rattachement : `suiviAuto` (les 10 derniers changements d'état faits à l'arrivée d'un mail). Format inchangé (2) ; une version antérieure les ignore (elle laisserait une réponse rejoindre l'ancienne conversation).
 
 ## [1.0.0] — 2026-12-05
 

@@ -97,6 +97,10 @@ export type Requete =
   | { type: "resumeDomaine"; domaineId: string }
   | { type: "deplacer"; rattachementId: string; dossierId: string }
   | { type: "detacher"; rattachementId: string }
+  /** « Détacher ce mail… » : le mail et les réponses qu'il a reçues dans le fil (rien n'est changé). */
+  | { type: "preparerDetachement"; headerMessageId: string }
+  /** Retire ces mails de leur conversation ; ils n'y reviennent pas. */
+  | { type: "detacherMails"; conversationId: string; headerMessageIds: string[] }
   | { type: "filDeConversation"; conversationId: string }
   | { type: "contenuDuMail"; headerMessageId: string }
   | { type: "ouvrirMail"; headerMessageId: string }
@@ -156,6 +160,25 @@ export interface InfoRattachement {
   etablissementExpediteur?: Etablissement;
   /** Mail dans aucun dossier : dossiers proposés (bandeau). */
   suggestions?: SuggestionAffichee[];
+  /** Mail suivi qui n'ouvre pas sa conversation : il peut en être détaché (bandeau). */
+  detachable?: { headerMessageId: string };
+}
+
+/** Ce que « Détacher ce mail… » retirerait de la conversation (confirmation). */
+export interface Detachement {
+  conversationId: string;
+  sujet: string;
+  /** Le mail choisi, puis les réponses qu'il a reçues dans le fil, du plus ancien au plus récent. */
+  mails: { headerMessageId: string; auteur: string; date: string; sujet: string; deMoi: boolean }[];
+  /** Le détachement emporterait tous les mails du fil : retirer plutôt la conversation (×). */
+  toutLeFil: boolean;
+}
+
+/** Résultat d'un détachement. */
+export interface BilanDetachement {
+  mails: number;
+  /** Rattachements dont l'état d'avant ces mails a été rendu. */
+  etatsRendus: number;
 }
 
 /** Une suggestion prête à afficher hors d'« À classer » (bandeau, popup). */

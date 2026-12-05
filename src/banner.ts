@@ -3,7 +3,7 @@
 // (les imports ci-dessous sont intégrés au fichier par le build).
 // Styles en ligne : le bandeau vit dans le document du mail, sans notre feuille de style.
 
-import type { Avis, InfoRattachement, Reglages, Requete, SuggestionAffichee } from "./messages";
+import type { Avis, BilanDetachement, Detachement, InfoRattachement, Reglages, Requete, SuggestionAffichee } from "./messages";
 import { ETATS_RATTACHEMENT, type Apparence, type Contact, type Domaine, type EtatRattachement } from "./types";
 import { iconeDomaine } from "./icones-domaines";
 
@@ -98,6 +98,14 @@ async function afficher(): Promise<void> {
 
   const actions = document.createElement("span");
   actions.style.cssText = "display:flex;gap:6px;margin-left:auto";
+  const detachable = info.detachable;
+  if (detachable) {
+    actions.append(
+      bouton("Détacher ce mail…", "Ce mail parle d'autre chose : le retirer de cette conversation", () =>
+        proposerDetachement(bandeau, actions, detachable.headerMessageId),
+      ),
+    );
+  }
   actions.append(
     bouton(
       info.rattachements.length ? "+ Autre dossier" : info.suggestions?.length ? "Autre…" : "+ Rattacher",
@@ -112,6 +120,75 @@ async function afficher(): Promise<void> {
   const ancien = document.getElementById(ID);
   if (ancien) ancien.replaceWith(bandeau);
   else document.body.prepend(bandeau);
+}
+
+/**
+ * « Détacher ce mail… » : confirmation dans le bandeau (confirm() n'y marche pas), avec la liste des
+ * réponses qui partent avec lui. Ensuite : classer ailleurs (popup) ou laisser dans « À classer ».
+ */
+async function proposerDetachement(bandeau: HTMLElement, actions: HTMLElement, headerMessageId: string): Promise<void> {
+  const d = await envoyer<Detachement | null>({ type: "preparerDetachement", headerMessageId });
+  if (!d) return;
+  const bloc = document.createElement("div");
+  bloc.style.cssText = `flex-basis:100%;display:flex;flex-direction:column;gap:6px;padding:8px 10px;border:1px solid ${P.bord};border-radius:${P.rayon};background:#fff`;
+  const fermer = () => {
+    bloc.remove();
+    actions.style.display = "flex";
+  };
+  if (d.toutLeFil) {
+    bloc.append(texte("Ce mail et ses réponses forment toute la conversation : retirez-la plutôt de son dossier (×)."));
+    bloc.append(ligneBoutons(bouton("Fermer", "Fermer", fermer)));
+  } else {
+    const reponses = d.mails.length - 1;
+    bloc.append(
+      texte(
+        reponses
+          ? `Détacher ce mail et ${reponses === 1 ? "la réponse qu'il a reçue" : `les ${reponses} réponses qu'il a reçues`} de « ${d.sujet || "(sans objet)"} » ?`
+          : `Détacher ce mail de « ${d.sujet || "(sans objet)"} » ?`,
+        "font-weight:600",
+      ),
+    );
+    if (reponses) {
+      const liste = document.createElement("ul");
+      liste.style.cssText = `margin:0;padding-left:18px;color:${P.gris}`;
+      for (const m of d.mails.slice(1)) {
+        const li = document.createElement("li");
+        li.textContent = `${m.deMoi ? "Moi" : nomCourt(m.auteur)}, ${new Date(m.date).toLocaleDateString("fr-FR", { day: "numeric", month: "short" })}`;
+        liste.append(li);
+      }
+      bloc.append(liste);
+    }
+    bloc.append(texte("Les mails ne sont pas modifiés. Les réponses à venir ne rejoindront plus cette conversation.", `color:${P.gris}`));
+    const detacher = async (ailleurs: boolean) => {
+      const ids = d.mails.map((m) => m.headerMessageId);
+      const b = await envoyer<BilanDetachement>({ type: "detacherMails", conversationId: d.conversationId, headerMessageIds: ids });
+      await afficher();
+      if (ailleurs) await ouvrirPopup();
+      else if (b.etatsRendus) console.info("Argos : état d'avant rendu", b);
+    };
+    bloc.append(
+      ligneBoutons(
+        bouton("Détacher et classer ailleurs…", "Détacher, puis choisir un autre dossier", () => detacher(true)),
+        bouton("Détacher (à classer plus tard)", "Détacher ; ces mails reviennent dans « À classer »", () => detacher(false)),
+        bouton("Annuler", "Ne rien changer", fermer),
+      ),
+    );
+  }
+  actions.style.display = "none"; // (hidden ne gagne pas contre le style en ligne)
+  bandeau.append(bloc);
+}
+
+function ligneBoutons(...boutons: HTMLElement[]): HTMLElement {
+  const l = document.createElement("span");
+  l.style.cssText = "display:flex;gap:6px;flex-wrap:wrap";
+  l.append(...boutons);
+  return l;
+}
+
+/** « Prénom Nom <adresse> » → « Prénom Nom » (sinon l'adresse). */
+function nomCourt(brut: string): string {
+  const m = /^\s*"?([^"<]*?)"?\s*<([^>]+)>/.exec(brut);
+  return (m?.[1] || m?.[2] || brut).trim();
 }
 
 /** Icône du domaine à sa couleur, ou pastille de couleur. */

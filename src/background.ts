@@ -42,6 +42,8 @@ import type {
   VueAujourdhui,
   LigneEcheance,
   BilanClassement,
+  BilanDetachement,
+  Detachement,
   GroupeAClasser,
   MailAClasser,
   SuggestionClassement,
@@ -88,6 +90,7 @@ import {
   type EntreeJournal,
   type ReponseProposition,
 } from "./apprentissage";
+import { conversationDesParents, etatApresDetachement, parentsProches } from "./detachement";
 
 // Nom d'espace : lettres, chiffres et « _ » uniquement (sinon spaces.create échoue).
 const SPACE_NAME = "argos_dossiers";
@@ -208,11 +211,6 @@ function nettoyerId(id: string): string {
   return id.trim().replace(/^<|>$/g, "");
 }
 
-/** Message-ID cités par un mail (In-Reply-To + References). */
-async function idsReferences(messageId: number): Promise<string[]> {
-  return idsDe(await messenger.messages.getFull(messageId));
-}
-
 /** Message-ID cités par un mail déjà lu en entier. */
 function idsDe(full: { headers?: Record<string, string[]> }): string[] {
   const h = full.headers ?? {};
@@ -220,23 +218,43 @@ function idsDe(full: { headers?: Record<string, string[]> }): string[] {
   return (brut.match(/<[^>]+>/g) ?? []).map(nettoyerId);
 }
 
-/** Retrouve la conversation suivie d'un mail : par son propre Message-ID, puis par ses références. */
-async function conversationDuMail(messageId: number): Promise<Conversation | undefined> {
+/** Mails détachés de leur conversation : Message-ID → id de la conversation quittée. */
+async function mailsDetaches(): Promise<Map<string, string>> {
+  const res = new Map<string, string>();
+  for (const c of await getAll("conversations")) for (const id of c.detaches ?? []) res.set(id, c.id);
+  return res;
+}
+
+/** Retrouve la conversation d'un mail : par son propre Message-ID, puis par son parent le plus proche. */
+async function conversationDuMail(messageId: number, full?: { headers?: Record<string, string[]> }): Promise<Conversation | undefined> {
   const header = await messenger.messages.get(messageId);
   const propre = await findConversationByMessageId(header.headerMessageId);
   if (propre) return propre;
-  for (const ref of await idsReferences(messageId)) {
-    const conv = await findConversationByMessageId(ref);
-    if (conv) return conv;
+  const detaches = await mailsDetaches();
+  const parents = parentsProches(full ?? (await messenger.messages.getFull(messageId)));
+  // Lues une à une, dans l'ordre : on s'arrête au premier parent connu (ou détaché).
+  const convs = new Map<string, Conversation | undefined>();
+  for (const ref of parents) {
+    const c = await findConversationByMessageId(ref);
+    convs.set(ref, c);
+    if (c || detaches.has(ref)) break;
   }
-  return undefined;
+  return conversationDesParents(header.headerMessageId, parents, (id) => convs.get(id), detaches);
 }
 
 async function creerOuCompleterConversation(messageId: number): Promise<Conversation> {
   const header: EnteteMail = await messenger.messages.get(messageId);
   const full = await messenger.messages.getFull(messageId);
-  const refs = idsDe(full);
-  const existante = await conversationDuMail(messageId);
+  const existante = await conversationDuMail(messageId, full);
+  const detaches = await mailsDetaches();
+  // Références gardées : pas celles d'une autre conversation (un fil coupé par un détachement) ni
+  // un mail détaché resté hors dossier.
+  const refs: string[] = [];
+  for (const ref of idsDe(full)) {
+    if (ref === header.headerMessageId || refs.includes(ref)) continue;
+    const autre = await findConversationByMessageId(ref);
+    if (autre ? autre.id === existante?.id : !detaches.has(ref)) refs.push(ref);
+  }
   const date = new Date(header.date).toISOString();
 
   const compte = await cleDuCompte(header.folder?.accountId);
@@ -265,14 +283,37 @@ async function creerOuCompleterConversation(messageId: number): Promise<Conversa
   };
   await collecterContacts(conv, header, full);
   await put("conversations", conv);
+  // Un mail détaché classé ailleurs : les réponses qu'il avait reçues le suivent.
+  const quittee = detaches.get(header.headerMessageId);
+  if (quittee) return (await rattraperDetaches(conv.id, quittee)) ?? conv;
   return conv;
+}
+
+/**
+ * Après le classement ailleurs d'un mail détaché : les autres mails détachés de la même conversation
+ * dont le parent le plus proche est maintenant dans `conversationId` la rejoignent.
+ */
+async function rattraperDetaches(conversationId: string, quitteeId: string): Promise<Conversation | undefined> {
+  const quittee = await get("conversations", quitteeId);
+  const mails = (await chercherMails(quittee?.detaches ?? []))
+    .filter((m) => m !== undefined)
+    .sort((a, b) => new Date(a.date).getTime() - new Date(b.date).getTime());
+  for (const m of mails) {
+    if (await findConversationByMessageId(m.headerMessageId)) continue;
+    if ((await conversationDuMail(m.id))?.id === conversationId) await creerOuCompleterConversation(m.id);
+  }
+  return get("conversations", conversationId);
 }
 
 async function infoRattachement(messageId: number): Promise<InfoRattachement> {
   const conv = await conversationDuMail(messageId);
   if (!conv) return { rattachements: [] };
   const ratts = await getByIndex("rattachements", "conversationId", conv.id);
+  const { headerMessageId } = await messenger.messages.get(messageId);
+  // Détachable : un mail du fil (pas seulement cité), qui n'est pas celui qui l'ouvre.
+  const detachable = ratts.length > 0 && conv.messageIds.includes(headerMessageId) && conv.messageIdRacine !== headerMessageId;
   return {
+    ...(detachable ? { detachable: { headerMessageId } } : {}),
     rattachements: await Promise.all(
       ratts.map(async (r) => ({
         ...r,
@@ -456,6 +497,85 @@ async function parentDansLeFil(m: EnteteMail, ids: Set<string>): Promise<string 
     console.warn("Argos : en-têtes illisibles", m.headerMessageId, e);
     return undefined;
   }
+}
+
+// ---------------------------------------------------------------------------
+// Détacher un mail de sa conversation (quelqu'un a répondu à un vieux mail pour parler d'autre chose)
+// ---------------------------------------------------------------------------
+
+/** Le mail et les réponses qu'il a reçues dans le fil (de parent en parent), sans rien changer. */
+async function preparerDetachement(headerMessageId: string): Promise<Detachement | null> {
+  const conv = await findConversationByMessageId(headerMessageId);
+  if (!conv) return null;
+  const presents = (await chercherMails(conv.messageIds)).filter((m) => m !== undefined);
+  const ids = new Set(presents.map((m) => m.headerMessageId));
+  if (!ids.has(headerMessageId)) return null;
+  const parents = await Promise.all(presents.map((m) => parentDansLeFil(m, ids)));
+  const enfants = new Map<string, string[]>();
+  presents.forEach((m, i) => {
+    const p = parents[i];
+    if (p) enfants.set(p, [...(enfants.get(p) ?? []), m.headerMessageId]);
+  });
+  const choisis = new Set([headerMessageId]);
+  const pile = [headerMessageId];
+  while (pile.length) {
+    for (const e of enfants.get(pile.pop()!) ?? []) {
+      if (choisis.has(e)) continue;
+      choisis.add(e);
+      pile.push(e);
+    }
+  }
+  const moi = await adressesUtilisateur();
+  const mails = presents
+    .filter((m) => choisis.has(m.headerMessageId))
+    .map((m) => ({
+      headerMessageId: m.headerMessageId,
+      auteur: m.author,
+      date: new Date(m.date).toISOString(),
+      sujet: m.subject,
+      deMoi: moi.has(adresseDe(m.author)),
+    }))
+    .sort((a, b) => a.date.localeCompare(b.date));
+  return { conversationId: conv.id, sujet: conv.sujet, mails, toutLeFil: mails.length >= presents.length };
+}
+
+/**
+ * Retire ces mails de la conversation et les retient comme détachés : ni eux ni leurs réponses n'y
+ * reviennent. L'état que l'un d'eux avait changé (suivi automatique) est rendu, sauf s'il a été
+ * choisi à la main depuis. Les interlocuteurs sont recomptés à la prochaine consultation.
+ */
+async function detacherMails(conversationId: string, headerMessageIds: string[]): Promise<BilanDetachement> {
+  const conv = await get("conversations", conversationId);
+  if (!conv) throw new Error("Conversation introuvable.");
+  const partants = new Set(headerMessageIds.filter((id) => conv.messageIds.includes(id)));
+  if (!partants.size) return { mails: 0, etatsRendus: 0 };
+  const restants = conv.messageIds.filter((id) => !partants.has(id));
+  const presents = (await chercherMails(restants)).filter((m) => m !== undefined);
+  if (!presents.length) throw new Error("Ce sont tous les mails de la conversation : retirez-la plutôt de son dossier (×).");
+
+  conv.messageIds = restants;
+  conv.detaches = [...new Set([...(conv.detaches ?? []), ...partants])];
+  if (partants.has(conv.messageIdRacine)) conv.messageIdRacine = presents[0].headerMessageId;
+  conv.dernierMail = presents.map((m) => new Date(m.date).toISOString()).sort().at(-1)!;
+  const comptes = await Promise.all(presents.map((m) => cleDuCompte(m.folder?.accountId)));
+  conv.comptes = [...new Set(comptes.filter((c): c is string => !!c))];
+  conv.contacts = [];
+  conv.contactsVus = [];
+  await put("conversations", conv);
+
+  let etatsRendus = 0;
+  for (const r of await getByIndex("rattachements", "conversationId", conv.id)) {
+    const apres = etatApresDetachement(r, partants);
+    if (!apres.change) continue;
+    r.etat = apres.etat;
+    r.etatDepuis = apres.etatDepuis;
+    if (apres.suiviAuto.length) r.suiviAuto = apres.suiviAuto;
+    else delete r.suiviAuto;
+    await put("rattachements", r);
+    if (apres.rendu) etatsRendus++;
+  }
+  console.info(`Argos : ${partants.size} mail(s) détaché(s) de « ${conv.sujet} »`);
+  return { mails: partants.size, etatsRendus };
 }
 
 /** Les mails d'une conversation, du plus ancien au plus récent. */
@@ -676,6 +796,8 @@ async function suivreMail(messageId: number, envoyeParMoi: boolean): Promise<boo
     if (!envoyeParMoi) nouvel = "a_traiter";
     else if (r.etat === "a_traiter" || r.etat === "pour_info") nouvel = "en_attente";
     if (nouvel === r.etat) continue;
+    // Retenu pour « Détacher ce mail… », qui rend l'état d'avant.
+    r.suiviAuto = [...(r.suiviAuto ?? []), { messageId: header.headerMessageId, etat: r.etat, etatDepuis: r.etatDepuis, depuis }].slice(-10);
     r.etat = nouvel;
     r.etatDepuis = depuis;
     await put("rattachements", r);
@@ -1261,7 +1383,12 @@ const CLE_PROPOSITIONS_REGLES = "propositionsRegles";
 /** Prévient l'onglet que les règles ont changé : « À classer » est recalculé (suggestions, règles). */
 function reglesModifiees(): void {
   void messenger.runtime.sendMessage({ type: "avis:reglesModifiees" } satisfies Avis).catch(() => {});
-  // Les bandeaux affichés aussi : leurs suggestions dépendent des règles (un onglet sans bandeau ne répond pas).
+  // Les bandeaux affichés aussi : leurs suggestions dépendent des règles.
+  rafraichirBandeaux();
+}
+
+/** Redessine le bandeau des mails affichés (un onglet sans bandeau ne répond pas). */
+function rafraichirBandeaux(): void {
   void messenger.tabs
     .query({})
     .then((tabs: { id: number; type?: string }[]) =>
@@ -1560,14 +1687,22 @@ interface EnteteRecent extends EnteteMail {
 }
 
 /** En-têtes utiles d'un mail (références, marques de liste), gardés le temps de la session. */
-const entetesLus = new Map<string, { refs: string[]; liste: boolean; listId: string }>();
+const entetesLus = new Map<string, EntetesUtiles>();
 
-async function entetesDe(m: EnteteMail): Promise<{ refs: string[]; liste: boolean; listId: string }> {
+interface EntetesUtiles {
+  refs: string[];
+  /** Les mêmes, du parent le plus proche au plus lointain. */
+  proches: string[];
+  liste: boolean;
+  listId: string;
+}
+
+async function entetesDe(m: EnteteMail): Promise<EntetesUtiles> {
   let e = entetesLus.get(m.headerMessageId);
   if (!e) {
     const full = await messenger.messages.getFull(m.id);
     const h = full.headers ?? {};
-    e = { refs: idsDe(full), liste: estListe(h), listId: (h["list-id"] ?? []).join(" ") };
+    e = { refs: idsDe(full), proches: parentsProches(full), liste: estListe(h), listId: (h["list-id"] ?? []).join(" ") };
     entetesLus.set(m.headerMessageId, e);
   }
   return e;
@@ -1773,6 +1908,13 @@ async function calculerAClasser(): Promise<VueAClasser> {
   const suivies = new Set((await getAll("rattachements")).filter((r) => !archives.has(r.dossierId)).map((r) => r.conversationId));
   const convParId = new Map<string, Conversation>();
   for (const c of convs.values()) if (suivies.has(c.id)) for (const id of c.messageIds) convParId.set(id, c);
+  // Toutes les conversations (suivies ou non) et les mails détachés : comme conversationDuMail.
+  const toutesParId = new Map<string, Conversation>();
+  const detaches = new Map<string, string>();
+  for (const c of convs.values()) {
+    for (const id of c.messageIds) if (!toutesParId.has(id)) toutesParId.set(id, c);
+    for (const id of c.detaches ?? []) detaches.set(id, c.id);
+  }
 
   const deMoi = (m: EnteteRecent) => moi.has(adresseDe(m.author)) || !!m.folder?.specialUse?.includes("sent");
   const candidats: { m: EnteteRecent; refs: string[]; liste: boolean }[] = [];
@@ -1784,7 +1926,9 @@ async function calculerAClasser(): Promise<VueAClasser> {
       recents.slice(i, i + 10).map(async (m) => {
         try {
           const e = await entetesDe(m);
-          if (e.refs.some((ref) => convParId.has(ref))) aRattraper.push(m);
+          // Le parent le plus proche est dans une conversation suivie : mail arrivé Thunderbird fermé.
+          const conv = conversationDesParents(m.headerMessageId, e.proches, (id) => toutesParId.get(id), detaches);
+          if (conv && suivies.has(conv.id)) aRattraper.push(m);
           else candidats.push({ m, ...e });
         } catch (err) {
           console.debug("Argos : en-têtes illisibles", m.headerMessageId, err);
@@ -2577,6 +2721,16 @@ async function traiter(req: Requete, sender: { tab?: { id: number } }): Promise<
 
     case "ouvrirConversation":
       return ouvrirConversation(req.conversationId);
+
+    case "preparerDetachement":
+      return preparerDetachement(req.headerMessageId);
+
+    case "detacherMails": {
+      const bilan = await detacherMails(req.conversationId, req.headerMessageIds);
+      annoncerMailsArrives();
+      rafraichirBandeaux();
+      return bilan;
+    }
 
     case "filDeConversation":
       return filDeConversation(req.conversationId);

@@ -31,6 +31,8 @@ import {
   type CompteArgos,
   type ResultatsRecherche,
   type RegleAffichee,
+  type BilanDetachement,
+  type Detachement,
 } from "./messages";
 import { exporter, nomHorodate, telecharger } from "./sauvegarde";
 import { icone, type NomIcone } from "./icones";
@@ -306,6 +308,68 @@ function taille(octets: number): string {
   return `${(octets / 1024 / 1024).toFixed(1).replace(".", ",")} Mo`;
 }
 
+// ---------------------------------------------------------------------------
+// « Détacher ce mail… » (fil d'une conversation)
+// ---------------------------------------------------------------------------
+
+const dlgDetacher = document.getElementById("dlg-detacher") as HTMLDialogElement;
+let aDetacher: Detachement | null = null;
+
+async function ouvrirDetacher(headerMessageId: string): Promise<void> {
+  const d = await envoyer<Detachement | null>({ type: "preparerDetachement", headerMessageId });
+  if (!d) return;
+  aDetacher = d;
+  const sujet = `« ${d.sujet || "(sans objet)"} »`;
+  const reponses = d.mails.length - 1;
+  document.getElementById("dt-mails")!.replaceChildren(
+    ...d.mails.map((m, i) => el("li", "", `${i ? "↳ " : ""}${m.deMoi ? "Moi" : nomParticipant(m.auteur)}, ${dateHeure(m.date)}`)),
+  );
+  document.getElementById("dt-question")!.textContent = d.toutLeFil
+    ? `Ce mail et ses réponses forment toute la conversation ${sujet} : retirez-la plutôt de son dossier (×).`
+    : reponses
+      ? `Retirer ce mail et ${reponses === 1 ? "la réponse qu'il a reçue" : `les ${reponses} réponses qu'il a reçues`} de la conversation ${sujet} ?`
+      : `Retirer ce mail de la conversation ${sujet} ?`;
+  for (const id of ["dt-a-classer", "dt-ailleurs", "dt-aide"]) document.getElementById(id)!.hidden = d.toutLeFil;
+  dlgDetacher.showModal();
+}
+
+async function detacherChoisis(ailleurs: boolean): Promise<void> {
+  const d = aDetacher;
+  dlgDetacher.close();
+  if (!d) return;
+  const ids = d.mails.map((m) => m.headerMessageId);
+  let bilan: BilanDetachement;
+  try {
+    bilan = await envoyer<BilanDetachement>({ type: "detacherMails", conversationId: d.conversationId, headerMessageIds: ids });
+  } catch (e) {
+    await alerte(e instanceof Error ? e.message : String(e), "Détacher ce mail");
+    return;
+  }
+  await rechargerApresDetachement();
+  if (bilan.etatsRendus) console.info("Argos : état d'avant rendu après détachement", bilan);
+  if (!ailleurs) return;
+  const dernier = d.mails[d.mails.length - 1];
+  ouvrirClasser(
+    ids,
+    `${d.mails.length === 1 ? "Mail détaché" : `${d.mails.length} mails détachés`} de « ${d.sujet || "(sans objet)"} »`,
+    dernier.deMoi ? "en_attente" : "a_traiter",
+    () => void rechargerApresDetachement(),
+  );
+}
+
+/** Après un détachement : arbre, compteurs et vue redessinés (même si un mail est déplié). */
+async function rechargerApresDetachement(): Promise<void> {
+  await chargerAClasser();
+  afficherArbre();
+  majInfoAClasser();
+  await afficherContenu();
+}
+
+document.getElementById("dt-annuler")?.addEventListener("click", () => dlgDetacher.close());
+document.getElementById("dt-a-classer")?.addEventListener("click", () => void detacherChoisis(false));
+document.getElementById("dt-ailleurs")?.addEventListener("click", () => void detacherChoisis(true));
+dlgDetacher.addEventListener("close", () => (aDetacher = null));
+
 /** Contenu complet d'un mail (texte seul), lu sans quitter l'onglet. */
 async function remplirContenu(headerMessageId: string, zone: HTMLElement): Promise<void> {
   zone.replaceChildren(el("p", "vide", "Chargement…"));
@@ -434,6 +498,14 @@ async function afficherFil(l: LigneConversation, fil: HTMLElement): Promise<void
 
     const ligne = el("div", "fil-ligne");
     ligne.append(b, ouvrir);
+    // Pas sur le premier mail : c'est lui qui ouvre la conversation.
+    if (m !== res.mails[0]) {
+      const detacher = avecIcone(el("button", "fil-ouvrir fil-detacher"), "ciseaux", 14);
+      detacher.title = "Détacher ce mail : il parle d'autre chose";
+      detacher.setAttribute("aria-label", "Détacher ce mail de la conversation");
+      detacher.addEventListener("click", () => void ouvrirDetacher(m.headerMessageId));
+      ligne.append(detacher);
+    }
     li.append(ligne, contenu);
     precedent = m.headerMessageId;
     return li;

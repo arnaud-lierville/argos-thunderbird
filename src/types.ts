@@ -99,6 +99,11 @@ export interface Conversation {
    * à l'annuaire, ses adresses seront collectées à la première consultation.
    */
   contactsVus?: string[];
+  /**
+   * Message-ID détachés de cette conversation (« Détacher ce mail… ») : ils n'y reviennent pas,
+   * et une réponse à l'un d'eux ne la rejoint pas (le fil est coupé à cet endroit).
+   */
+  detaches?: string[];
 }
 
 /** Une adresse vue dans une conversation : combien de mails, et le dernier. */
@@ -224,6 +229,22 @@ export interface Rattachement {
   domaineId: string;
   etat: EtatRattachement;
   etatDepuis: string;
+  /**
+   * Changements d'état faits par le suivi automatique, du plus ancien au plus récent (10 au plus) :
+   * l'état remplacé et le mail qui l'a changé. Détacher ce mail rend l'état d'avant.
+   */
+  suiviAuto?: ChangementSuivi[];
+}
+
+/** Un changement d'état fait par le suivi automatique à l'arrivée d'un mail. */
+export interface ChangementSuivi {
+  /** Mail qui a changé l'état (headerMessageId). */
+  messageId: string;
+  /** État remplacé, et depuis quand il l'était. */
+  etat: EtatRattachement;
+  etatDepuis: string;
+  /** `etatDepuis` posé par ce changement : s'il a changé depuis, l'état a été choisi à la main. */
+  depuis: string;
 }
 
 /** Délai, en jours, au-delà duquel une conversation « En attente » remonte dans Aujourd'hui. */
