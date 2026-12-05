@@ -1453,6 +1453,8 @@ interface ContexteSuggestions {
   /** Dossier ouvert → son domaine. */
   domaineDeDossier: Map<string, string>;
   domaines: Map<string, Domaine>;
+  /** Clé du compte par défaut de Thunderbird (il reçoit de tout : pas de suggestion d'après lui seul). */
+  compteParDefaut?: string;
 }
 
 async function contexteSuggestions(convs: Map<string, Conversation>): Promise<ContexteSuggestions> {
@@ -1491,6 +1493,7 @@ async function contexteSuggestions(convs: Map<string, Conversation>): Promise<Co
     domaines: new Map(domaines.map((d) => [d.id, d])),
     contacts: new Map((await getAll("contacts")).map((c) => [c.email, c])),
     etablissements: new Map((await getAll("etablissements")).map((e) => [e.uai, e.nom])),
+    compteParDefaut: (await listerComptes().catch(() => [])).find((c) => c.parDefaut)?.id,
   };
 }
 
@@ -1563,10 +1566,12 @@ function suggerer(
       force: s.sure || s.score >= SCORE_SUR ? "sure" : "probable",
       source: s.source,
     }));
-  // Rien de mieux : le domaine habituel du compte, « à attribuer plus tard », seulement si ce
-  // compte n'est le compte habituel que d'un domaine (sinon chaque mail proposerait tous ces domaines).
+  // Rien de mieux : le domaine habituel du compte, « à attribuer plus tard », seulement pour un
+  // compte réservé à ce domaine : compte habituel d'un seul domaine (sinon chaque mail les proposerait
+  // tous), et pas le compte par défaut de Thunderbird (il reçoit de tout : chaque mail le proposerait).
   const domainesDuCompte = (compte: string) => [...ctx.domaines.values()].filter((x) => x.compteHabituel === compte).length;
-  for (const d of habituels.filter((x) => domainesDuCompte(x.compteHabituel!) === 1)) {
+  const reserve = (compte: string) => compte !== ctx.compteParDefaut && domainesDuCompte(compte) === 1;
+  for (const d of habituels.filter((x) => reserve(x.compteHabituel!))) {
     if (res.length >= 3 || !d.dossierGeneralId || res.some((r) => ctx.domaineDeDossier.get(r.dossierId) === d.id)) continue;
     const source = { cle: `compte:${d.compteHabituel}`, nom: `compte habituel du domaine ${d.nom}` };
     if (ecartees.has(`${source.cle}>${d.dossierGeneralId}`)) continue;
