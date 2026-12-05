@@ -5433,7 +5433,8 @@ async function ouvrirRegleDemandee(): Promise<void> {
 // Ne répond qu'à ses propres avis : les requêtes de la popup passent aussi par ici,
 // et c'est l'arrière-plan qui doit y répondre (renvoyer undefined = ne pas répondre).
 messenger.runtime.onMessage.addListener((m: Avis) => {
-  if (m?.type === "avis:ficheDemandee") void afficherFicheDemandee().catch(erreur);
+  // Après le premier chargement : un avis arrivé pendant (onglet qu'on vient d'ouvrir) attend.
+  if (m?.type === "avis:ficheDemandee") void premierChargement.then(afficherFicheDemandee).catch(erreur);
   if (m?.type === "avis:mailsArrives") rafraichirBientot();
   // Règles modifiées (ici, dans Options ou par Argos) : « À classer » et ses suggestions sont recalculés.
   if (m?.type === "avis:reglesModifiees") rafraichirBientot(300);
@@ -5445,7 +5446,8 @@ installerInfobulles();
 installerApparence();
 installerCroquis(arbre, contenu);
 definirOuvertureLiens((url) => void envoyer({ type: "ouvrirDansNavigateur", url }).catch(erreur));
-charger()
+const premierChargement = charger();
+premierChargement
   .then(afficherFicheDemandee)
   .then(ouvrirRegleDemandee)
   .catch(erreur);

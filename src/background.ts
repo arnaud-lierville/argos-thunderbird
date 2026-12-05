@@ -3004,8 +3004,11 @@ async function traiter(req: Requete, sender: { tab?: { id: number } }): Promise<
     }
 
     case "prendreFicheDemandee": {
-      const id = ficheDemandee;
+      // « Quoi de neuf » pas encore vu (onglet pas ouvert après la mise à jour) : il passe en premier.
+      const aVoir = (await reglage(CLE_NOUVEAUTES_A_VOIR)) === versionArgos();
+      const id = ficheDemandee ?? (aVoir ? "nouveautes" : undefined);
       ficheDemandee = undefined;
+      if (id === "nouveautes" || aVoir) await remove("reglages", CLE_NOUVEAUTES_A_VOIR);
       return id ?? null;
     }
 
@@ -3542,9 +3545,31 @@ async function noterMiseAJour(precedente: string): Promise<void> {
   });
   await remove("reglages", "majEnAttente");
   console.info(`Argos : mis à jour de ${precedente} en ${versionArgos()}`);
-  // Une fois : l'onglet s'ouvre sur « Quoi de neuf » (même chemin qu'une fiche demandée).
-  // Pas quand la version ne change pas (module temporaire rechargé pendant le débogage).
+  // Une fois : l'onglet s'ouvre sur « Quoi de neuf ». Pas quand la version ne change pas (module
+  // temporaire rechargé pendant le débogage). Retenu dans les réglages : si l'onglet ne peut pas
+  // s'ouvrir maintenant (Thunderbird qui démarre, arrière-plan déchargé ensuite), il s'ouvrira dessus
+  // la prochaine fois.
   if (precedente === versionArgos()) return;
+  await put("reglages", { cle: CLE_NOUVEAUTES_A_VOIR, valeur: versionArgos() });
+  await montrerNouveautes();
+}
+
+const CLE_NOUVEAUTES_A_VOIR = "nouveautesAVoir";
+
+/** Ouvre l'onglet sur « Quoi de neuf », après la création de l'espace et dès qu'une fenêtre existe. */
+async function montrerNouveautes(): Promise<void> {
+  await demarrage;
+  const fenetres: unknown[] = await messenger.windows.getAll({ windowTypes: ["normal"] }).catch(() => []);
+  if (!fenetres.length) {
+    // Thunderbird démarre : on attend sa fenêtre principale.
+    const quandFenetre = (w: { type?: string }) => {
+      if (w.type && w.type !== "normal") return;
+      messenger.windows.onCreated.removeListener(quandFenetre);
+      void montrerNouveautes().catch((e) => console.error("Argos : Quoi de neuf", e));
+    };
+    messenger.windows.onCreated.addListener(quandFenetre);
+    return;
+  }
   ficheDemandee = "nouveautes";
   await ouvrirOnglet();
   await messenger.runtime.sendMessage({ type: "avis:ficheDemandee" } satisfies Avis).catch(() => {});

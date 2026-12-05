@@ -8,6 +8,9 @@ Rubriques : **Ajouté**, **Modifié**, **Corrigé**, **Retiré**, **Données** (
 
 ## [Non publié]
 
+### Corrigé
+- « Quoi de neuf » ne s'ouvrait pas toujours après une mise à jour (Thunderbird qui démarre, onglet pas encore prêt) : il s'ouvre maintenant dès que la fenêtre est là, ou à la prochaine ouverture d'Argos.
+
 ## [1.1.0-rc.1] — 2026-12-05 (manifest 1.0.99.1)
 
 Version de test de la 1.1 : classer plus vite et plus juste, détacher un mail hors sujet, annuler une action. Format des données inchangé (2).
