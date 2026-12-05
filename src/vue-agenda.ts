@@ -137,7 +137,7 @@ export function blocAgendaAujourdhui(ouvrirAgenda: () => void): HTMLElement {
   titre.append(" ", voir);
   bloc.append(titre, el("p", "vide", "Lecture des agendas…"));
   void envoyer<VueAgenda>({ type: "vueAgenda", depuis: jourLocal(0), jours: 2 })
-    .then((vue) => bloc.replaceChildren(titre, ...erreursAgendas(vue), listeParJour(vue, [jourLocal(0), jourLocal(1)], true)))
+    .then((vue) => bloc.replaceChildren(titre, ...erreursAgendas(vue), listeParJour(filtrer(vue), [jourLocal(0), jourLocal(1)], true)))
     .catch((e) => {
       console.error("Argos : agenda", e);
       bloc.replaceChildren(titre, el("p", "conv-erreur", "Agendas illisibles : voir la console."));
@@ -172,7 +172,24 @@ let mode: ModeAgenda = (() => {
 })();
 /** Jour de référence de la période affichée. */
 let reference = jourLocal(0);
-const avecWeekend = () => localStorage.getItem(CLE_WEEKEND) !== "non";
+/** Samedi et dimanche : masqués par défaut (Semaine et Mois). */
+const avecWeekend = () => localStorage.getItem(CLE_WEEKEND) === "oui";
+const estWeekend = (jour: string) => dateDe(jour).getDay() % 6 === 0;
+
+/** Agendas masqués dans l'affichage (filtre de la vue et d'Aujourd'hui) : ils restent lus. */
+const CLE_FILTRE = "argos.agendasFiltres";
+function agendasFiltres(): Set<string> {
+  try {
+    const v = JSON.parse(localStorage.getItem(CLE_FILTRE) ?? "[]");
+    return new Set(Array.isArray(v) ? v.map(String) : []);
+  } catch {
+    return new Set();
+  }
+}
+function filtrer(vue: VueAgenda): VueAgenda {
+  const f = agendasFiltres();
+  return f.size ? { ...vue, evenements: vue.evenements.filter((e) => !f.has(e.agendaId)) } : vue;
+}
 
 const dateDe = (jour: string) => new Date(`${jour}T12:00`);
 const majuscule = (t: string) => t.charAt(0).toUpperCase() + t.slice(1);
@@ -264,13 +281,15 @@ const NOMS_JOURS = ["lun.", "mar.", "mer.", "jeu.", "ven.", "sam.", "dim."];
 
 function grilleMois(vue: VueAgenda, debut: string, jours: number, ref: string, allerAuJour: (j: string) => void): HTMLElement {
   const parId = new Map(vue.agendas.map((a) => [a.id, a]));
-  const liste = Array.from({ length: jours }, (_, i) => jourLocal(i, dateDe(debut)));
+  const weekend = avecWeekend();
+  const liste = Array.from({ length: jours }, (_, i) => jourLocal(i, dateDe(debut))).filter((j) => weekend || !estWeekend(j));
   const evts = parJour(vue.evenements, liste);
   const mois = dateDe(ref).getMonth();
   const aujourdhui = jourLocal(0);
   const grille = el("div", "agenda-mois");
   grille.setAttribute("role", "grid");
-  for (const n of NOMS_JOURS) grille.append(el("div", "agenda-entete", n));
+  grille.style.setProperty("--colonnes", weekend ? "7" : "5");
+  for (const n of weekend ? NOMS_JOURS : NOMS_JOURS.slice(0, 5)) grille.append(el("div", "agenda-entete", n));
   const MAX = 3;
   for (const j of liste) {
     const d = dateDe(j);
@@ -453,7 +472,7 @@ export async function afficherVueAgenda(
   const titre = el("h1", "titre-manuscrit", "Agenda");
   if (!zone.querySelector(".agenda-vue")) zone.replaceChildren(titre, el("p", "vide", "Lecture des agendas…"));
   const per = periode(mode, reference);
-  const vue = await envoyer<VueAgenda>({ type: "vueAgenda", depuis: per.debut, jours: per.jours, forcer });
+  let vue = await envoyer<VueAgenda>({ type: "vueAgenda", depuis: per.debut, jours: per.jours, forcer });
   if (!actions.estAJour()) return;
   if (!vue.agendas.length) {
     const p = el("p", "vide", "Aucun agenda. Ajoutez vos agendas Google dans les Options. ");
@@ -509,7 +528,7 @@ export async function afficherVueAgenda(
     modes.append(b);
   }
   barre.append(nav, el("h2", "agenda-titre", per.titre), modes);
-  if (mode === "semaine") {
+  if (mode === "semaine" || mode === "mois") {
     const we = el("label", "case");
     const cb = el("input");
     cb.type = "checkbox";
@@ -523,20 +542,37 @@ export async function afficherVueAgenda(
   }
   barre.append(bouton("Relire", "Relire les agendas chez Google maintenant", () => void afficherVueAgenda(zone, actions, true)));
 
-  const legende = el("p", "agenda-legende");
+  // Filtre par agenda : un clic masque ou montre ses événements (vue et Aujourd'hui).
+  const filtres = agendasFiltres();
+  const legende = el("div", "agenda-legende");
+  legende.setAttribute("role", "group");
+  legende.setAttribute("aria-label", "Agendas affichés");
   for (const a of vue.agendas.filter((x) => !x.masque)) {
-    const s = el("span", "", a.nom);
+    const affiche = !filtres.has(a.id);
+    const b = el("button", affiche ? "agenda-filtre" : "agenda-filtre eteint", a.nom);
+    b.type = "button";
+    b.setAttribute("aria-pressed", String(affiche));
+    b.title = affiche ? `Masquer « ${a.nom} »` : `Afficher « ${a.nom} »`;
     const p = el("span", "evt-pastille");
     p.style.background = a.couleur;
-    s.prepend(p);
-    legende.append(s);
+    b.prepend(p);
+    b.addEventListener("click", () => {
+      const f = agendasFiltres();
+      if (f.has(a.id)) f.delete(a.id);
+      else f.add(a.id);
+      localStorage.setItem(CLE_FILTRE, JSON.stringify([...f]));
+      actions.redessiner();
+    });
+    legende.append(b);
   }
+  const tout = vue;
+  vue = filtrer(vue);
 
   const jours = Array.from({ length: per.jours }, (_, i) => jourLocal(i, dateDe(per.debut)));
   let corps: HTMLElement;
   if (mode === "mois") corps = grilleMois(vue, per.debut, per.jours, reference, allerAuJour);
   else if (mode === "semaine") {
-    const visibles = avecWeekend() ? jours : jours.filter((j) => dateDe(j).getDay() % 6 !== 0);
+    const visibles = avecWeekend() ? jours : jours.filter((j) => !estWeekend(j));
     corps = grilleHeures(vue, visibles, allerAuJour);
   } else if (mode === "jour") corps = grilleHeures(vue, jours, allerAuJour);
   else corps = listeParJour(vue, jours, false);
@@ -552,7 +588,7 @@ export async function afficherVueAgenda(
     `Lecture seule. ${lus.length ? `Lu chez Google le ${new Date(lus[0]).toLocaleString("fr-FR", { dateStyle: "short", timeStyle: "short" })}` : "Pas encore lu"} ; Google peut mettre quelques heures à refléter un changement. Raccourcis : ← → pour changer de période, T pour aujourd'hui.`,
   );
   const conteneur = el("div", `agenda-vue mode-${mode}`);
-  conteneur.append(barre, legende, ...erreursAgendas(vue), ...horsGarde, corps, note);
+  conteneur.append(barre, ...(tout.agendas.filter((a) => !a.masque).length > 1 ? [legende] : []), ...erreursAgendas(tout), ...horsGarde, corps, note);
   zone.replaceChildren(titre, conteneur);
   installerClavier(zone, aller);
 }
