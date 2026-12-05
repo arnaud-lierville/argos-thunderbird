@@ -1,6 +1,6 @@
 {
   "name": "argos-thunderbird",
-  "version": "1.0.0-rc.10",
+  "version": "1.0.0",
   "private": true,
   "license": "EUPL-1.2",
   "description": "Argos — extension Thunderbird de suivi de dossiers à partir des mails",

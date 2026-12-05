@@ -14,15 +14,19 @@ Rubriques : **Ajouté**, **Modifié**, **Corrigé**, **Retiré**, **Données** (
 - Icône de domaine, facultative : 28 icônes au choix dans le formulaire du domaine (les modèles en proposent une). Elle remplace la pastille de couleur devant le nom du domaine (arbre, popup, bandeau, Aujourd'hui, À classer, en-têtes).
 - Arbre : filtre des dossiers par état (Actifs, + en veille, Tous), gardé d'une session à l'autre ; sans effet pendant une recherche.
 
-### Corrigé
-- Suggestions : « à attribuer plus tard » d'après le compte habituel n'est plus proposé que pour un compte réservé à un domaine : ni le compte par défaut de Thunderbird (il reçoit de tout), ni un compte habituel de plusieurs domaines (chaque mail les proposait tous). Ces domaines gardent la priorité quand une personne ou un établissement les suggère.
-- À classer : un nom de suggestion trop long débordait sur le bord de sa pastille ; il se termine maintenant par « … » (nom complet dans l'infobulle).
-
 ### Modifié
 - Arbre : les dossiers clos sont affichés par défaut (filtre « Tous ») ; « Actifs » ou « + en veille » les masquent.
 
 ### Données
 - Domaine : nouveau champ facultatif `icone`. Format inchangé (2) ; une sauvegarde relue par une version antérieure ignore l'icône.
+
+## [1.0.0] — 2026-12-05
+
+Première version stable : celle de la 1.0.0-rc.10, vérifiée sur Mac et sous Windows, avec deux corrections. Format des données inchangé (2).
+
+### Corrigé
+- Suggestions : « à attribuer plus tard » d'après le compte habituel n'est plus proposé que pour un compte réservé à un domaine : ni le compte par défaut de Thunderbird (il reçoit de tout), ni un compte habituel de plusieurs domaines (chaque mail les proposait tous). Ces domaines gardent la priorité quand une personne ou un établissement les suggère.
+- À classer : un nom de suggestion trop long débordait sur le bord de sa pastille ; il se termine maintenant par « … » (nom complet dans l'infobulle).
 
 ## [1.0.0-rc.10] — 2026-12-04 (manifest 0.99.10)
 
