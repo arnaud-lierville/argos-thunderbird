@@ -3274,7 +3274,8 @@ function ligneAClasser(g: GroupeAClasser): HTMLElement {
       const b = el("button", `suggestion ${s.force}`);
       const p = marqueDomaine(dom);
       const general = d.id === dom.dossierGeneralId; // jamais nommé « Général »
-      b.append(p, document.createTextNode(general ? nomDossier(d.id) : d.nom));
+      // Nom dans son propre élément : c'est lui qui se coupe (« … ») quand la pastille est trop étroite.
+      b.append(p, el("span", "suggestion-nom", general ? nomDossier(d.id) : d.nom));
       b.title = `Classer dans ${general ? nomDossier(d.id) : `${dom.nom} › ${d.nom}`} (${s.raison}${s.force === "probable" ? ", suggestion probable" : ""})`;
       b.addEventListener("click", () => void classerFils([g], d.id, etatParDefaut(g)).catch(erreur));
       const corriger = avecIcone(el("button", "suggestion-ecarter"), "x", 12);
