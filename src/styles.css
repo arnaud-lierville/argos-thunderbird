@@ -654,3 +654,26 @@ div.accueil-modele { cursor: default; }
 .toast-fermer { flex: none; display: inline-flex; padding: 4px; border: 0; background: none; color: inherit; cursor: pointer; opacity: 0.8; }
 @keyframes toast-arrive { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
 @media (prefers-reduced-motion: reduce) { .toast { animation: none; } }
+
+/* Agendas Google (src/vue-agenda.ts) */
+.liste-agendas { list-style: none; margin: 8px 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
+.agenda-option { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.agenda-option .aide { flex-basis: 100%; margin: 0; }
+.ajout-agenda { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.ajout-agenda #agenda-adresse { flex: 1; min-width: 18em; }
+.statut.erreur { color: var(--danger); }
+.agenda-barre { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 8px; }
+.agenda-legende { display: flex; flex-wrap: wrap; gap: 14px; color: var(--gris); }
+.agenda-legende span { display: inline-flex; align-items: center; gap: 6px; }
+.agenda-jour h3 { margin: 18px 0 6px; font-size: 15px; }
+.evenements { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 2px; }
+.evt-ligne { display: flex; align-items: center; gap: 10px; width: 100%; padding: 6px 8px; border: 0; border-radius: var(--rayon); background: none; color: var(--texte); font: inherit; text-align: left; cursor: pointer; }
+.evt-ligne:hover, .evenement.deplie .evt-ligne { background: var(--accent-fond); }
+.evt-heure { flex: none; width: 9em; color: var(--gris); font-variant-numeric: tabular-nums; }
+.evt-pastille { flex: none; display: inline-block; width: 10px; height: 10px; border-radius: 50%; background: var(--gris); }
+.evt-titre { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.evt-agenda { flex: none; color: var(--gris); font-size: 13px; }
+.evt-detail { padding: 4px 8px 10px calc(9em + 36px); }
+.evt-detail p { margin: 2px 0; }
+.evt-description { margin-top: 6px; white-space: pre-wrap; overflow-wrap: anywhere; color: var(--gris); }
+.agenda-aujourdhui h2 .lien { font-size: 13px; font-weight: normal; }

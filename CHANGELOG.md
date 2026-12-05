@@ -8,8 +8,20 @@ Rubriques : **Ajouté**, **Modifié**, **Corrigé**, **Retiré**, **Données** (
 
 ## [Non publié]
 
+### En bref
+- [calendrier] **Agendas Google** : vos agendas, en lecture seule, dans Aujourd'hui et dans une vue « Agenda ».
+
+### Ajouté
+- **Agendas Google en lecture seule** (Options → Agendas) : collez l'« adresse secrète au format iCal » d'un agenda (ou l'adresse publique d'un agenda partagé), avec un nom et une couleur. Aujourd'hui montre les événements du jour et du lendemain ; la vue « Agenda » de l'arbre, 30 jours à la fois (« Plus tôt », « Plus tard »), un clic sur un événement le détaille (lieu, invités, description). Argos ne peut rien modifier dans Google Agenda.
+
 ### Corrigé
 - « Quoi de neuf » ne s'ouvrait pas toujours après une mise à jour (Thunderbird qui démarre, onglet pas encore prêt) : il s'ouvre maintenant dès que la fenêtre est là, ou à la prochaine ouverture d'Argos.
+
+### Confidentialité
+- Nouvelle connexion, **seulement si vous ajoutez un agenda** : lecture de l'agenda sur calendar.google.com (au plus toutes les 30 minutes), qui révèle à Google votre adresse IP et l'heure de lecture. Permission facultative « lire calendar.google.com », demandée au premier agenda, rendue à la suppression du dernier. L'adresse secrète reste sur l'ordinateur : ni dans les sauvegardes exportées, ni dans les copies téléchargées ; un import la garde.
+
+### Données
+- Nouveaux réglages propres à l'ordinateur (hors sauvegardes) : `agendas` (nom, couleur, adresse) et `agendaCache` (dernière lecture : 60 jours avant à 180 jours après). Format inchangé (2).
 
 ## [1.1.0-rc.1] — 2026-12-05 (manifest 1.0.99.1)
 

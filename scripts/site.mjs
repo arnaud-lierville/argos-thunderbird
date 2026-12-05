@@ -143,11 +143,12 @@ const confidentialite = `
   <li>Les sauvegardes sont des fichiers que vous enregistrez où vous voulez.</li>
 </ul>
 <h2>Les seules connexions</h2>
-<p>Trois exceptions, en lecture de données publiques, sans rien envoyer de vous :</p>
+<p>Quelques exceptions, en lecture seule, sans rien envoyer de ce que vous faites dans Argos :</p>
 <ul>
   <li><strong>Annuaire de l'éducation</strong> (data.education.gouv.fr, Licence Ouverte) : la liste des établissements de l'académie, téléchargée au premier lancement puis tous les 30 jours. La recherche se fait sur votre ordinateur.</li>
   <li><strong>Fonds de carte</strong> (OpenFreeMap, données © OpenStreetMap) : quand une carte s'affiche, les tuiles chargées révèlent la zone affichée et votre adresse IP.</li>
   <li><strong>Mises à jour</strong> : Thunderbird consulte chaque jour la liste des versions sur GitHub et télécharge la nouvelle version. La requête révèle votre adresse IP et votre version de Thunderbird.</li>
+  <li><strong>Agendas Google</strong>, seulement si vous en ajoutez (Options → Agendas) : Argos lit chaque agenda depuis calendar.google.com, au plus toutes les 30 minutes, par son adresse iCal (secrète ou publique). Lecture seule : Argos n'a aucun identifiant Google et ne peut rien y modifier. Google voit votre adresse IP et l'heure de lecture. L'adresse secrète reste sur votre ordinateur, hors des sauvegardes exportées ; l'autorisation de lire calendar.google.com est demandée au premier agenda et rendue quand vous supprimez le dernier.</li>
 </ul>
 <h2>Ce site</h2>
 <p>Ce site ne dépose aucun cookie et ne mesure pas l'audience. Le choix d'apparence est gardé dans votre navigateur. Il est hébergé par GitHub Pages, qui peut conserver des journaux techniques (adresse IP).</p>`;

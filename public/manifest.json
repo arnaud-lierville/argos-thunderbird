@@ -26,6 +26,9 @@
     "scripting",
     "menus"
   ],
+  "optional_host_permissions": [
+    "https://calendar.google.com/*"
+  ],
   "options_ui": {
     "page": "options.html",
     "open_in_tab": true

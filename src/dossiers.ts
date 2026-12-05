@@ -35,8 +35,10 @@ import {
   type Detachement,
   type InfosMiseAJour,
   type ActionAnnulable,
+  type AgendaAffiche,
 } from "./messages";
 import { toast } from "./toast";
+import { afficherVueAgenda, blocAgendaAujourdhui, jourLocal } from "./vue-agenda";
 import journalArgos from "../CHANGELOG.md?raw";
 import { notesDepuis, versionLisible } from "./nouveautes";
 import { exporter, nomHorodate, telecharger } from "./sauvegarde";
@@ -106,6 +108,10 @@ const ETABLISSEMENTS = "etablissements";
 const ETAB = "etab:";
 /** « Quoi de neuf » : ouvert une fois après une mise à jour, ou depuis Options. */
 const NOUVEAUTES = "nouveautes";
+/** Agendas Google (lecture seule) : la vue, son premier jour affiché, la liste des agendas. */
+const AGENDA = "agenda";
+let agendaDepuis = "";
+let agendas: AgendaAffiche[] = [];
 let etablissements: Etablissement[] = [];
 let etablissementsMajLe: string | null = null;
 let etabParUai = new Map<string, Etablissement>();
@@ -1205,6 +1211,12 @@ function afficherArbre(): void {
   if (n) acl.append(el("span", "compteur", String(n)));
   acl.addEventListener("click", () => choisir(A_CLASSER));
   items.push(acl);
+  if (agendas.length) {
+    const ag = el("button", selection === AGENDA ? "noeud actif" : "noeud", "Agenda");
+    ag.title = "Vos agendas Google, en lecture seule";
+    ag.addEventListener("click", () => choisir(AGENDA));
+    items.push(ag);
+  }
 
   const dansAnnuaire = selection === ANNUAIRE || selection.startsWith(CONTACT);
   const dansEtabs = selection === ETABLISSEMENTS || selection.startsWith(ETAB);
@@ -1317,6 +1329,7 @@ async function dessinerContenu(): Promise<void> {
       retour: () => choisir(avantOptions),
       premiersPas: () => revoirPremiersPas(),
       nouveautes: () => choisir(NOUVEAUTES),
+      agendasChanges: (liste) => (agendas = liste),
       donneesChangees: async () => {
         [donnees, contacts, comptes] = await Promise.all([
           envoyer<DomainesEtDossiers>({ type: "listerDomainesEtDossiers" }),
@@ -1334,6 +1347,17 @@ async function dessinerContenu(): Promise<void> {
   }
   if (selection === ETABLISSEMENTS) {
     afficherEtablissements();
+    return;
+  }
+  if (selection === AGENDA) {
+    await afficherVueAgenda(contenu, agendaDepuis || jourLocal(0), {
+      deplacer: (depuis) => {
+        agendaDepuis = depuis;
+        void afficherContenu().catch(erreur);
+      },
+      options: () => choisir(OPTIONS),
+      estAJour: () => monTour === tour,
+    });
     return;
   }
   if (selection === NOUVEAUTES) {
@@ -1388,6 +1412,7 @@ async function dessinerContenu(): Promise<void> {
       ...vue.reglesEnPause.map(encartPause),
       ...(vue.classeesParRegle.length ? [encartRegles(vue.classeesParRegle)] : []),
       ...barreComptes(() => void afficherContenu().catch(erreur)),
+      ...(agendas.some((a) => !a.masque) ? [blocAgendaAujourdhui(() => choisir(AGENDA))] : []),
       el("h2", "", `À traiter (${aTraiter.length})`),
       listeConversations(aTraiter, { dossier: true, vide: filtreCompte() ? "Rien à traiter sur ce compte." : "Rien à traiter." }),
       el("h2", "", `Échéances — dans les ${vue.delaiEcheanceJours} jours ou dépassées (${vue.echeances.length})`),
@@ -2913,6 +2938,7 @@ function libelleSelection(id: string): string {
   if (id === ANNUAIRE) return "Annuaire";
   if (id === ETABLISSEMENTS) return "Établissements";
   if (id === NOUVEAUTES) return "Quoi de neuf";
+  if (id === AGENDA) return "Agenda";
   if (id.startsWith(DOMAINE)) return donnees.domaines.find((d) => DOMAINE + d.id === id)?.nom ?? "Domaine";
   if (id.startsWith(CONTACT)) {
     const c = contacts.find((x) => x.email === id.slice(CONTACT.length));
@@ -2955,6 +2981,7 @@ async function charger(): Promise<void> {
   ]);
   definirEtablissements(liste);
   majListePersonnes();
+  agendas = await envoyer<AgendaAffiche[]>({ type: "listerAgendas" }).catch(() => []);
   // Installation neuve (aucun domaine) : l'accueil à la place de la vue Aujourd'hui.
   if (!donnees.domaines.length && selection === "aujourdhui") selection = ACCUEIL;
   afficherArbre();

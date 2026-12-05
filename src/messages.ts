@@ -1,6 +1,7 @@
 // Protocole de messages entre les pages et le script d'arrière-plan.
 // Le script d'arrière-plan est le seul à accéder au stockage.
 
+import type { EvenementAgenda } from "./agenda-commun";
 import type { BilanRegle, PropositionDeRegle, StatSuggestion } from "./apprentissage";
 import type {
   Apparence,
@@ -99,6 +100,13 @@ export type Requete =
   | { type: "detacher"; rattachementId: string }
   /** « Détacher ce mail… » : le mail et les réponses qu'il a reçues dans le fil (rien n'est changé). */
   | { type: "preparerDetachement"; headerMessageId: string }
+  /** Agendas Google en lecture seule (Options → Agendas). L'adresse ne revient jamais entière vers les pages. */
+  | { type: "listerAgendas" }
+  | { type: "ajouterAgenda"; nom: string; url: string; couleur: string }
+  | { type: "modifierAgenda"; id: string; nom?: string; couleur?: string; masque?: boolean }
+  | { type: "supprimerAgenda"; id: string }
+  /** Événements des agendas visibles, de `depuis` (AAAA-MM-JJ) sur `jours` jours ; `forcer` : relire Google. */
+  | { type: "vueAgenda"; depuis: string; jours: number; forcer?: boolean }
   /** Toast « Annuler » : défait l'action dont la réponse portait ce jeton (une fois, quelques minutes). */
   | { type: "annuler"; jeton: string }
   /** Retire ces mails de leur conversation ; ils n'y reviennent pas. */
@@ -559,6 +567,27 @@ export interface BilanClassement {
   erreurs: number;
   /** Jeton pour « Annuler » (requête `annuler`). */
   annulation?: string;
+}
+
+/** Un agenda tel que les pages le voient : jamais l'adresse secrète entière. */
+export interface AgendaAffiche {
+  id: string;
+  nom: string;
+  couleur: string;
+  masque: boolean;
+  /** « …/basic.ics » : la fin de l'adresse, pour la reconnaître. */
+  adresseCourte: string;
+  /** Adresse secrète (« private-… ») ou publique. */
+  secret: boolean;
+  /** Dernière lecture réussie. */
+  lu?: string;
+  /** Dernière erreur de lecture, en clair. */
+  erreur?: string;
+}
+
+export interface VueAgenda {
+  agendas: AgendaAffiche[];
+  evenements: EvenementAgenda[];
 }
 
 /** Réponse de changerEtat, deplacer, detacher : de quoi annuler, et la conversation concernée. */

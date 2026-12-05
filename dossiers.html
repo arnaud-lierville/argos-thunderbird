@@ -27,7 +27,7 @@
         <li data-groupe="demarrage"><span class="sommaire-groupe">Démarrage</span>
           <ul><li><a href="#t-premiers-pas">Premiers pas</a></li><li><a href="#t-apparence">Apparence</a></li></ul></li>
         <li data-groupe="suivi"><span class="sommaire-groupe">Suivi des mails</span>
-          <ul><li><a href="#t-comptes">Comptes</a></li><li><a href="#t-a-classer">À classer</a></li><li><a href="#t-regles">Règles</a></li><li><a href="#t-relance">Relances</a></li><li><a href="#t-echeance">Échéances</a></li></ul></li>
+          <ul><li><a href="#t-comptes">Comptes</a></li><li><a href="#t-a-classer">À classer</a></li><li><a href="#t-regles">Règles</a></li><li><a href="#t-relance">Relances</a></li><li><a href="#t-echeance">Échéances</a></li><li><a href="#t-agendas">Agendas</a></li></ul></li>
         <li data-groupe="annuaire"><span class="sommaire-groupe">Annuaire</span>
           <ul><li><a href="#t-annuaire">Diffusion large</a></li></ul></li>
         <li data-groupe="donnees"><span class="sommaire-groupe">Données</span>
@@ -116,6 +116,23 @@
             <span>jours</span>
             <span id="statut-echeance" class="statut" aria-live="polite"></span>
           </div>
+        </section>
+        <section class="carte-options large" aria-labelledby="t-agendas" data-icone="calendrier">
+          <h3 id="t-agendas">Agendas Google</h3>
+          <p>Vos agendas Google, affichés dans Aujourd'hui et dans la vue « Agenda », <strong>en lecture seule</strong> : Argos ne peut rien y modifier. Il les relit au plus toutes les 30 minutes, depuis calendar.google.com (Google voit alors votre adresse IP).</p>
+          <details class="aide-options">
+            <summary>Où trouver l'adresse ?</summary>
+            <p>Dans Google Agenda sur le web : roue dentée → Paramètres → cliquez sur votre agenda à gauche → « Intégrer l'agenda » → <strong>Adresse secrète au format iCal</strong> (ou « Adresse publique au format iCal » pour un agenda public). Copiez-la, puis collez-la ci-dessous.</p>
+            <p>L'adresse secrète donne accès à votre agenda : Argos la garde sur cet ordinateur, hors des sauvegardes exportées (à recoller sur un autre ordinateur). Si elle a fuité, « Réinitialiser » dans Google Agenda la rend inutilisable.</p>
+          </details>
+          <ul id="liste-agendas" class="liste-agendas"></ul>
+          <div class="ajout-agenda">
+            <input id="agenda-couleur" type="color" title="Couleur" aria-label="Couleur">
+            <input id="agenda-nom" placeholder="Nom (ex. Perso)" aria-label="Nom de l'agenda" autocomplete="off">
+            <input id="agenda-adresse" type="url" placeholder="https://calendar.google.com/calendar/ical/…/basic.ics" aria-label="Adresse iCal" autocomplete="off" spellcheck="false">
+            <button id="agenda-ajouter" type="button" class="secondaire">Ajouter</button>
+          </div>
+          <span id="statut-agendas" class="statut" aria-live="polite"></span>
         </section>
         </div>
       </div>
