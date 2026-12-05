@@ -8,6 +8,14 @@ Rubriques : **Ajouté**, **Modifié**, **Corrigé**, **Retiré**, **Données** (
 
 ## [Non publié]
 
+## [1.0.0] — 2026-12-05
+
+Première version stable : celle de la 1.0.0-rc.10, vérifiée sur Mac et sous Windows, avec deux corrections. Format des données inchangé (2).
+
+### Corrigé
+- Suggestions : « à attribuer plus tard » d'après le compte habituel n'est plus proposé que pour un compte réservé à un domaine : ni le compte par défaut de Thunderbird (il reçoit de tout), ni un compte habituel de plusieurs domaines (chaque mail les proposait tous). Ces domaines gardent la priorité quand une personne ou un établissement les suggère.
+- À classer : un nom de suggestion trop long débordait sur le bord de sa pastille ; il se termine maintenant par « … » (nom complet dans l'infobulle).
+
 ## [1.0.0-rc.10] — 2026-12-04 (manifest 0.99.10)
 
 Règles de classement, suggestions plus sûres et corrigeables, site de présentation, licence EUPL 1.2. Format des données inchangé (2).
