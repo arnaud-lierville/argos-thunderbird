@@ -247,6 +247,7 @@
 [data-theme="croquis"] .contenu h2 { text-transform: none; letter-spacing: 0; font-size: 15px; color: var(--texte); }
 [data-theme="croquis"] .titre-manuscrit, [data-theme="croquis"] .surtitre,
 [data-theme="croquis"] .noeud.domaine, [data-theme="croquis"] .noeud .compteur { font-family: var(--police-main); font-weight: 700; }
+[data-theme="croquis"] .nouveautes-entete h2 { font-family: var(--police-main); font-size: 32px; }
 [data-theme="croquis"] .contenu .titre-manuscrit { font-size: 36px; line-height: 1.1; }
 [data-theme="croquis"] .surtitre, [data-theme="croquis"] .noeud.domaine { font-size: 21px; line-height: 1.1; text-transform: none; letter-spacing: 0; }
 [data-theme="croquis"] .noeud .compteur { font-size: 16px; }
@@ -256,7 +257,7 @@
 [data-theme="croquis"] :nth-child(3n + 2) { --cadre: var(--trait-2); --cadre-carte: var(--carte-2); --cadre-actif: var(--accent-2); --cadre-danger: var(--danger-2); }
 [data-theme="croquis"] :nth-child(3n) { --cadre: var(--trait-3); --cadre-carte: var(--carte-3); --cadre-actif: var(--accent-3); --cadre-danger: var(--danger-3); }
 :root[data-theme="croquis"] :is(input:not([type="checkbox"], [type="radio"], [type="color"], [type="file"]), select, textarea, .secondaire, .danger, .segments, .md-rendu, .fil-contenu),
-:root[data-theme="croquis"] :is(.convs, .champs, .resume, .docs-liste, .doc-tuile, .carte-options, .echeances li, .cl-liste, .dialogue, .accueil-theme, .accueil-modele, .accueil-atouts li, .accueil-recap li, .accueil-apercu-conv, .apparence, .resultats-recherche) {
+:root[data-theme="croquis"] :is(.convs, .champs, .resume, .docs-liste, .doc-tuile, .carte-options, .echeances li, .cl-liste, .dialogue, .accueil-theme, .accueil-modele, .accueil-atouts li, .accueil-recap li, .accueil-apercu-conv, .apparence, .resultats-recherche, .nouveautes-cartes li) {
   border: 2px solid transparent;
   border-radius: 9px;
   border-image: var(--cadre) 18 / 9px / 2px stretch;
