@@ -21,6 +21,7 @@ Rubriques : **Ajouté**, **Modifié**, **Corrigé**, **Retiré**, **Données** (
 - Fenêtre de rattachement : « Toujours classer ainsi… » après un rattachement ouvre une règle pré-remplie dans l'onglet Argos.
 
 ### Corrigé
+- Suggestions : « à attribuer plus tard » d'après le compte habituel n'est plus proposé quand plusieurs domaines ont ce même compte habituel (chaque mail proposait tous ces domaines). Ces domaines gardent la priorité quand une personne ou un établissement les suggère.
 - À classer : un nom de suggestion trop long débordait sur le bord de sa pastille ; il se termine maintenant par « … » (nom complet dans l'infobulle).
 
 ### Modifié

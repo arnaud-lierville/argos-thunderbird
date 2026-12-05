@@ -1733,8 +1733,10 @@ function suggerer(
       force: s.sure || s.score >= SCORE_SUR ? "sure" : "probable",
       source: s.source,
     }));
-  // Rien de mieux : le domaine habituel du compte, « à attribuer plus tard ».
-  for (const d of habituels) {
+  // Rien de mieux : le domaine habituel du compte, « à attribuer plus tard », seulement si ce
+  // compte n'est le compte habituel que d'un domaine (sinon chaque mail proposerait tous ces domaines).
+  const domainesDuCompte = (compte: string) => [...ctx.domaines.values()].filter((x) => x.compteHabituel === compte).length;
+  for (const d of habituels.filter((x) => domainesDuCompte(x.compteHabituel!) === 1)) {
     if (res.length >= 3 || !d.dossierGeneralId || res.some((r) => ctx.domaineDeDossier.get(r.dossierId) === d.id)) continue;
     const source = { cle: `compte:${d.compteHabituel}`, nom: `compte habituel du domaine ${d.nom}` };
     if (ecartees.has(`${source.cle}>${d.dossierGeneralId}`)) continue;
