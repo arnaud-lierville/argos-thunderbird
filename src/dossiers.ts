@@ -34,7 +34,9 @@ import {
   type BilanDetachement,
   type Detachement,
   type InfosMiseAJour,
+  type ActionAnnulable,
 } from "./messages";
+import { toast } from "./toast";
 import journalArgos from "../CHANGELOG.md?raw";
 import { notesDepuis, versionLisible } from "./nouveautes";
 import { exporter, nomHorodate, telecharger } from "./sauvegarde";
@@ -493,20 +495,31 @@ async function detacherChoisis(ailleurs: boolean): Promise<void> {
     await alerte(e instanceof Error ? e.message : String(e), "Détacher ce mail");
     return;
   }
-  await rechargerApresDetachement();
-  if (bilan.etatsRendus) console.info("Argos : état d'avant rendu après détachement", bilan);
+  await toutRedessiner();
+  const quoi = `${d.mails.length === 1 ? "1 mail détaché" : `${d.mails.length} mails détachés`} de « ${d.sujet || "(sans objet)"} »`;
+  const rendu = bilan.etatRendu ? ` État d'avant rendu : ${ETATS_RATTACHEMENT.find((e) => e.id === bilan.etatRendu)?.label}.` : "";
+  toast({
+    message: `${quoi}. ${d.mails.length === 1 ? "Il attend" : "Ils attendent"} dans À classer.${rendu}`,
+    icone: "ciseaux",
+    annulations: [bilan.annulation],
+    apresAnnulation: toutRedessiner,
+  });
   if (!ailleurs) return;
   const dernier = d.mails[d.mails.length - 1];
-  ouvrirClasser(
-    ids,
-    `${d.mails.length === 1 ? "Mail détaché" : `${d.mails.length} mails détachés`} de « ${d.sujet || "(sans objet)"} »`,
-    dernier.deMoi ? "en_attente" : "a_traiter",
-    () => void rechargerApresDetachement(),
-  );
+  ouvrirClasser(ids, `${quoi.charAt(0).toUpperCase()}${quoi.slice(1)}`, dernier.deMoi ? "en_attente" : "a_traiter", (b, dossierId) => {
+    // Un seul toast pour les deux étapes ; « Annuler » défait le classement puis le détachement.
+    toast({
+      message: `${quoi} et classé${d.mails.length > 1 ? "s" : ""} dans ${nomDossier(dossierId)}.${rendu}`,
+      icone: "ciseaux",
+      annulations: [b.annulation, bilan.annulation],
+      apresAnnulation: toutRedessiner,
+    });
+    void toutRedessiner();
+  });
 }
 
-/** Après un détachement : arbre, compteurs et vue redessinés (même si un mail est déplié). */
-async function rechargerApresDetachement(): Promise<void> {
+/** Après un détachement ou une annulation : arbre, compteurs et vue redessinés (même si un mail est déplié). */
+async function toutRedessiner(): Promise<void> {
   await chargerAClasser();
   afficherArbre();
   majInfoAClasser();
@@ -694,9 +707,16 @@ async function afficherFil(l: LigneConversation, fil: HTMLElement): Promise<void
   fil.replaceChildren(ol);
 }
 
+/** « « Objet » » pour les toasts. */
+function sujetCite(l: LigneConversation): string {
+  return `Conversation « ${l.conversation.sujet || "(sans objet)"} »`;
+}
+
 async function changerEtat(l: LigneConversation, etat: EtatRattachement, bouton: HTMLElement): Promise<void> {
   if (etat === l.etat) return;
-  await envoyer({ type: "changerEtat", rattachementId: l.id, etat });
+  const res = await envoyer<ActionAnnulable>({ type: "changerEtat", rattachementId: l.id, etat });
+  const libelle = ETATS_RATTACHEMENT.find((e) => e.id === etat)?.label ?? etat;
+  toast({ message: `${sujetCite(l)} : ${libelle}.`, icone: etat === "fait" ? "coche" : "drapeau", annulations: [res?.annulation], apresAnnulation: toutRedessiner });
   // Croquis : la coche se trace avant que la ligne ne soit redessinée (ou ne quitte la vue).
   if (etat === "fait") await tracerCoche(bouton);
   await afficherContenu();
@@ -708,7 +728,8 @@ async function detacher(l: LigneConversation, nomCible: string): Promise<void> {
     ok: "Retirer",
   });
   if (!ok) return;
-  await envoyer({ type: "detacher", rattachementId: l.id });
+  const res = await envoyer<ActionAnnulable | null>({ type: "detacher", rattachementId: l.id });
+  toast({ message: `${sujetCite(l)} retirée de ${nomCible}.`, icone: "x", annulations: [res?.annulation], apresAnnulation: toutRedessiner });
   await afficherContenu();
 }
 
@@ -3488,9 +3509,19 @@ function proposerRegle(fils: GroupeAClasser[], dossierId: string, etat: EtatRatt
 
 function annoncerClassement(b: BilanClassement, dossierId: string): void {
   const n = b.conversations;
-  avisAClasser =
-    (n === 1 ? `1 conversation classée dans ${nomDossier(dossierId)}.` : `${n} conversations classées dans ${nomDossier(dossierId)}.`) +
-    (b.erreurs ? ` ${b.erreurs} mail(s) introuvable(s) ou en erreur : voir la console.` : "");
+  toast({
+    message:
+      (n === 1 ? `1 conversation classée dans ${nomDossier(dossierId)}.` : `${n} conversations classées dans ${nomDossier(dossierId)}.`) +
+      (b.erreurs ? ` ${b.erreurs} mail(s) introuvable(s) ou en erreur : voir la console.` : ""),
+    icone: "dossier",
+    annulations: [b.annulation],
+    apresAnnulation: toutRedessiner,
+  });
+}
+
+function annoncerDeplacement(l: LigneConversation, dossierId: string, res: ActionAnnulable | undefined): void {
+  const de = l.dossier ? ` de ${nomDossier(l.dossier.id)}` : "";
+  toast({ message: `${sujetCite(l)} déplacée${de} vers ${nomDossier(dossierId)}.`, icone: "droite", annulations: [res?.annulation], apresAnnulation: toutRedessiner });
 }
 
 /** Suggestions affichées pour ces fils, « source>dossierId » (journal des classements). */
@@ -4252,7 +4283,8 @@ function afficherChoixDeplacer(): void {
 }
 
 async function deplacerVers(l: LigneConversation, dossierId: string): Promise<void> {
-  await envoyer({ type: "deplacer", rattachementId: l.id, dossierId });
+  const res = await envoyer<ActionAnnulable>({ type: "deplacer", rattachementId: l.id, dossierId });
+  annoncerDeplacement(l, dossierId, res);
   dlgDeplacer.close();
   aDeplacer = null;
   await afficherContenu();
@@ -4334,7 +4366,10 @@ document.getElementById("cl-nouveau")?.addEventListener("click", () => {
   ouvrirNouveau({
     domaineId: l.domaineId,
     nom,
-    apres: (d) => envoyer({ type: "deplacer", rattachementId: l.id, dossierId: d.id }),
+    apres: async (d) => {
+      donnees.dossiers.push(d); // pour le nom dans le toast, avant le rechargement
+      annoncerDeplacement(l, d.id, await envoyer<ActionAnnulable>({ type: "deplacer", rattachementId: l.id, dossierId: d.id }));
+    },
   });
 });
 dlgDeplacer.addEventListener("close", () => {

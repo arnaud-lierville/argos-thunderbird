@@ -99,6 +99,8 @@ export type Requete =
   | { type: "detacher"; rattachementId: string }
   /** « Détacher ce mail… » : le mail et les réponses qu'il a reçues dans le fil (rien n'est changé). */
   | { type: "preparerDetachement"; headerMessageId: string }
+  /** Toast « Annuler » : défait l'action dont la réponse portait ce jeton (une fois, quelques minutes). */
+  | { type: "annuler"; jeton: string }
   /** Retire ces mails de leur conversation ; ils n'y reviennent pas. */
   | { type: "detacherMails"; conversationId: string; headerMessageIds: string[] }
   | { type: "filDeConversation"; conversationId: string }
@@ -177,8 +179,10 @@ export interface Detachement {
 /** Résultat d'un détachement. */
 export interface BilanDetachement {
   mails: number;
-  /** Rattachements dont l'état d'avant ces mails a été rendu. */
+  /** Rattachements dont l'état d'avant ces mails a été rendu, et cet état (le premier). */
   etatsRendus: number;
+  etatRendu?: EtatRattachement;
+  annulation?: string;
 }
 
 /** Une suggestion prête à afficher hors d'« À classer » (bandeau, popup). */
@@ -553,6 +557,18 @@ export interface VueAClasser {
 export interface BilanClassement {
   conversations: number;
   erreurs: number;
+  /** Jeton pour « Annuler » (requête `annuler`). */
+  annulation?: string;
+}
+
+/** Réponse de changerEtat, deplacer, detacher : de quoi annuler, et la conversation concernée. */
+export interface ActionAnnulable {
+  annulation?: string;
+}
+
+export interface ResultatAnnulation {
+  ok: boolean;
+  message: string;
 }
 
 export interface LigneEcheance {

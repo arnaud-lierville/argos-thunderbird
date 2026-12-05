@@ -14,6 +14,7 @@ Rubriques : **Ajouté**, **Modifié**, **Corrigé**, **Retiré**, **Données** (
 - [drapeau] **Classer depuis le mail** : le bandeau propose le dossier probable, la fenêtre montre aussi vos dossiers récents.
 - [palette] **Icônes de domaine** : 28 au choix, à la place de la pastille de couleur.
 - [liste] **Arbre filtré** : dossiers actifs, en veille ou tous.
+- [actualiser] **Annuler** : un message confirme chaque action sur une conversation, avec « Annuler ».
 - [cadeau] **Quoi de neuf** : cet écran, après chaque mise à jour.
 
 ### Ajouté
@@ -27,6 +28,7 @@ Rubriques : **Ajouté**, **Modifié**, **Corrigé**, **Retiré**, **Données** (
 - Mise en pause : une règle « Classer automatiquement » dont 2 conversations ont été déplacées ou retirées dans les 7 jours après leur classement se met en pause ; Aujourd'hui le signale (« Revoir la règle… »). Sortir une conversation du dossier « à attribuer plus tard » n'est pas une erreur.
 - Bilan (Options → Règles) : pour chaque règle, classements, suggestions suivies, corrections, dernière utilisation, « inutilisée depuis 90 jours » ; pour chaque sorte de suggestion, affichées, suivies, refusées.
 - Fenêtre de rattachement : « Toujours classer ainsi… » après un rattachement ouvre une règle pré-remplie dans l'onglet Argos.
+- Toasts : après un changement d'état, un retrait (×), un déplacement, un classement ou un détachement, un message en bas à droite de l'onglet dit ce qui vient d'être fait, avec « Annuler » (tant que rien d'autre n'a touché ces conversations). Un détachement fait depuis le bandeau s'y annonce de même.
 - « Quoi de neuf » : après une mise à jour, l'onglet Argos s'ouvre une fois sur les nouveautés des versions installées depuis la précédente, en quelques cartes, avec des confettis (sauf si le système demande moins d'animations) et une phrase sur vos données (intactes ou converties, copie faite avant). Tout le détail reste dépliable. Notes intégrées à l'extension : rien n'est téléchargé. À revoir dans Options → Version et mises à jour.
 - Détacher un mail de sa conversation, quand quelqu'un a répondu à un vieux mail pour parler d'autre chose : « Détacher ce mail… » dans le bandeau, ou les ciseaux d'un mail dans le fil de la fiche. Les réponses que ce mail a reçues partent avec lui (la confirmation les liste). Ensuite, « Détacher et classer ailleurs… » ou « Détacher (à classer plus tard) » : ils restent dans « À classer », en tête et marqués « Détaché », même anciens ou rangés hors de la boîte de réception, jusqu'à ce qu'ils soient classés ou écartés. Les réponses à venir ne rejoignent plus l'ancienne conversation ; si ces mails en avaient changé l'état, elle reprend celui d'avant (pour les mails arrivés après cette mise à jour), sauf s'il a été choisi à la main depuis. Les mails ne sont pas modifiés.
 

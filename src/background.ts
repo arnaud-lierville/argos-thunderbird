@@ -42,7 +42,9 @@ import type {
   VueAujourdhui,
   LigneEcheance,
   BilanClassement,
+  ActionAnnulable,
   BilanDetachement,
+  ResultatAnnulation,
   Detachement,
   GroupeAClasser,
   MailAClasser,
@@ -83,6 +85,7 @@ import {
   idDeListe,
   inutilisee,
   marquerCorrection,
+  demarquerCorrection,
   promotionsAProposer,
   propositionsDeRegles,
   reglesAPauser,
@@ -500,6 +503,116 @@ async function parentDansLeFil(m: EnteteMail, ids: Set<string>): Promise<string 
 }
 
 // ---------------------------------------------------------------------------
+// Annuler (toasts de l'onglet) : photo des conversations touchées avant et après une action ;
+// « Annuler » remet la photo d'avant, seulement si rien n'a changé depuis (nouveau mail, autre action).
+// Gardé en mémoire quelques minutes : l'arrière-plan peut être déchargé, l'annulation est alors refusée.
+// ---------------------------------------------------------------------------
+
+interface PhotoConversation {
+  conv?: Conversation;
+  ratts: Rattachement[];
+}
+type Photo = Map<string, PhotoConversation>;
+
+async function photographier(conversationIds: Iterable<string>): Promise<Photo> {
+  const photo: Photo = new Map();
+  for (const id of new Set(conversationIds)) {
+    photo.set(id, { conv: await get("conversations", id), ratts: await getByIndex("rattachements", "conversationId", id) });
+  }
+  return photo;
+}
+
+/** Ce qui compte pour savoir si « rien n'a changé » (pas les interlocuteurs, recomptés à la consultation). */
+function signaturePhoto(photo: Photo): string {
+  return JSON.stringify(
+    [...photo.entries()]
+      .sort(([a], [b]) => a.localeCompare(b))
+      .map(([id, { conv, ratts }]) => [
+        id,
+        conv ? [conv.messageIds, conv.detaches ?? []] : null,
+        ratts.map((r) => [r.id, r.dossierId, r.etat, r.etatDepuis]).sort((a, b) => String(a[0]).localeCompare(String(b[0]))),
+      ]),
+  );
+}
+
+async function remettrePhoto(photo: Photo): Promise<void> {
+  for (const [id, { conv, ratts }] of photo) {
+    for (const r of await getByIndex("rattachements", "conversationId", id)) {
+      if (!ratts.some((x) => x.id === r.id)) await remove("rattachements", r.id);
+    }
+    if (conv) await put("conversations", conv);
+    else await remove("conversations", id);
+    for (const r of ratts) await put("rattachements", r);
+  }
+}
+
+interface SuitesAnnulation {
+  /** Corrections notées (apprentissage) à oublier. */
+  corrections?: { conversationId: string; dossierId: string }[];
+  /** Règles mises en pause par l'action, à réactiver. */
+  reglesPausees?: string[];
+  /** Classements notés au journal depuis cette date, pour ces conversations, à retirer. */
+  classementsDepuis?: string;
+  /** Mails détachés à classer : à remettre tels quels (valeur) ou à retirer (null). */
+  detachesAClasser?: Record<string, DetachesAClasser[string] | null>;
+}
+
+const DUREE_ANNULATION_MS = 5 * 60 * 1000;
+const annulations = new Map<string, { expire: number; annuler: () => Promise<ResultatAnnulation> }>();
+
+/** Enregistre de quoi défaire une action ; renvoie le jeton que la page passera à « annuler ». */
+function annulable(avant: Photo, apres: Photo, suites: SuitesAnnulation = {}): string {
+  const maintenant = Date.now();
+  for (const [j, a] of annulations) if (a.expire < maintenant) annulations.delete(j);
+  const jeton = newId();
+  const attendu = signaturePhoto(apres);
+  annulations.set(jeton, {
+    expire: maintenant + DUREE_ANNULATION_MS,
+    annuler: async () => {
+      if (signaturePhoto(await photographier(apres.keys())) !== attendu) {
+        return { ok: false, message: "Rien n'a été annulé : ces conversations ont changé depuis (nouveau mail ou autre action)." };
+      }
+      await remettrePhoto(avant);
+      const ids = new Set(avant.keys());
+      if (suites.corrections?.length || suites.classementsDepuis) {
+        await modifierJournal((j) => {
+          for (const c of suites.corrections ?? []) demarquerCorrection(j, c.conversationId, c.dossierId);
+          if (suites.classementsDepuis) {
+            const depuis = suites.classementsDepuis;
+            for (let i = j.length - 1; i >= 0; i--) {
+              const e = j[i];
+              if (e.type === "classement" && e.le >= depuis && e.conversationId && ids.has(e.conversationId)) j.splice(i, 1);
+            }
+          }
+        }).catch(console.warn);
+      }
+      if (suites.reglesPausees?.length) {
+        const regles = await lireRegles();
+        for (const r of regles) {
+          if (!suites.reglesPausees.includes(r.id)) continue;
+          r.active = true;
+          delete r.pauseAuto;
+        }
+        await ecrireRegles(regles);
+        reglesModifiees();
+      }
+      if (suites.detachesAClasser) {
+        const d = await lireDetachesAClasser();
+        for (const [id, v] of Object.entries(suites.detachesAClasser)) {
+          if (v) d[id] = v;
+          else delete d[id];
+        }
+        await ecrireDetachesAClasser(d);
+      }
+      annoncerMailsArrives();
+      rafraichirBandeaux();
+      return { ok: true, message: "C'est annulé." };
+    },
+  });
+  return jeton;
+}
+
+// ---------------------------------------------------------------------------
 // Détacher un mail de sa conversation (quelqu'un a répondu à un vieux mail pour parler d'autre chose)
 // ---------------------------------------------------------------------------
 
@@ -569,6 +682,7 @@ async function detacherMails(conversationId: string, headerMessageIds: string[])
   await ecrireDetachesAClasser(aClasser);
 
   let etatsRendus = 0;
+  let etatRendu: Rattachement["etat"] | undefined;
   for (const r of await getByIndex("rattachements", "conversationId", conv.id)) {
     const apres = etatApresDetachement(r, partants);
     if (!apres.change) continue;
@@ -577,10 +691,13 @@ async function detacherMails(conversationId: string, headerMessageIds: string[])
     if (apres.suiviAuto.length) r.suiviAuto = apres.suiviAuto;
     else delete r.suiviAuto;
     await put("rattachements", r);
-    if (apres.rendu) etatsRendus++;
+    if (apres.rendu) {
+      etatsRendus++;
+      etatRendu ??= apres.etat;
+    }
   }
   console.info(`Argos : ${partants.size} mail(s) détaché(s) de « ${conv.sujet} »`);
-  return { mails: partants.size, etatsRendus };
+  return { mails: partants.size, etatsRendus, ...(etatRendu ? { etatRendu } : {}) };
 }
 
 /** Les mails d'une conversation, du plus ancien au plus récent. */
@@ -1470,22 +1587,25 @@ async function noterClassements(
  * 7 jours, c'est une correction. Sortir du dossier Général n'en est pas une (c'est l'attribuer).
  * Une règle « classer » qui s'est trompée SEUIL_PAUSE fois est mise en pause.
  */
-async function noterCorrection(r: Rattachement): Promise<void> {
+/** Renvoie ce qu'une annulation devra défaire : la correction notée, les règles mises en pause. */
+async function noterCorrection(r: Rattachement): Promise<{ marquee: boolean; pausees: string[] }> {
   try {
     const dom = await get("domaines", r.domaineId);
-    if (dom?.dossierGeneralId === r.dossierId) return;
+    if (dom?.dossierGeneralId === r.dossierId) return { marquee: false, pausees: [] };
     let marquee = false;
     await modifierJournal((j) => (marquee = !!marquerCorrection(j, r.conversationId, r.dossierId)));
-    if (marquee) await verifierPauses();
+    return { marquee, pausees: marquee ? await verifierPauses() : [] };
   } catch (e) {
     console.warn("Argos : correction au journal", e);
+    return { marquee: false, pausees: [] };
   }
 }
 
-async function verifierPauses(): Promise<void> {
+/** Met en pause les règles qui se sont trop trompées ; renvoie leurs identifiants. */
+async function verifierPauses(): Promise<string[]> {
   const regles = await lireRegles();
   const aPauser = reglesAPauser(regles, await lireJournal());
-  if (!aPauser.length) return;
+  if (!aPauser.length) return [];
   const le = new Date().toISOString();
   for (const { regle, corrections } of aPauser) {
     regle.active = false;
@@ -1494,6 +1614,7 @@ async function verifierPauses(): Promise<void> {
   }
   await ecrireRegles(regles);
   reglesModifiees();
+  return aPauser.map((x) => x.regle.id);
 }
 
 async function lireReponsesPropositions(): Promise<Record<string, ReponseProposition>> {
@@ -2169,6 +2290,15 @@ async function classer(headerMessageIds: string[], dossierId: string, etat: Ratt
     .sort((a, b) => new Date(a.date).getTime() - new Date(b.date).getTime());
   const conversations = new Map<string, EnteteMail[]>();
   let erreurs = headerMessageIds.length - trouves.length;
+  // Pour « Annuler » : les conversations existantes de ces mails, et la liste des détachés à classer.
+  const debut = new Date().toISOString();
+  const existantes = new Set<string>();
+  for (const m of trouves) {
+    const c = await conversationDuMail(m.id).catch(() => undefined);
+    if (c) existantes.add(c.id);
+  }
+  const avant = await photographier(existantes);
+  const detachesAvant = await lireDetachesAClasser();
   for (const m of trouves) {
     try {
       const id = (await rattacherMail(m.id, d, etat)).conversationId;
@@ -2182,7 +2312,11 @@ async function classer(headerMessageIds: string[], dossierId: string, etat: Ratt
   // Un mail classé n'a plus à être retenu comme écarté.
   const ecartes = await lireEcartes();
   if (headerMessageIds.some((id) => id in ecartes)) await ecarter(headerMessageIds, false);
-  return { conversations: conversations.size, erreurs };
+  if (!conversations.size) return { conversations: 0, erreurs };
+  for (const id of conversations.keys()) if (!avant.has(id)) avant.set(id, { ratts: [] });
+  const detaches = Object.fromEntries(headerMessageIds.filter((id) => id in detachesAvant).map((id) => [id, detachesAvant[id]]));
+  const annulation = annulable(avant, await photographier(avant.keys()), { classementsDepuis: debut, detachesAClasser: detaches });
+  return { conversations: conversations.size, erreurs, annulation };
 }
 
 // ---------------------------------------------------------------------------
@@ -2551,29 +2685,40 @@ async function traiter(req: Requete, sender: { tab?: { id: number } }): Promise<
       const r = await get("rattachements", req.rattachementId);
       const d = await get("dossiers", req.dossierId);
       if (!r || !d) throw new Error("Rattachement ou dossier introuvable");
+      const avant = await photographier([r.conversationId]);
       const autres = await getByIndex("rattachements", "conversationId", r.conversationId);
       const deja = autres.find((x) => x.id !== r.id && x.dossierId === d.id);
-      if (r.dossierId !== d.id) await noterCorrection(r);
+      const correction = r.dossierId !== d.id ? await noterCorrection(r) : { marquee: false, pausees: [] };
+      const suites: SuitesAnnulation = {
+        ...(correction.marquee ? { corrections: [{ conversationId: r.conversationId, dossierId: r.dossierId }] } : {}),
+        reglesPausees: correction.pausees,
+      };
       if (deja) {
         // La conversation est déjà dans ce dossier : on garde ce rattachement-là.
         await remove("rattachements", r.id);
-        return deja;
+        return { ...deja, annulation: annulable(avant, await photographier([r.conversationId]), suites) };
       }
       r.dossierId = d.id;
       r.domaineId = d.domaineId;
       await put("rattachements", r);
-      return r;
+      return { ...r, annulation: annulable(avant, await photographier([r.conversationId]), suites) };
     }
 
     case "detacher": {
       const r = await get("rattachements", req.rattachementId);
       if (!r) return null;
+      const avant = await photographier([r.conversationId]);
       await remove("rattachements", r.id);
-      await noterCorrection(r);
+      const correction = await noterCorrection(r);
       // Plus aucun dossier : la conversation n'est plus suivie (les mails ne sont pas touchés).
       const reste = await getByIndex("rattachements", "conversationId", r.conversationId);
       if (!reste.length) await remove("conversations", r.conversationId);
-      return null;
+      return {
+        annulation: annulable(avant, await photographier([r.conversationId]), {
+          ...(correction.marquee ? { corrections: [{ conversationId: r.conversationId, dossierId: r.dossierId }] } : {}),
+          reglesPausees: correction.pausees,
+        }),
+      } satisfies ActionAnnulable;
     }
 
     case "creerDossier": {
@@ -2620,10 +2765,11 @@ async function traiter(req: Requete, sender: { tab?: { id: number } }): Promise<
     case "changerEtat": {
       const r = await get("rattachements", req.rattachementId);
       if (!r) throw new Error("Rattachement introuvable");
+      const avant = await photographier([r.conversationId]);
       r.etat = req.etat;
       r.etatDepuis = new Date().toISOString();
       await put("rattachements", r);
-      return r;
+      return { ...r, annulation: annulable(avant, await photographier([r.conversationId])) };
     }
 
     case "aClasser":
@@ -2765,11 +2911,25 @@ async function traiter(req: Requete, sender: { tab?: { id: number } }): Promise<
     case "ouvrirConversation":
       return ouvrirConversation(req.conversationId);
 
+    case "annuler": {
+      const a = annulations.get(req.jeton);
+      annulations.delete(req.jeton);
+      if (!a || a.expire < Date.now()) return { ok: false, message: "Trop tard pour annuler." } satisfies ResultatAnnulation;
+      return a.annuler();
+    }
+
     case "preparerDetachement":
       return preparerDetachement(req.headerMessageId);
 
     case "detacherMails": {
+      const avant = await photographier([req.conversationId]);
+      const detachesAvant = await lireDetachesAClasser();
       const bilan = await detacherMails(req.conversationId, req.headerMessageIds);
+      if (bilan.mails) {
+        bilan.annulation = annulable(avant, await photographier([req.conversationId]), {
+          detachesAClasser: Object.fromEntries(req.headerMessageIds.map((id) => [id, detachesAvant[id] ?? null])),
+        });
+      }
       annoncerMailsArrives();
       rafraichirBandeaux();
       return bilan;

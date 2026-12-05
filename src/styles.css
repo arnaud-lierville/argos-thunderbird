@@ -643,3 +643,14 @@ div.accueil-modele { cursor: default; }
 .menu-suggestion { position: absolute; z-index: 20; display: flex; flex-direction: column; min-width: 240px; max-width: 360px; padding: 4px; background: var(--surface); border: 1px solid var(--ligne); border-radius: var(--rayon); box-shadow: var(--ombre-menu); }
 .menu-suggestion button { text-align: left; padding: 6px 10px; border: 0; border-radius: var(--rayon); background: none; color: var(--texte); font: inherit; font-size: 13px; }
 .menu-suggestion button:hover, .menu-suggestion button:focus-visible { background: var(--accent-fond); }
+
+/* Toasts (src/toast.ts) */
+.toasts { position: fixed; right: 20px; bottom: 20px; z-index: 900; display: flex; flex-direction: column; gap: 8px; max-width: min(480px, calc(100vw - 40px)); }
+.toast { display: flex; align-items: center; gap: 10px; padding: 10px 12px 10px 14px; border-radius: var(--rayon-grand); background: var(--texte); color: var(--fond); box-shadow: var(--ombre-menu); animation: toast-arrive 0.2s ease-out; }
+.toast > svg { flex: none; }
+.toast-texte { flex: 1; line-height: 1.4; }
+.toast-annuler { flex: none; padding: 4px 10px; border: 1px solid currentColor; border-radius: var(--rayon); background: none; color: inherit; font: inherit; font-weight: 600; cursor: pointer; }
+.toast-annuler:disabled { opacity: 0.6; cursor: default; }
+.toast-fermer { flex: none; display: inline-flex; padding: 4px; border: 0; background: none; color: inherit; cursor: pointer; opacity: 0.8; }
+@keyframes toast-arrive { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
+@media (prefers-reduced-motion: reduce) { .toast { animation: none; } }

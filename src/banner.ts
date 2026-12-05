@@ -3,7 +3,7 @@
 // (les imports ci-dessous sont intégrés au fichier par le build).
 // Styles en ligne : le bandeau vit dans le document du mail, sans notre feuille de style.
 
-import type { Avis, BilanDetachement, Detachement, InfoRattachement, Reglages, Requete, SuggestionAffichee } from "./messages";
+import type { Avis, BilanDetachement, Detachement, InfoRattachement, Reglages, Requete, ResultatAnnulation, SuggestionAffichee } from "./messages";
 import { ETATS_RATTACHEMENT, type Apparence, type Contact, type Domaine, type EtatRattachement } from "./types";
 import { iconeDomaine } from "./icones-domaines";
 
@@ -163,8 +163,14 @@ async function proposerDetachement(bandeau: HTMLElement, actions: HTMLElement, h
       const ids = d.mails.map((m) => m.headerMessageId);
       const b = await envoyer<BilanDetachement>({ type: "detacherMails", conversationId: d.conversationId, headerMessageIds: ids });
       await afficher();
+      const n = d.mails.length;
+      annoncer(
+        `${n === 1 ? "Mail détaché" : `${n} mails détachés`} de « ${d.sujet || "(sans objet)"} »` +
+          (ailleurs ? "." : `. ${n === 1 ? "Il attend" : "Ils attendent"} dans « À classer ».`) +
+          (b.etatRendu ? " L'état d'avant de la conversation est rendu." : ""),
+        b.annulation,
+      );
       if (ailleurs) await ouvrirPopup();
-      else if (b.etatsRendus) console.info("Argos : état d'avant rendu", b);
     };
     bloc.append(
       ligneBoutons(
@@ -176,6 +182,32 @@ async function proposerDetachement(bandeau: HTMLElement, actions: HTMLElement, h
   }
   actions.style.display = "none"; // (hidden ne gagne pas contre le style en ligne)
   bandeau.append(bloc);
+}
+
+/**
+ * Ce qui vient d'être fait, dans le bandeau (pas de toast possible dans le document du mail),
+ * pendant 8 secondes (plus si la souris est dessus), avec « Annuler ».
+ */
+function annoncer(message: string, jeton?: string): void {
+  const bandeau = document.getElementById(ID);
+  if (!bandeau) return;
+  const bloc = document.createElement("div");
+  bloc.setAttribute("role", "status");
+  bloc.style.cssText = `flex-basis:100%;display:flex;align-items:center;gap:8px;flex-wrap:wrap;color:${P.gris}`;
+  bloc.append(texte(message));
+  if (jeton) {
+    const annuler = bouton("Annuler", "Défaire ce détachement", async () => {
+      annuler.disabled = true;
+      const res = await envoyer<ResultatAnnulation>({ type: "annuler", jeton });
+      await afficher();
+      annoncer(res.message);
+    });
+    bloc.append(annuler);
+  }
+  bandeau.append(bloc);
+  let minuterie = window.setTimeout(() => bloc.remove(), 8000);
+  bloc.addEventListener("mouseenter", () => window.clearTimeout(minuterie));
+  bloc.addEventListener("mouseleave", () => (minuterie = window.setTimeout(() => bloc.remove(), 8000)));
 }
 
 function ligneBoutons(...boutons: HTMLElement[]): HTMLElement {

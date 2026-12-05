@@ -71,6 +71,17 @@ export function marquerCorrection(journal: EntreeJournal[], conversationId: stri
   return undefined;
 }
 
+/** Annulation d'une action : la correction notée pour cette conversation et ce dossier est oubliée. */
+export function demarquerCorrection(journal: EntreeJournal[], conversationId: string, dossierId: string): void {
+  for (let i = journal.length - 1; i >= 0; i--) {
+    const e = journal[i];
+    if (e.type === "classement" && e.conversationId === conversationId && e.dossierId === dossierId && e.corrige) {
+      delete e.corrige;
+      return;
+    }
+  }
+}
+
 export interface BilanRegle {
   /** Conversations classées automatiquement par la règle. */
   classements: number;
