@@ -71,9 +71,23 @@ import {
   JOURS_A_CLASSER_MAX,
   SEUIL_DIFFUSION_DEFAUT,
   ETATS_RATTACHEMENT,
+  REGLES_INTEGREES,
   TYPES_CHAMP,
 } from "./types";
-import type { Apparence, ChampPropre, ConditionsRegle, Contact, Conversation, Domaine, Dossier, Etablissement, EtatDossier, Rattachement, Regle } from "./types";
+import type { Apparence, ChampPropre, ConditionsRegle, Contact, Conversation, Domaine, Dossier, Etablissement, EtatDossier, Rattachement, Regle, RegleIntegree } from "./types";
+import {
+  bilanRegle,
+  elaguer,
+  idDeListe,
+  inutilisee,
+  marquerCorrection,
+  promotionsAProposer,
+  propositionsDeRegles,
+  reglesAPauser,
+  statsSuggestions,
+  type EntreeJournal,
+  type ReponseProposition,
+} from "./apprentissage";
 
 // Nom d'espace : lettres, chiffres et « _ » uniquement (sinon spaces.create échoue).
 const SPACE_NAME = "argos_dossiers";
@@ -327,7 +341,11 @@ async function vueAujourdhui(): Promise<VueAujourdhui> {
     (await getAll("dossiers")).filter((d) => d.etat === "clos" || d.etat === "archive").map((d) => d.id),
   );
   const ouverts = tous.filter((r) => !dossiersClos.has(r.dossierId));
+  const reglesEnPause = (await lireRegles())
+    .filter((r) => !r.active && r.pauseAuto && !r.pauseAuto.vu)
+    .map((r) => ({ id: r.id, nom: r.nom || "sans nom", corrections: r.pauseAuto!.corrections, le: r.pauseAuto!.le }));
   return {
+    reglesEnPause,
     aTraiter: await lignes(ouverts.filter((r) => r.etat === "a_traiter")),
     // etatDepuis est remis à zéro quand une réponse arrive (elle repasse « À traiter »),
     // donc « en attente depuis plus de N jours » = « sans réponse depuis N jours ».
@@ -1106,7 +1124,13 @@ async function pauseDe(r: Regle): Promise<string | undefined> {
 }
 
 async function listerRegles(): Promise<RegleAffichee[]> {
-  return Promise.all((await lireRegles()).map(async (r) => ({ ...r, pause: await pauseDe(r) })));
+  const journal = await lireJournal();
+  return Promise.all(
+    (await lireRegles()).map(async (r) => {
+      const bilan = bilanRegle(r, journal);
+      return { ...r, pause: await pauseDe(r), bilan, inutilisee: inutilisee(r, bilan) };
+    }),
+  );
 }
 
 /** Règles actives dont le dossier existe et n'est pas archivé. */
@@ -1146,7 +1170,13 @@ async function enregistrerRegle(saisie: Omit<Regle, "id" | "creeLe"> & { id?: st
     etat: saisie.etat,
     action: saisie.action,
     creeLe: ancienne?.creeLe ?? new Date().toISOString(),
+    // Une règle revue repart de zéro pour son bilan (corrections, acceptations).
+    modifieLe: new Date().toISOString(),
+    ...(ancienne?.promotionRefusee ? { promotionRefusee: true } : {}),
+    ...(ancienne?.promotionReporteeLe ? { promotionReporteeLe: ancienne.promotionReporteeLe } : {}),
   };
+  // Réactivée : la pause automatique est levée ; encore inactive : on la garde (Options l'explique).
+  if (ancienne?.pauseAuto && !regle.active) regle.pauseAuto = ancienne.pauseAuto;
   await ecrireRegles(ancienne ? liste.map((r) => (r.id === regle.id ? regle : r)) : [...liste, regle]);
 }
 
@@ -1179,6 +1209,7 @@ async function appliquerRegles(m: EnteteMail, regles?: Regle[]): Promise<boolean
     const d = await get("dossiers", r.dossierId);
     if (!d) return false;
     const ratt = await rattacherMail(m.id, d, r.etat);
+    await noterClassements(new Map([[ratt.conversationId, [m]]]), d.id, { par: `regle:${r.id}` });
     const journal = (((await reglage(CLE_JOURNAL_REGLES)) ?? []) as { conversationId: string; dossierId: string; regleId: string; le: string }[])
       .filter((x) => x.le > new Date(Date.now() - 7 * JOUR_MS).toISOString() && x.conversationId !== ratt.conversationId);
     journal.push({ conversationId: ratt.conversationId, dossierId: d.id, regleId: r.id, le: new Date().toISOString() });
@@ -1216,6 +1247,144 @@ async function classeesAujourdhui(): Promise<VueAujourdhui["classeesParRegle"]> 
     if (conv) res.push({ conversationId: conv.id, sujet: conv.sujet, dossierId: x.dossierId, regle: regles.get(x.regleId)?.nom || "sans nom" });
   }
   return res;
+}
+
+// ---------------------------------------------------------------------------
+// Apprentissage (1.2) : journal des classements, bilan des règles, propositions, mise en pause.
+// Calculs dans apprentissage.ts ; ici, la lecture et l'écriture des réglages.
+// ---------------------------------------------------------------------------
+
+const CLE_JOURNAL_CLASSEMENT = "journalClassement";
+/** Réponses aux propositions de règles (« Pas maintenant », « Jamais »), par clé de proposition. */
+const CLE_PROPOSITIONS_REGLES = "propositionsRegles";
+
+/** Prévient l'onglet que les règles ont changé : « À classer » est recalculé (suggestions, règles). */
+function reglesModifiees(): void {
+  void messenger.runtime.sendMessage({ type: "avis:reglesModifiees" } satisfies Avis).catch(() => {});
+  // Les bandeaux affichés aussi : leurs suggestions dépendent des règles (un onglet sans bandeau ne répond pas).
+  void messenger.tabs
+    .query({})
+    .then((tabs: { id: number; type?: string }[]) =>
+      Promise.all(
+        tabs
+          .filter((t) => t.type === "mail" || t.type === "messageDisplay")
+          .map((t) => messenger.tabs.sendMessage(t.id, { type: "avis:rafraichirBandeau" } satisfies Avis).catch(() => {})),
+      ),
+    )
+    .catch(() => {});
+}
+
+async function lireJournal(): Promise<EntreeJournal[]> {
+  const v = await reglage(CLE_JOURNAL_CLASSEMENT);
+  return Array.isArray(v) ? (v as EntreeJournal[]) : [];
+}
+
+/** Écritures du journal l'une après l'autre (des classements simultanés ne s'écrasent pas). */
+let fileJournal: Promise<unknown> = Promise.resolve();
+
+function modifierJournal(f: (journal: EntreeJournal[]) => void): Promise<void> {
+  const p = fileJournal.then(async () => {
+    const journal = await lireJournal();
+    f(journal);
+    await put("reglages", { cle: CLE_JOURNAL_CLASSEMENT, valeur: elaguer(journal) });
+  });
+  fileJournal = p.catch(() => {});
+  return p;
+}
+
+/** Correspondant principal d'un fil : le dernier expéditeur qui n'est pas moi, et son List-Id. */
+async function correspondantDe(mails: EnteteMail[]): Promise<Pick<EntreeJournal, "expediteur" | "liste">> {
+  const moi = await adressesUtilisateur();
+  const recu = [...mails].sort((a, b) => new Date(b.date).getTime() - new Date(a.date).getTime()).find((m) => !moi.has(adresseDe(m.author)));
+  if (!recu) return {}; // fil de mes seuls envois : pas de règle d'après l'expéditeur
+  const res: Pick<EntreeJournal, "expediteur" | "liste"> = { expediteur: adresseDe(recu.author) };
+  const listId = await entetesDe(recu).then((e) => e.listId, () => "");
+  if (listId) res.liste = idDeListe(listId);
+  return res;
+}
+
+/**
+ * Note des classements au journal (une entrée par conversation). `par` : « regle:<id> » pour un
+ * classement automatique ; `proposees` : suggestions affichées (« source>dossierId »). Sans effet
+ * sur le classement lui-même si l'écriture échoue.
+ */
+async function noterClassements(
+  parConversation: Map<string, EnteteMail[]>,
+  dossierId: string,
+  opts: { par?: string; proposees?: string[] } = {},
+): Promise<void> {
+  try {
+    const le = new Date().toISOString();
+    const entrees: EntreeJournal[] = [];
+    for (const [conversationId, mails] of parConversation) {
+      entrees.push({
+        le,
+        type: "classement",
+        dossierId,
+        conversationId,
+        ...(opts.par ? { par: opts.par } : {}),
+        ...(opts.proposees?.length ? { proposees: opts.proposees } : {}),
+        ...(await correspondantDe(mails)),
+      });
+    }
+    await modifierJournal((j) => j.push(...entrees));
+  } catch (e) {
+    console.warn("Argos : journal des classements", e);
+  }
+}
+
+/**
+ * Un rattachement retiré ou déplacé : si la conversation y avait été classée il y a moins de
+ * 7 jours, c'est une correction. Sortir du dossier Général n'en est pas une (c'est l'attribuer).
+ * Une règle « classer » qui s'est trompée SEUIL_PAUSE fois est mise en pause.
+ */
+async function noterCorrection(r: Rattachement): Promise<void> {
+  try {
+    const dom = await get("domaines", r.domaineId);
+    if (dom?.dossierGeneralId === r.dossierId) return;
+    let marquee = false;
+    await modifierJournal((j) => (marquee = !!marquerCorrection(j, r.conversationId, r.dossierId)));
+    if (marquee) await verifierPauses();
+  } catch (e) {
+    console.warn("Argos : correction au journal", e);
+  }
+}
+
+async function verifierPauses(): Promise<void> {
+  const regles = await lireRegles();
+  const aPauser = reglesAPauser(regles, await lireJournal());
+  if (!aPauser.length) return;
+  const le = new Date().toISOString();
+  for (const { regle, corrections } of aPauser) {
+    regle.active = false;
+    regle.pauseAuto = { le, corrections };
+    console.info(`Argos : règle « ${regle.nom || regle.id} » mise en pause (${corrections} corrections)`);
+  }
+  await ecrireRegles(regles);
+  reglesModifiees();
+}
+
+async function lireReponsesPropositions(): Promise<Record<string, ReponseProposition>> {
+  const v = await reglage(CLE_PROPOSITIONS_REGLES);
+  return v && typeof v === "object" ? (v as Record<string, ReponseProposition>) : {};
+}
+
+/** Encart d'« À classer » : règles à créer d'après vos classements, règles à passer en automatique. */
+async function apprentissageAClasser(ctx: ContexteSuggestions): Promise<VueAClasser["apprentissage"]> {
+  const [journal, regles, reponses] = await Promise.all([lireJournal(), lireRegles(), lireReponsesPropositions()]);
+  const dossiers = new Map((await getAll("dossiers")).map((d) => [d.id, d]));
+  const ouvert = (id: string) => {
+    const d = dossiers.get(id);
+    return !!d && d.etat !== "archive" && d.etat !== "clos";
+  };
+  return {
+    propositions: propositionsDeRegles(journal, regles, reponses)
+      .filter((p) => ouvert(p.dossierId))
+      .map((p) => ({ ...p, nom: p.type === "liste" ? p.valeur : nomDeContact(p.valeur, ctx) })),
+    promotions: promotionsAProposer(regles, journal)
+      .filter((x) => ouvert(x.regle.dossierId))
+      .map(({ regle, acceptee }) => ({ regleId: regle.id, nom: regle.nom || "sans nom", dossierId: regle.dossierId, acceptee })),
+  };
 }
 
 // ---------------------------------------------------------------------------
@@ -1513,6 +1682,7 @@ function suggerer(
   ctx: ContexteSuggestions,
   comptes: Set<string> = new Set(),
   ecartees: Set<string> = new Set(),
+  integrees: Record<RegleIntegree, boolean> = { uai: true, role: true, personne: true, compte: true, diffusion: true },
 ): SuggestionClassement[] {
   type Score = { score: number; meilleur: number; raison: string; sure: boolean; source: { cle: string; nom: string } };
   const scores = new Map<string, Score>();
@@ -1530,19 +1700,19 @@ function suggerer(
     scores.set(dossierId, s);
   };
   for (const [email, poids] of correspondants) {
-    const uai = uaiDeAdresse(email);
+    const uai = integrees.uai ? uaiDeAdresse(email) : undefined;
     if (uai) {
       const nom = ctx.etablissements.get(uai) ?? uai;
       for (const id of ctx.parUai.get(uai) ?? []) ajouter(id, 50 * poids, `adresse de l'établissement ${nom}`, { cle: `uai:${uai}`, nom }, true);
     }
     const contact = ctx.contacts.get(email);
-    for (const role of contact?.roles ?? []) {
+    for (const role of integrees.role ? (contact?.roles ?? []) : []) {
       if (!role.uai) continue;
       const lieu = ctx.etablissements.get(role.uai) ?? role.lieu;
       const raison = `${nomDeContact(email, ctx)} : ${[role.fonction, lieu].filter(Boolean).join(", ")}`;
       for (const id of ctx.parUai.get(role.uai) ?? []) ajouter(id, 20 * poids, raison, { cle: `uai:${role.uai}`, nom: lieu }, true);
     }
-    for (const [id, mails] of ctx.parEmail.get(email) ?? []) {
+    for (const [id, mails] of integrees.personne ? (ctx.parEmail.get(email) ?? []) : []) {
       // Signal faible : un seul mail du dossier, et seulement en copie ici.
       if (mails < 2 && poids < 2) continue;
       const nom = nomDeContact(email, ctx);
@@ -1550,7 +1720,7 @@ function suggerer(
     }
   }
   // Compte habituel : les dossiers des domaines habituels de ce compte passent devant.
-  const habituels = [...ctx.domaines.values()].filter((d) => d.compteHabituel && comptes.has(d.compteHabituel));
+  const habituels = integrees.compte ? [...ctx.domaines.values()].filter((d) => d.compteHabituel && comptes.has(d.compteHabituel)) : [];
   for (const [dossierId, s] of scores) {
     if (habituels.some((d) => d.id === ctx.domaineDeDossier.get(dossierId))) s.score *= 2;
   }
@@ -1582,7 +1752,7 @@ function aClasser(): Promise<VueAClasser> {
 }
 
 async function calculerAClasser(): Promise<VueAClasser> {
-  const { joursAClasser: jours, debutAClasser: debut, seuilDiffusion } = await lireReglages();
+  const { joursAClasser: jours, debutAClasser: debut, seuilDiffusion, reglesIntegrees: integrees } = await lireReglages();
   // La plus récente des deux limites : N derniers jours, ou date de début (à 0 h, heure locale).
   const parJours = new Date(Date.now() - jours * JOUR_MS);
   const parDebut = debut ? new Date(`${debut}T00:00`) : undefined;
@@ -1683,7 +1853,8 @@ async function calculerAClasser(): Promise<VueAClasser> {
       return n > seuilDiffusion ? `${n} destinataires` : undefined;
     };
     const raisons = membres.map(raisonDiffusion);
-    const diffusion = !mails.some((m) => m.deMoi) && raisons.every((r) => r !== undefined);
+    // Règle intégrée « Repli des diffusions » désactivée : tout fil est traité comme un fil ordinaire.
+    const diffusion = integrees.diffusion && !mails.some((m) => m.deMoi) && raisons.every((r) => r !== undefined);
 
     // Correspondants : l'expéditeur d'un mail reçu et les destinataires de mes mails comptent
     // double ; les autres destinataires d'un mail reçu, simple (sauf diffusion large).
@@ -1708,7 +1879,7 @@ async function calculerAClasser(): Promise<VueAClasser> {
       ...(diffusion ? { raisonDiffusion: raisons[0] } : {}),
       ecarte: mails.every((m) => m.headerMessageId in ecartes),
       suggestions: avecRegles(
-        suggerer(correspondants, ctx, new Set(mails.flatMap((m) => (m.compte ? [m.compte] : []))), ecarteesSources),
+        suggerer(correspondants, ctx, new Set(mails.flatMap((m) => (m.compte ? [m.compte] : []))), ecarteesSources, integrees),
         membres.map((c) => c.m),
         regles,
         cles,
@@ -1716,7 +1887,11 @@ async function calculerAClasser(): Promise<VueAClasser> {
     });
   }
   groupes.sort((a, b) => b.dernier.localeCompare(a.dernier));
-  return { groupes, jours, debut, debutEffectif, seuilDiffusion };
+  const apprentissage = await apprentissageAClasser(ctx).catch((e) => {
+    console.warn("Argos : propositions de règles", e);
+    return { propositions: [], promotions: [] };
+  });
+  return { groupes, jours, debut, debutEffectif, seuilDiffusion, apprentissage };
 }
 
 /**
@@ -1726,13 +1901,13 @@ async function calculerAClasser(): Promise<VueAClasser> {
  */
 async function suggestionsDuMail(messageId: number): Promise<SuggestionAffichee[]> {
   const m: EnteteMail = await messenger.messages.get(messageId);
-  const { seuilDiffusion } = await lireReglages();
+  const { seuilDiffusion, reglesIntegrees: integrees } = await lireReglages();
   const moi = await adressesUtilisateur();
   const e = await entetesDe(m); // remplit aussi entetesLus (List-Id, pour les règles)
   const destinataires = [...(m.recipients ?? []), ...(m.ccList ?? [])];
   const deMoi = moi.has(adresseDe(m.author)) || !!m.folder?.specialUse?.includes("sent");
   const large = e.liste || destinataires.length > seuilDiffusion;
-  const diffusion = !deMoi && (large || NE_PAS_REPONDRE.test(adresseDe(m.author)));
+  const diffusion = integrees.diffusion && !deMoi && (large || NE_PAS_REPONDRE.test(adresseDe(m.author)));
 
   const convs = new Map((await getAll("conversations")).map((c) => [c.id, c]));
   const ctx = await contexteSuggestions(convs);
@@ -1755,7 +1930,7 @@ async function suggestionsDuMail(messageId: number): Promise<SuggestionAffichee[
     if (!large) for (const d of destinataires) compter(d, deMoi ? 2 : 1);
   }
   const compte = cles.get(m.folder?.accountId ?? "");
-  const brutes = diffusion ? [] : suggerer(correspondants, ctx, new Set(compte ? [compte] : []), ecarteesSources);
+  const brutes = diffusion ? [] : suggerer(correspondants, ctx, new Set(compte ? [compte] : []), ecarteesSources, integrees);
   const suggestions = avecRegles(brutes, [m], await reglesValides(), cles).filter((x) => !ecarteeIci(x.dossierId));
   return afficherSuggestions(suggestions);
 }
@@ -1791,23 +1966,25 @@ async function dossiersRecents(n = 5): Promise<string[]> {
 let preselectionPopup: { dossierId: string; le: number } | null = null;
 
 /** Rattache à un dossier les conversations de mails de « À classer ». */
-async function classer(headerMessageIds: string[], dossierId: string, etat: Rattachement["etat"]): Promise<BilanClassement> {
+async function classer(headerMessageIds: string[], dossierId: string, etat: Rattachement["etat"], proposees?: string[]): Promise<BilanClassement> {
   const d = await get("dossiers", dossierId);
   if (!d) throw new Error("Dossier introuvable");
   const trouves = (await chercherMails(headerMessageIds))
     .filter((m) => m !== undefined)
     // Du plus ancien au plus récent : chaque réponse retrouve la conversation par ses références.
     .sort((a, b) => new Date(a.date).getTime() - new Date(b.date).getTime());
-  const conversations = new Set<string>();
+  const conversations = new Map<string, EnteteMail[]>();
   let erreurs = headerMessageIds.length - trouves.length;
   for (const m of trouves) {
     try {
-      conversations.add((await rattacherMail(m.id, d, etat)).conversationId);
+      const id = (await rattacherMail(m.id, d, etat)).conversationId;
+      conversations.set(id, [...(conversations.get(id) ?? []), m]);
     } catch (e) {
       erreurs++;
       console.error("Argos : classement d'un mail", m.headerMessageId, e);
     }
   }
+  await noterClassements(conversations, d.id, { proposees });
   // Un mail classé n'a plus à être retenu comme écarté.
   const ecartes = await lireEcartes();
   if (headerMessageIds.some((id) => id in ecartes)) await ecarter(headerMessageIds, false);
@@ -1860,7 +2037,10 @@ async function traiter(req: Requete, sender: { tab?: { id: number } }): Promise<
     case "rattacher": {
       const d = await get("dossiers", req.dossierId);
       if (!d) throw new Error("Dossier introuvable");
-      return rattacherMail(req.messageId, d, req.etat);
+      const r = await rattacherMail(req.messageId, d, req.etat);
+      const m: EnteteMail = await messenger.messages.get(req.messageId);
+      await noterClassements(new Map([[r.conversationId, [m]]]), d.id, { proposees: req.proposees });
+      return r;
     }
 
     case "rattacherPlusieurs": {
@@ -1868,16 +2048,18 @@ async function traiter(req: Requete, sender: { tab?: { id: number } }): Promise<
       if (!d) throw new Error("Dossier introuvable");
       // Les mails d'une même conversation se regroupent : chaque mail complète la conversation
       // déjà créée par un autre mail du fil (même Message-ID ou référence commune).
-      const conversations = new Set<string>();
+      const conversations = new Map<string, EnteteMail[]>();
       let erreurs = 0;
       for (const messageId of req.messageIds) {
         try {
-          conversations.add((await rattacherMail(messageId, d, req.etat)).conversationId);
+          const id = (await rattacherMail(messageId, d, req.etat)).conversationId;
+          conversations.set(id, [...(conversations.get(id) ?? []), await messenger.messages.get(messageId)]);
         } catch (e) {
           erreurs++;
           console.error("Argos : rattachement d'un mail de la sélection", messageId, e);
         }
       }
+      await noterClassements(conversations, d.id);
       return { conversations: conversations.size, erreurs };
     }
 
@@ -2091,6 +2273,15 @@ async function traiter(req: Requete, sender: { tab?: { id: number } }): Promise<
       return null;
 
     case "modifierReglages": {
+      const integrees = req.reglages.reglesIntegrees;
+      if (integrees !== undefined) {
+        const actuelles = (await lireReglages()).reglesIntegrees;
+        for (const [k, v] of Object.entries(integrees)) {
+          if (REGLES_INTEGREES.some((r) => r.id === k) && typeof v === "boolean") actuelles[k as RegleIntegree] = v;
+        }
+        await put("reglages", { cle: "reglesIntegrees", valeur: actuelles });
+        reglesModifiees();
+      }
       const n = req.reglages.delaiRelanceJours;
       if (n !== undefined) {
         if (!Number.isInteger(n) || n < 1 || n > 90) throw new Error("Le délai de relance doit être entre 1 et 90 jours.");
@@ -2168,6 +2359,7 @@ async function traiter(req: Requete, sender: { tab?: { id: number } }): Promise<
       if (!r || !d) throw new Error("Rattachement ou dossier introuvable");
       const autres = await getByIndex("rattachements", "conversationId", r.conversationId);
       const deja = autres.find((x) => x.id !== r.id && x.dossierId === d.id);
+      if (r.dossierId !== d.id) await noterCorrection(r);
       if (deja) {
         // La conversation est déjà dans ce dossier : on garde ce rattachement-là.
         await remove("rattachements", r.id);
@@ -2183,6 +2375,7 @@ async function traiter(req: Requete, sender: { tab?: { id: number } }): Promise<
       const r = await get("rattachements", req.rattachementId);
       if (!r) return null;
       await remove("rattachements", r.id);
+      await noterCorrection(r);
       // Plus aucun dossier : la conversation n'est plus suivie (les mails ne sont pas touchés).
       const reste = await getByIndex("rattachements", "conversationId", r.conversationId);
       if (!reste.length) await remove("conversations", r.conversationId);
@@ -2243,7 +2436,7 @@ async function traiter(req: Requete, sender: { tab?: { id: number } }): Promise<
       return aClasser();
 
     case "classer":
-      return classer(req.headerMessageIds, req.dossierId, req.etat);
+      return classer(req.headerMessageIds, req.dossierId, req.etat, req.proposees);
 
     case "ecarter":
       await ecarter(req.headerMessageIds, req.ecarter);
@@ -2268,6 +2461,10 @@ async function traiter(req: Requete, sender: { tab?: { id: number } }): Promise<
       const liste = await lireSuggestionsEcartees();
       liste.push({ ...e, le: new Date().toISOString() });
       await ecrireSuggestionsEcartees(liste);
+      // Au journal : un refus de cette sorte de suggestion (bilan des suggestions, des règles).
+      const source = req.refus ?? e.source;
+      if (source) await modifierJournal((j) => j.push({ le: new Date().toISOString(), type: "refus", dossierId: e.dossierId, source })).catch(console.warn);
+      reglesModifiees();
       return null;
     }
 
@@ -2280,6 +2477,7 @@ async function traiter(req: Requete, sender: { tab?: { id: number } }): Promise<
       const cible = tout.filter((e) => e.source)[req.index];
       const reste = tout.filter((e) => e !== cible);
       await ecrireSuggestionsEcartees(reste);
+      reglesModifiees();
       return reste.filter((e) => e.source);
     }
 
@@ -2288,11 +2486,68 @@ async function traiter(req: Requete, sender: { tab?: { id: number } }): Promise<
 
     case "enregistrerRegle":
       await enregistrerRegle(req.regle);
+      reglesModifiees();
       return listerRegles();
 
     case "supprimerRegle":
       await ecrireRegles((await lireRegles()).filter((r) => r.id !== req.id));
+      reglesModifiees();
       return listerRegles();
+
+    case "statsSuggestions":
+      return statsSuggestions(await lireJournal());
+
+    case "repondrePropositionRegle": {
+      const reponses = await lireReponsesPropositions();
+      reponses[req.cle] = req.jamais ? { jamais: true } : { reporteLe: new Date().toISOString() };
+      await put("reglages", { cle: CLE_PROPOSITIONS_REGLES, valeur: reponses });
+      return null;
+    }
+
+    case "repondrePromotion": {
+      const regles = await lireRegles();
+      const r = regles.find((x) => x.id === req.regleId);
+      if (!r) throw new Error("Règle introuvable");
+      const maintenant = new Date().toISOString();
+      if (req.reponse === "oui") Object.assign(r, { action: "classer", modifieLe: maintenant });
+      else if (req.reponse === "plusTard") r.promotionReporteeLe = maintenant;
+      else r.promotionRefusee = true;
+      await ecrireRegles(regles);
+      reglesModifiees();
+      return null;
+    }
+
+    case "vuPauseRegle": {
+      const regles = await lireRegles();
+      const r = regles.find((x) => x.id === req.regleId);
+      if (r?.pauseAuto) {
+        r.pauseAuto.vu = true;
+        await ecrireRegles(regles);
+      }
+      return null;
+    }
+
+    case "regleDepuisMail": {
+      const m: EnteteMail = await messenger.messages.get(req.messageId);
+      const moi = await adressesUtilisateur();
+      const recu = !moi.has(adresseDe(m.author));
+      const destinataire = analyserAdresse(m.recipients?.[0] ?? "")?.email ?? "";
+      regleDemandee = {
+        conditions: recu ? { expediteur: adresseDe(m.author) } : { destinataire },
+        dossierId: req.dossierId,
+        etat: req.etat,
+        action: "proposer",
+      };
+      await ouvrirOnglet();
+      await messenger.runtime.sendMessage({ type: "avis:regleDemandee" } satisfies Avis).catch(() => {});
+      return null;
+    }
+
+    case "prendreRegleDemandee": {
+      const r = regleDemandee;
+      regleDemandee = undefined;
+      return r ?? null;
+    }
 
     case "deplacerRegle": {
       const liste = await lireRegles();
@@ -2300,6 +2555,7 @@ async function traiter(req: Requete, sender: { tab?: { id: number } }): Promise<
       const j = i + req.sens;
       if (i >= 0 && j >= 0 && j < liste.length) [liste[i], liste[j]] = [liste[j], liste[i]];
       await ecrireRegles(liste);
+      reglesModifiees();
       return listerRegles();
     }
 
@@ -2840,7 +3096,9 @@ async function lireReglages(): Promise<Reglages> {
   const debut = (await get("reglages", "debutAClasser"))?.valeur;
   const rappel = (await get("reglages", "rappelSauvegardeJours"))?.valeur;
   const derniere = (await get("reglages", "derniereSauvegarde"))?.valeur;
+  const integrees = (await get("reglages", "reglesIntegrees"))?.valeur as Partial<Record<RegleIntegree, boolean>> | undefined;
   return {
+    reglesIntegrees: Object.fromEntries(REGLES_INTEGREES.map((r) => [r.id, integrees?.[r.id] !== false])) as Record<RegleIntegree, boolean>,
     rappelSauvegardeJours:
       typeof rappel === "number" && Number.isInteger(rappel) && rappel >= 0 && rappel <= 90 ? rappel : RAPPEL_SAUVEGARDE_JOURS_DEFAUT,
     derniereSauvegarde: typeof derniere === "string" ? derniere : "",
@@ -3210,6 +3468,8 @@ async function rattacherMail(messageId: number, d: Dossier, etat: Rattachement["
 
 /** Dossier dont la fiche a été demandée depuis le bandeau, en attendant que l'onglet la lise. */
 let ficheDemandee: string | undefined;
+/** Règle pré-remplie par la popup (« Toujours classer ainsi… »), en attendant que l'onglet l'ouvre. */
+let regleDemandee: Partial<Omit<Regle, "id" | "creeLe">> | undefined;
 
 /** Ouvre (ou affiche) l'onglet « Mes dossiers ». */
 async function ouvrirOnglet(): Promise<void> {

@@ -1,6 +1,7 @@
 // Protocole de messages entre les pages et le script d'arrière-plan.
 // Le script d'arrière-plan est le seul à accéder au stockage.
 
+import type { BilanRegle, PropositionDeRegle, StatSuggestion } from "./apprentissage";
 import type {
   Apparence,
   EtatDossier,
@@ -14,6 +15,7 @@ import type {
   EtatRattachement,
   Rattachement,
   Role,
+  RegleIntegree,
 } from "./types";
 
 /**
@@ -44,7 +46,8 @@ export type Requete =
   | { type: "listerDomainesEtDossiers" }
   | { type: "rattachementDuMailAffiche" }
   | { type: "rattachementDuMail"; messageId: number }
-  | { type: "rattacher"; messageId: number; dossierId: string; etat: EtatRattachement }
+  /** `proposees` : suggestions affichées (« source>dossierId »), pour le journal des classements. */
+  | { type: "rattacher"; messageId: number; dossierId: string; etat: EtatRattachement; proposees?: string[] }
   | { type: "rattacherPlusieurs"; messageIds: number[]; dossierId: string; etat: EtatRattachement }
   | { type: "prendreSelection" }
   | { type: "creerDomaine"; domaine: DomaineSaisi }
@@ -105,7 +108,8 @@ export type Requete =
   | { type: "supprimerRegle"; id: string }
   | { type: "deplacerRegle"; id: string; sens: -1 | 1 }
   /** Écarte une suggestion d'« À classer » : pour ce fil, ou pour cette source. */
-  | { type: "ecarterSuggestion"; ecartee: Omit<SuggestionEcartee, "le"> }
+  /** `refus` : source de la suggestion refusée, pour le journal (même pour « Pas pour ce fil »). */
+  | { type: "ecarterSuggestion"; ecartee: Omit<SuggestionEcartee, "le">; refus?: string }
   | { type: "listerSuggestionsEcartees" }
   | { type: "retablirSuggestion"; index: number }
   /**
@@ -122,7 +126,18 @@ export type Requete =
   /** Mails récents (réception et envoyés) hors des conversations suivies. */
   | { type: "aClasser" }
   /** Rattache les conversations de ces mails à un dossier (« À classer »). */
-  | { type: "classer"; headerMessageIds: string[]; dossierId: string; etat: EtatRattachement }
+  | { type: "classer"; headerMessageIds: string[]; dossierId: string; etat: EtatRattachement; proposees?: string[] }
+  /** Suggestions d'« À classer » par sorte, sur les 90 derniers jours (Options → Règles). */
+  | { type: "statsSuggestions" }
+  /** Encart d'« À classer » : « Pas maintenant » (30 jours) ou « Jamais » pour une règle proposée. */
+  | { type: "repondrePropositionRegle"; cle: string; jamais: boolean }
+  /** Encart d'« À classer » : passer une règle « Proposer » en « Classer automatiquement ». */
+  | { type: "repondrePromotion"; regleId: string; reponse: "oui" | "plusTard" | "non" }
+  /** Encart d'Aujourd'hui fermé : la règle mise en pause n'y est plus signalée. */
+  | { type: "vuPauseRegle"; regleId: string }
+  /** Popup : « Toujours classer ainsi… » ouvre l'onglet sur une règle pré-remplie d'après ce mail. */
+  | { type: "regleDepuisMail"; messageId: number; dossierId: string; etat: EtatRattachement }
+  | { type: "prendreRegleDemandee" }
   /** Écarte des mails de « À classer » (ou les y remet, avec `ecarter: false`). */
   | { type: "ecarter"; headerMessageIds: string[]; ecarter: boolean }
   | { type: "conversationsDuDossier"; dossierId: string }
@@ -215,6 +230,8 @@ export interface Reglages {
   rappelSauvegardeJours: number;
   /** Date du dernier export (ISO), ou "" s'il n'y en a jamais eu. Lecture seule. */
   derniereSauvegarde: string;
+  /** Règles intégrées actives (toutes par défaut). Modifiable en partie : fusionné clé par clé. */
+  reglesIntegrees: Record<RegleIntegree, boolean>;
 }
 
 export type ModifsContact = Partial<Pick<Contact, "nom" | "prenom" | "telephone" | "roles" | "ignore">>;
@@ -350,6 +367,8 @@ export interface VueAujourdhui {
   rappelSauvegarde?: { derniere: string };
   /** Conversations classées automatiquement par une règle aujourd'hui. */
   classeesParRegle: { conversationId: string; sujet: string; dossierId: string; regle: string }[];
+  /** Règles mises en pause par Argos après des corrections (encart pas encore fermé). */
+  reglesEnPause: { id: string; nom: string; corrections: number; le: string }[];
 }
 
 /** Un compte de Thunderbird vu par Argos. */
@@ -383,8 +402,10 @@ export interface ResultatsRecherche {
   partiel: boolean;
 }
 
-/** Une règle, et pourquoi elle est en pause s'il y a lieu. */
-export type RegleAffichee = Regle & { pause?: string };
+/** Une règle, pourquoi elle est en pause s'il y a lieu, et son bilan (90 derniers jours). */
+export type RegleAffichee = Regle & { pause?: string; bilan?: BilanRegle; inutilisee?: boolean };
+
+export type { BilanRegle, StatSuggestion, PropositionDeRegle };
 
 /** Famille d'un document, pour l'icône et le filtre. */
 export type GenreDocument = "pdf" | "image" | "texte" | "tableur" | "presentation" | "archive" | "autre";
@@ -496,6 +517,11 @@ export interface VueAClasser {
   debut: string;
   /** Seuil de diffusion large (réglage de l'annuaire), rappelé dans la vue. */
   seuilDiffusion: number;
+  /** Encart d'amélioration : règles à créer d'après vos classements, règles à passer en automatique. */
+  apprentissage: {
+    propositions: (PropositionDeRegle & { nom: string })[];
+    promotions: { regleId: string; nom: string; dossierId: string; acceptee: number }[];
+  };
 }
 
 /** Résultat d'un classement : nombre de conversations rattachées, mails en erreur. */
@@ -523,7 +549,11 @@ export type Avis =
   | { type: "avis:ficheDemandee" }
   | { type: "avis:rafraichirBandeau" }
   /** À l'onglet « Mes dossiers » : des mails viennent d'arriver ou d'être envoyés (suivi fait). */
-  | { type: "avis:mailsArrives" };
+  | { type: "avis:mailsArrives" }
+  /** À l'onglet : une règle (ou une règle intégrée, une suggestion écartée) a changé ; recalculer « À classer ». */
+  | { type: "avis:reglesModifiees" }
+  /** À l'onglet : une règle pré-remplie attend d'être ouverte (« Toujours classer ainsi… » de la popup). */
+  | { type: "avis:regleDemandee" };
 
 /** Envoie une requête au script d'arrière-plan. */
 export function envoyer<T = unknown>(req: Requete): Promise<T> {

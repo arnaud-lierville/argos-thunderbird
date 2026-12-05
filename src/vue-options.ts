@@ -7,11 +7,27 @@ import { envoyer, type CompteArgos, type BilanImport, type InfosMiseAJour, type 
 import { exporter, importerFichier, nomHorodate, telecharger } from "./sauvegarde";
 import { alerte, confirmer } from "./ui";
 import { appliquerApparence } from "./apparence";
-import { APPARENCES, JOURS_A_CLASSER_MAX, type Apparence } from "./types";
+import { APPARENCES, JOURS_A_CLASSER_MAX, REGLES_INTEGREES, type Apparence } from "./types";
 import { icone, type NomIcone } from "./icones";
 import { ouvrirEditeurRegle, resumeRegle } from "./regles";
 import { nomCible } from "./regles";
-import type { DomainesEtDossiers, RegleAffichee, SuggestionEcartee } from "./messages";
+import type { DomainesEtDossiers, RegleAffichee, StatSuggestion, SuggestionEcartee } from "./messages";
+import { SORTES_SUGGESTION } from "./apprentissage";
+
+/** « 3 classements, 1 correction · dernière fois le 04/12 » (vide si la règle n'a pas encore servi). */
+function texteBilan(r: RegleAffichee): string {
+  const b = r.bilan;
+  if (!b) return "";
+  const pluriel = (n: number, mot: string) => `${n} ${mot}${n > 1 ? "s" : ""}`;
+  const parties = [
+    b.classements && pluriel(b.classements, "classement") + " automatique" + (b.classements > 1 ? "s" : ""),
+    b.proposee && `proposée ${b.proposee} fois, suivie ${b.acceptee}`,
+    b.corrections && pluriel(b.corrections, "correction"),
+  ].filter(Boolean);
+  if (!parties.length) return r.inutilisee ? "Inutilisée depuis 90 jours." : "Pas encore servi.";
+  const derniere = b.derniere ? ` · dernière fois le ${new Date(b.derniere).toLocaleDateString("fr-FR")}` : "";
+  return `${parties.join(", ")}${derniere}${r.inutilisee ? " · inutilisée depuis 90 jours" : ""}.`;
+}
 
 export interface ActionsOptions {
   /** « ← Retour aux dossiers ». */
@@ -111,7 +127,7 @@ export function afficherOptions(zoneSommaire: HTMLElement, zoneContenu: HTMLElem
       ouvrirEditeurRegle({ regle, donnees, comptes, apres: (l) => void afficherRegles(l).catch(console.error) });
     (document.getElementById("nouvelle-regle") as HTMLButtonElement).onclick = () => editer({});
     if (!liste.length) {
-      listeRegles.replaceChildren(Object.assign(document.createElement("li"), { className: "vide", textContent: "Aucune règle. « Toujours classer ainsi… » dans À classer en crée une en un clic." }));
+      listeRegles.replaceChildren(Object.assign(document.createElement("li"), { className: "vide", textContent: "Aucune règle. « Toujours classer ainsi… » (À classer, fenêtre de rattachement) en crée une en un clic ; Argos en propose aussi d'après vos classements." }));
       return;
     }
     const action = (texte: string, titre: string, f: () => Promise<RegleAffichee[]>) => {
@@ -135,6 +151,16 @@ export function afficherOptions(zoneSommaire: HTMLElement, zoneContenu: HTMLElem
         resume.textContent = resumeRegle(r, donnees, comptes);
         texte.append(titre, resume);
         if (r.pause) texte.append(Object.assign(document.createElement("span"), { className: "conv-erreur", textContent: `En pause : ${r.pause}.` }));
+        else if (!r.active && r.pauseAuto) {
+          texte.append(
+            Object.assign(document.createElement("span"), {
+              className: "conv-erreur",
+              textContent: `Mise en pause par Argos le ${new Date(r.pauseAuto.le).toLocaleDateString("fr-FR")} : ${r.pauseAuto.corrections} conversations classées par elle ont été déplacées ou retirées. Cochez-la pour la réactiver (son bilan repart de zéro).`,
+            }),
+          );
+        }
+        const bilan = texteBilan(r);
+        if (bilan) texte.append(Object.assign(document.createElement("span"), { className: "regle-bilan", textContent: bilan }));
         const modifier = Object.assign(document.createElement("button"), { type: "button", className: "secondaire petit", textContent: "Modifier…" });
         modifier.addEventListener("click", () => editer(r));
         li.append(
@@ -154,6 +180,50 @@ export function afficherOptions(zoneSommaire: HTMLElement, zoneContenu: HTMLElem
     );
   };
   void afficherRegles().catch(console.error);
+
+  // Règles intégrées : un interrupteur chacune (toutes actives par défaut).
+  const listeIntegrees = document.getElementById("regles-integrees") as HTMLUListElement;
+  const statutIntegrees = document.getElementById("statut-integrees") as HTMLElement;
+  void envoyer<Reglages>({ type: "lireReglages" }).then((reglages) => {
+    listeIntegrees.replaceChildren(
+      ...REGLES_INTEGREES.map((ri) => {
+        const li = document.createElement("li");
+        const id = `integree-${ri.id}`;
+        const caseI = Object.assign(document.createElement("input"), { type: "checkbox", id, checked: reglages.reglesIntegrees[ri.id] });
+        caseI.addEventListener("change", async () => {
+          try {
+            await envoyer({ type: "modifierReglages", reglages: { reglesIntegrees: { [ri.id]: caseI.checked } as Reglages["reglesIntegrees"] } });
+            statutIntegrees.textContent = "Enregistré : « À classer » est recalculé.";
+          } catch (e) {
+            caseI.checked = !caseI.checked;
+            statutIntegrees.textContent = "Erreur d'enregistrement : voir la console";
+            console.error(e);
+          }
+        });
+        const texte = document.createElement("label");
+        texte.className = "regle-texte";
+        texte.htmlFor = id;
+        texte.append(Object.assign(document.createElement("strong"), { textContent: ri.libelle }), Object.assign(document.createElement("span"), { textContent: ri.aide }));
+        li.append(caseI, texte);
+        return li;
+      }),
+    );
+  }, console.error);
+
+  // Bilan des suggestions par sorte.
+  const tableStats = document.getElementById("stats-suggestions") as HTMLTableElement;
+  void envoyer<StatSuggestion[]>({ type: "statsSuggestions" }).then((stats) => {
+    const ligne = (cellules: string[], entete = false) => {
+      const tr = document.createElement("tr");
+      for (const c of cellules) tr.append(Object.assign(document.createElement(entete ? "th" : "td"), { textContent: c }));
+      return tr;
+    };
+    const taux = (s: StatSuggestion) => (s.proposees ? `${Math.round((100 * s.acceptees) / s.proposees)} %` : "—");
+    tableStats.replaceChildren(
+      ligne(["Sorte", "Affichées", "Suivies", "Refusées", "Taux suivi"], true),
+      ...stats.map((s) => ligne([SORTES_SUGGESTION.find((x) => x.id === s.sorte)?.libelle ?? s.sorte, String(s.proposees), String(s.acceptees), String(s.refusees), taux(s)])),
+    );
+  }, console.error);
 
   const listeEcartees = document.getElementById("suggestions-ecartees") as HTMLUListElement;
   const afficherEcartees = async (liste?: SuggestionEcartee[]) => {

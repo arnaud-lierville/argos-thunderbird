@@ -195,7 +195,25 @@ export interface Regle {
   etat: EtatRattachement;
   action: "proposer" | "classer";
   creeLe: string;
+  /** Dernière modification : le bilan (apprentissage.ts) ne compte qu'à partir de là. */
+  modifieLe?: string;
+  /** Mise en pause par Argos après des corrections (`vu` : l'encart d'Aujourd'hui a été fermé). */
+  pauseAuto?: { le: string; corrections: number; vu?: boolean };
+  /** « Non, garder Proposer » : plus de proposition de passer en « Classer automatiquement ». */
+  promotionRefusee?: boolean;
+  /** « Pas maintenant » : la proposition revient 30 jours plus tard. */
+  promotionReporteeLe?: string;
 }
+
+/** Règles intégrées (suggestions et repli des diffusions), chacune désactivable dans Options. */
+export type RegleIntegree = "uai" | "role" | "personne" | "compte" | "diffusion";
+export const REGLES_INTEGREES: { id: RegleIntegree; libelle: string; aide: string }[] = [
+  { id: "uai", libelle: "Adresse d'un établissement", aide: "Un mail de ce.UAI@… propose le dossier dont le champ Établissement désigne cet établissement (suggestion sûre)." },
+  { id: "role", libelle: "Rôle dans un établissement", aide: "Une personne dont un rôle, dans l'annuaire, est dans un établissement propose le dossier de cet établissement (sûre)." },
+  { id: "personne", libelle: "Personne déjà dans un dossier", aide: "Une personne présente dans les conversations d'un dossier propose ce dossier (sûre si elle y est souvent, sinon probable)." },
+  { id: "compte", libelle: "Compte habituel du domaine", aide: "À défaut d'autre suggestion, un mail reçu sur le compte habituel d'un domaine propose ce domaine, « à attribuer plus tard » (probable)." },
+  { id: "diffusion", libelle: "Repli des diffusions", aide: "Listes de diffusion, envois automatiques et mails à beaucoup de destinataires sont repliés à part dans « À classer », sans suggestion d'après les personnes." },
+];
 
 /** Lien entre une conversation et un dossier. Toujours un dossier : pas de rattachement au domaine seul. */
 export interface Rattachement {

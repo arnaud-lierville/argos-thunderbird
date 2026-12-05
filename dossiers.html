@@ -82,8 +82,17 @@
         <section class="carte-options large" aria-labelledby="t-regles" data-icone="formulaire">
           <h3 id="t-regles">Règles de classement</h3>
           <p>Des conditions (expéditeur, destinataire, objet, compte, liste) et un dossier. Une règle peut <strong>proposer</strong> ce dossier en tête d'« À classer », ou <strong>classer automatiquement</strong> dès l'arrivée du mail. La première règle qui correspond l'emporte. Les mails ne sont jamais modifiés.</p>
+          <h4>Règles intégrées</h4>
+          <p class="aide-options">Les suggestions qu'Argos fait de lui-même. Elles proposent, elles ne classent jamais d'office.</p>
+          <ul id="regles-integrees" class="liste-regles"></ul>
+          <span id="statut-integrees" class="statut" aria-live="polite"></span>
+          <h4>Vos règles</h4>
+          <p class="aide-options">Bilan sur les 90 derniers jours, depuis la dernière modification de la règle. Argos propose de passer une règle en « Classer automatiquement » après 5 suggestions suivies sans erreur, et met en pause une règle automatique qui s'est trompée 2 fois.</p>
           <ol id="liste-regles" class="liste-regles"></ol>
           <div class="boutons"><button id="nouvelle-regle" type="button" class="secondaire">+ Nouvelle règle</button></div>
+          <h4>Suggestions (90 derniers jours)</h4>
+          <p class="aide-options">Pour chaque sorte de suggestion : combien de fois elle a été affichée lors d'un classement, suivie, ou refusée (autre dossier choisi, « × »).</p>
+          <table id="stats-suggestions" class="stats-suggestions"></table>
           <h4>Suggestions écartées</h4>
           <p class="aide-options">Écartées depuis « À classer » (« × » sur une suggestion, puis « Ne plus proposer ce dossier d'après… »).</p>
           <ul id="suggestions-ecartees" class="liste-regles"></ul>

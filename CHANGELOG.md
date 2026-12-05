@@ -13,12 +13,20 @@ Rubriques : **Ajouté**, **Modifié**, **Corrigé**, **Retiré**, **Données** (
 - Fenêtre de rattachement : avant toute recherche, les suggestions pour ce mail, puis les 5 dossiers où vous avez classé ou changé un état en dernier, puis tous les dossiers. Entrée ne valide d'office qu'une suggestion sûre (ou le dossier choisi dans le bandeau).
 - Icône de domaine, facultative : 28 icônes au choix dans le formulaire du domaine (les modèles en proposent une). Elle remplace la pastille de couleur devant le nom du domaine (arbre, popup, bandeau, Aujourd'hui, À classer, en-têtes).
 - Arbre : filtre des dossiers par état (Actifs, + en veille, Tous), gardé d'une session à l'autre ; sans effet pendant une recherche.
+- Règles intégrées (Options → Règles) : les suggestions qu'Argos fait de lui-même (adresse d'un établissement, rôle dans un établissement, personne déjà dans un dossier, compte habituel du domaine) et le repli des diffusions, chacune avec un interrupteur.
+- Règles proposées : quand 3 conversations du même expéditeur (ou de la même liste de diffusion) ont été classées à la main dans le même dossier, jamais ailleurs ni corrigées, « À classer » propose d'en faire une règle (« Créer la règle », « Ajuster… », « Pas maintenant » : 30 jours, « Jamais »).
+- Montée en confiance : une règle « Proposer » suivie 5 fois sans refus ni correction peut passer en « Classer automatiquement » (proposé dans « À classer » ; c'est vous qui décidez).
+- Mise en pause : une règle « Classer automatiquement » dont 2 conversations ont été déplacées ou retirées dans les 7 jours après leur classement se met en pause ; Aujourd'hui le signale (« Revoir la règle… »). Sortir une conversation du dossier « à attribuer plus tard » n'est pas une erreur.
+- Bilan (Options → Règles) : pour chaque règle, classements, suggestions suivies, corrections, dernière utilisation, « inutilisée depuis 90 jours » ; pour chaque sorte de suggestion, affichées, suivies, refusées.
+- Fenêtre de rattachement : « Toujours classer ainsi… » après un rattachement ouvre une règle pré-remplie dans l'onglet Argos.
 
 ### Modifié
 - Arbre : les dossiers clos sont affichés par défaut (filtre « Tous ») ; « Actifs » ou « + en veille » les masquent.
+- Toute modification de règle (création, modification, ordre, suppression, règle intégrée, suggestion écartée ou rétablie, pause, passage en automatique) recalcule aussitôt « À classer » et les suggestions des bandeaux affichés.
 
 ### Données
 - Domaine : nouveau champ facultatif `icone`. Format inchangé (2) ; une sauvegarde relue par une version antérieure ignore l'icône.
+- Nouveaux réglages : `journalClassement` (90 jours : conversation, dossier, règle ou suggestions affichées, adresse de l'expéditeur, List-Id ; jamais l'objet ni le contenu des mails), `propositionsRegles`, `reglesIntegrees`. Règle : champs facultatifs `modifieLe`, `pauseAuto`, `promotionRefusee`, `promotionReporteeLe`. Format inchangé (2).
 
 ## [1.0.0-rc.10] — 2026-12-04 (manifest 0.99.10)
 

@@ -593,11 +593,20 @@ div.accueil-modele { cursor: default; }
 .liste-regles li.inactive .regle-texte { color: var(--gris); }
 .regle-texte { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; font-size: 13px; }
 .regle-texte span { color: var(--gris); }
+.regle-texte .regle-bilan { font-size: 12px; }
+.liste-regles label.regle-texte { cursor: pointer; }
+.stats-suggestions { border-collapse: collapse; font-size: 13px; margin: 4px 0 10px; }
+.stats-suggestions th, .stats-suggestions td { padding: 4px 10px; border-bottom: 1px solid var(--ligne); text-align: right; }
+.stats-suggestions th:first-child, .stats-suggestions td:first-child { text-align: left; }
 .editeur-regle .conditions-regle { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px 12px; }
 .editeur-regle .conditions-regle legend { grid-column: 1 / -1; }
 .editeur-regle .regle-cible { display: grid; grid-template-columns: 2fr 1fr; gap: 12px; }
 .editeur-regle :is(input:not([type]), select) { font: inherit; padding: 6px 8px; border: 1px solid var(--bord); border-radius: var(--rayon); background: var(--surface); color: var(--texte); width: 100%; box-sizing: border-box; }
 .regle-action { display: flex; align-items: flex-start; gap: 6px; font-size: 13px; margin: 4px 0; }
+.encart-apprentissage { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; margin: 8px 0; padding: 10px 14px; border-left: 4px solid var(--accent); background: var(--accent-fond); border-radius: var(--rayon); }
+.encart-apprentissage > p, .encart-apprentissage > div:first-child { flex: 1 1 320px; margin: 0; }
+.encart-apprentissage .boutons { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.encart-apprentissage.alerte { border-left-color: var(--e-attente, var(--accent)); background: var(--e-attente-fond, var(--accent-fond)); }
 .encart-regles { margin: 8px 0 4px; padding: 8px 12px; border-left: 4px solid var(--e-fait); background: var(--e-fait-fond); border-radius: var(--rayon); }
 .encart-regles summary { cursor: pointer; font-weight: 600; }
 .encart-regles ul { margin: 6px 0; padding-left: 18px; }

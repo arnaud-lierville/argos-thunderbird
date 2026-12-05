@@ -12,7 +12,7 @@ Les mails ne sont jamais déplacés ni modifiés. Toutes les données restent da
 
 - **Rattacher** une conversation entière à un dossier, en un geste, avec un état : À traiter, En attente, Pour info, Fait. Les réponses suivantes suivent toutes seules. Sur un mail hors dossier, le bandeau propose le dossier probable ; la fenêtre de rattachement montre les suggestions et les dossiers récents en tête.
 - **Aujourd'hui** : ce qui attend une action, les échéances proches, les relances sans réponse.
-- **À classer** : les mails récents hors dossiers, avec des suggestions ; des règles peuvent classer d'office.
+- **À classer** : les mails récents hors dossiers, avec des suggestions ; des règles peuvent classer d'office. Argos propose des règles d'après vos classements, les passe en automatique avec votre accord et met en pause celles qui se trompent.
 - **Fiche de dossier** : champs propres au domaine, notes en Markdown avec formules, interlocuteurs, pièces jointes et liens trouvés dans les mails.
 - Annuaire des établissements de l'académie d'Orléans-Tours, carte, recherche, plusieurs comptes, quatre apparences, une icône par domaine si vous le souhaitez.
 

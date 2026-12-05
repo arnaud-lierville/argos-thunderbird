@@ -62,14 +62,33 @@ async function mailAffiche(): Promise<number | undefined> {
 async function rattacher(dossierId: string): Promise<void> {
   if (modeSelection) return rattacherSelection(dossierId);
   if (messageId === undefined) return;
-  await envoyer({ type: "rattacher", messageId, dossierId, etat });
-  message.textContent = "Rattaché.";
+  const id = messageId;
+  const proposees = aide.suggestions.map((s) => `${s.source.cle}>${s.dossierId}`);
+  await envoyer({ type: "rattacher", messageId: id, dossierId, etat, proposees });
   if (tabId !== undefined) {
     const avis: Avis = { type: "avis:rafraichirBandeau" };
     // Le bandeau peut ne pas être là (mail ouvert avant le chargement de l'extension) : sans gravité.
     await messenger.tabs.sendMessage(tabId, avis).catch(() => {});
   }
-  setTimeout(() => window.close(), 400);
+  // « Toujours classer ainsi… » : une règle pré-remplie d'après ce mail, ouverte dans l'onglet.
+  // La fenêtre se ferme seule après quelques secondes, sauf si la souris est dessus.
+  const lien = document.createElement("button");
+  lien.type = "button";
+  lien.className = "lien";
+  lien.textContent = "Toujours classer ainsi…";
+  lien.title = "Créer une règle d'après ce mail (expéditeur, dossier, état), à ajuster dans l'onglet Argos";
+  lien.addEventListener("click", () => {
+    void envoyer({ type: "regleDepuisMail", messageId: id, dossierId, etat }).then(() => window.close(), console.error);
+  });
+  message.replaceChildren("Rattaché. ", lien);
+  zoneChoix.hidden = true;
+  let survol = false;
+  document.body.addEventListener("mouseenter", () => (survol = true));
+  document.body.addEventListener("mouseleave", () => {
+    survol = false;
+    setTimeout(() => !survol && window.close(), 1500);
+  });
+  setTimeout(() => !survol && window.close(), 3000);
 }
 
 function calculerChoix(): void {

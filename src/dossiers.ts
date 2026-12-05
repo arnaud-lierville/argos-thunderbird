@@ -30,6 +30,7 @@ import {
   type VueAClasser,
   type CompteArgos,
   type ResultatsRecherche,
+  type RegleAffichee,
 } from "./messages";
 import { exporter, nomHorodate, telecharger } from "./sauvegarde";
 import { icone, type NomIcone } from "./icones";
@@ -1135,6 +1136,7 @@ async function dessinerContenu(): Promise<void> {
       el("h1", "titre-manuscrit", "Aujourd'hui"),
       ...(vue.rappelSauvegarde ? [rappelSauvegarde(vue.rappelSauvegarde.derniere)] : []),
       infoAClasser(),
+      ...vue.reglesEnPause.map(encartPause),
       ...(vue.classeesParRegle.length ? [encartRegles(vue.classeesParRegle)] : []),
       ...barreComptes(() => void afficherContenu().catch(erreur)),
       el("h2", "", `À traiter (${aTraiter.length})`),
@@ -3057,6 +3059,100 @@ function encartRegles(liste: VueAujourdhui["classeesParRegle"]): HTMLElement {
   return d;
 }
 
+/** Encadré d'Aujourd'hui : une règle « Classer automatiquement » mise en pause par Argos. */
+function encartPause(p: VueAujourdhui["reglesEnPause"][number]): HTMLElement {
+  const zone = el("div", "encart-apprentissage alerte");
+  const texte = el("div", "");
+  texte.append(
+    el("strong", "", `La règle « ${p.nom} » est en pause.`),
+    el(
+      "p",
+      "aide",
+      `Elle s'est trompée ${p.corrections} fois : des conversations qu'elle avait classées ont été déplacées ou retirées peu après. Elle ne classe plus rien ; revoyez ses conditions puis réactivez-la (Options → Règles).`,
+    ),
+  );
+  const vu = () => envoyer({ type: "vuPauseRegle", regleId: p.id }).then(() => afficherContenu());
+  const revoir = el("button", "primaire petit", "Revoir la règle…");
+  revoir.addEventListener("click", async () => {
+    const regle = (await envoyer<RegleAffichee[]>({ type: "listerRegles" })).find((r) => r.id === p.id);
+    if (!regle) return void vu().catch(erreur);
+    ouvrirEditeurRegle({ regle, donnees, comptes, apres: () => void vu().catch(erreur) });
+  });
+  const compris = el("button", "secondaire petit", "Compris");
+  compris.addEventListener("click", () => void vu().catch(erreur));
+  const boutons = el("div", "boutons");
+  boutons.append(revoir, compris);
+  zone.append(texte, boutons);
+  return zone;
+}
+
+/** Encart d'« À classer » : règles proposées d'après vos classements, règles à passer en automatique. */
+function encartApprentissage(vue: VueAClasser): HTMLElement[] {
+  const { propositions, promotions } = vue.apprentissage;
+  const retirer = (f: () => void) => {
+    f();
+    afficherAClasser();
+  };
+  const res: HTMLElement[] = [];
+  for (const p of propositions.slice(0, 2)) {
+    const zone = el("div", "encart-apprentissage");
+    const qui = p.type === "liste" ? `Les mails de la liste « ${p.nom} »` : `Les mails de ${p.nom}${p.nom !== p.valeur ? ` (${p.valeur})` : ""}`;
+    zone.append(
+      el("p", "", `${qui} ont été classés ${p.conversations} fois dans ${nomDossier(p.dossierId)}, jamais ailleurs. Créer une règle qui propose ce dossier ?`),
+    );
+    const saisie: SaisieRegle = {
+      nom: p.type === "liste" ? `Liste ${p.nom}` : p.nom,
+      active: true,
+      conditions: p.type === "liste" ? { liste: p.valeur } : { expediteur: p.valeur },
+      dossierId: p.dossierId,
+      etat: "a_traiter",
+      action: "proposer",
+    };
+    const oublier = () => (vue.apprentissage.propositions = vue.apprentissage.propositions.filter((x) => x.cle !== p.cle));
+    const creer = el("button", "primaire petit", "Créer la règle");
+    creer.title = "Le dossier passera en tête des suggestions ; après 5 acceptations sans erreur, Argos proposera de classer automatiquement.";
+    creer.addEventListener("click", () => {
+      void envoyer({ type: "enregistrerRegle", regle: saisie })
+        .then(() => {
+          avisAClasser = "Règle créée (Options → Règles de classement).";
+          retirer(oublier);
+        })
+        .catch(erreur);
+    });
+    const ajuster = el("button", "secondaire petit", "Ajuster…");
+    ajuster.addEventListener("click", () => ouvrirEditeurRegle({ regle: saisie, donnees, comptes, apres: () => retirer(oublier) }));
+    const plusTard = el("button", "lien", "Pas maintenant");
+    plusTard.title = "Reproposée dans 30 jours si vous continuez à classer ainsi";
+    plusTard.addEventListener("click", () => void envoyer({ type: "repondrePropositionRegle", cle: p.cle, jamais: false }).then(() => retirer(oublier), erreur));
+    const jamais = el("button", "lien", "Jamais");
+    jamais.addEventListener("click", () => void envoyer({ type: "repondrePropositionRegle", cle: p.cle, jamais: true }).then(() => retirer(oublier), erreur));
+    const boutons = el("div", "boutons");
+    boutons.append(creer, ajuster, plusTard, jamais);
+    zone.append(boutons);
+    res.push(zone);
+  }
+  for (const x of promotions.slice(0, 2)) {
+    const zone = el("div", "encart-apprentissage");
+    zone.append(
+      el("p", "", `La règle « ${x.nom} » a été suivie ${x.acceptee} fois sans erreur (→ ${nomDossier(x.dossierId)}). La passer en « Classer automatiquement » ? Les mails concernés seront rattachés dès leur arrivée ; Aujourd'hui les signalera.`),
+    );
+    const oublier = () => (vue.apprentissage.promotions = vue.apprentissage.promotions.filter((y) => y.regleId !== x.regleId));
+    const repondre = (reponse: "oui" | "plusTard" | "non") =>
+      void envoyer({ type: "repondrePromotion", regleId: x.regleId, reponse }).then(() => retirer(oublier), erreur);
+    const oui = el("button", "primaire petit", "Classer automatiquement");
+    oui.addEventListener("click", () => repondre("oui"));
+    const plusTard = el("button", "lien", "Pas maintenant");
+    plusTard.addEventListener("click", () => repondre("plusTard"));
+    const non = el("button", "lien", "Non, garder « Proposer »");
+    non.addEventListener("click", () => repondre("non"));
+    const boutons = el("div", "boutons");
+    boutons.append(oui, plusTard, non);
+    zone.append(boutons);
+    res.push(zone);
+  }
+  return res;
+}
+
 /** Encadré d'Aujourd'hui : aucune sauvegarde exportée depuis le délai réglé dans Options. */
 function rappelSauvegarde(derniere: string): HTMLElement {
   const zone = el("div", "rappel-sauvegarde");
@@ -3168,8 +3264,13 @@ function annoncerClassement(b: BilanClassement, dossierId: string): void {
     (b.erreurs ? ` ${b.erreurs} mail(s) introuvable(s) ou en erreur : voir la console.` : "");
 }
 
+/** Suggestions affichées pour ces fils, « source>dossierId » (journal des classements). */
+function proposeesDes(fils: GroupeAClasser[]): string[] {
+  return [...new Set(fils.flatMap((g) => g.suggestions.map((s) => `${s.source.cle}>${s.dossierId}`)))];
+}
+
 async function classerFils(fils: GroupeAClasser[], dossierId: string, etat: EtatRattachement): Promise<void> {
-  const b = await envoyer<BilanClassement>({ type: "classer", headerMessageIds: fils.flatMap(idsDuFil), dossierId, etat });
+  const b = await envoyer<BilanClassement>({ type: "classer", headerMessageIds: fils.flatMap(idsDuFil), dossierId, etat, proposees: proposeesDes(fils) });
   annoncerClassement(b, dossierId);
   if (b.conversations) proposerRegle(fils, dossierId, etat);
   if (b.erreurs) await chargerAClasser(); // ce qui n'a pas pu être classé reste dans la liste
@@ -3190,7 +3291,7 @@ function ouvrirClasserFils(fils: GroupeAClasser[]): void {
     void (b.erreurs ? chargerAClasser() : Promise.resolve())
       .then(() => retirerFils(b.erreurs ? [] : fils.map((g) => g.cle), "classes"))
       .catch(erreur);
-  });
+  }, proposeesDes(fils));
 }
 
 async function ecarterFils(fils: GroupeAClasser[], oui: boolean): Promise<void> {
@@ -3339,7 +3440,7 @@ function menuSuggestion(ancre: HTMLElement, g: GroupeAClasser, s: GroupeAClasser
     menu.append(b);
   };
   choix("Pas pour ce fil", "Ne plus proposer ce dossier pour ce fil seulement", () =>
-    envoyer({ type: "ecarterSuggestion", ecartee: { dossierId: s.dossierId, fil: g.cle } }),
+    envoyer({ type: "ecarterSuggestion", ecartee: { dossierId: s.dossierId, fil: g.cle }, refus: s.source.cle }),
   );
   if (type === "regle") {
     const b = el("button", "", "Gérer les règles…");
@@ -3606,7 +3707,7 @@ function afficherAClasser(): void {
     avis.append(" ", b);
   }
   regleProposee = null;
-  elements.push(avis);
+  elements.push(avis, ...encartApprentissage(vue));
 
   if (fils.length) {
     const tout = el("input", "coche-fil");
@@ -3791,7 +3892,13 @@ formNouveau.addEventListener("submit", async (ev) => {
 /** Conversation en cours de déplacement. */
 let aDeplacer: LigneConversation | null = null;
 /** Mails en cours de classement (« À classer ») : la même fenêtre, avec tous les domaines et l'état. */
-let aClasserDlg: { ids: string[]; etat: EtatRattachement; apres: (b: BilanClassement, dossierId: string) => void } | null = null;
+let aClasserDlg: {
+  ids: string[];
+  etat: EtatRattachement;
+  /** Suggestions affichées pour ces fils (journal des classements). */
+  proposees: string[];
+  apres: (b: BilanClassement, dossierId: string) => void;
+} | null = null;
 
 function ouvrirDeplacer(l: LigneConversation): void {
   aDeplacer = l;
@@ -3813,9 +3920,10 @@ function ouvrirClasser(
   description: string,
   etat: EtatRattachement,
   apres: (b: BilanClassement, dossierId: string) => void,
+  proposees: string[] = [],
 ): void {
   aDeplacer = null;
-  aClasserDlg = { ids, etat, apres };
+  aClasserDlg = { ids, etat, proposees, apres };
   clTitre.textContent = "Classer dans un dossier";
   montrerDomaineRapide(false);
   clNouveauDomaine.hidden = false;
@@ -3959,7 +4067,7 @@ let aClasserEtat: EtatRattachement | null = null;
 
 async function classerVers(c: NonNullable<typeof aClasserDlg>, dossierId: string): Promise<void> {
   aClasserEtat = c.etat;
-  const bilan = await envoyer<BilanClassement>({ type: "classer", headerMessageIds: c.ids, dossierId, etat: c.etat });
+  const bilan = await envoyer<BilanClassement>({ type: "classer", headerMessageIds: c.ids, dossierId, etat: c.etat, proposees: c.proposees });
   dlgDeplacer.close();
   c.apres(bilan, dossierId);
 }
@@ -3982,7 +4090,7 @@ document.getElementById("cl-nouveau")?.addEventListener("click", () => {
       nom,
       apres: async (d) => {
         donnees.dossiers.push(d); // pour le nom dans le message, avant le rechargement
-        c.apres(await envoyer<BilanClassement>({ type: "classer", headerMessageIds: c.ids, dossierId: d.id, etat: c.etat }), d.id);
+        c.apres(await envoyer<BilanClassement>({ type: "classer", headerMessageIds: c.ids, dossierId: d.id, etat: c.etat, proposees: c.proposees }), d.id);
       },
     });
     return;
@@ -5044,11 +5152,21 @@ async function afficherFicheDemandee(): Promise<void> {
   choisir(id);
 }
 
+// « Toujours classer ainsi… » dans la popup : la règle pré-remplie s'ouvre ici.
+async function ouvrirRegleDemandee(): Promise<void> {
+  const regle = await envoyer<Partial<SaisieRegle> | null>({ type: "prendreRegleDemandee" });
+  if (!regle) return;
+  ouvrirEditeurRegle({ regle, donnees, comptes, apres: () => {} });
+}
+
 // Ne répond qu'à ses propres avis : les requêtes de la popup passent aussi par ici,
 // et c'est l'arrière-plan qui doit y répondre (renvoyer undefined = ne pas répondre).
 messenger.runtime.onMessage.addListener((m: Avis) => {
   if (m?.type === "avis:ficheDemandee") void afficherFicheDemandee().catch(erreur);
   if (m?.type === "avis:mailsArrives") rafraichirBientot();
+  // Règles modifiées (ici, dans Options ou par Argos) : « À classer » et ses suggestions sont recalculés.
+  if (m?.type === "avis:reglesModifiees") rafraichirBientot(300);
+  if (m?.type === "avis:regleDemandee") void ouvrirRegleDemandee().catch(erreur);
   return undefined;
 });
 
@@ -5056,5 +5174,8 @@ installerInfobulles();
 installerApparence();
 installerCroquis(arbre, contenu);
 definirOuvertureLiens((url) => void envoyer({ type: "ouvrirDansNavigateur", url }).catch(erreur));
-charger().then(afficherFicheDemandee).catch(erreur);
+charger()
+  .then(afficherFicheDemandee)
+  .then(ouvrirRegleDemandee)
+  .catch(erreur);
 
