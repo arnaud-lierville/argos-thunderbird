@@ -562,6 +562,11 @@ async function detacherMails(conversationId: string, headerMessageIds: string[])
   conv.contacts = [];
   conv.contactsVus = [];
   await put("conversations", conv);
+  // Dans « À classer » tant qu'ils ne sont pas classés (même anciens, même hors réception).
+  const aClasser = await lireDetachesAClasser();
+  const le = new Date().toISOString();
+  for (const id of partants) aClasser[id] = { le };
+  await ecrireDetachesAClasser(aClasser);
 
   let etatsRendus = 0;
   for (const r of await getByIndex("rattachements", "conversationId", conv.id)) {
@@ -1713,7 +1718,33 @@ async function lireEcartes(): Promise<Record<string, string>> {
   return v && typeof v === "object" ? (v as Record<string, string>) : {};
 }
 
+/**
+ * Mails détachés de leur conversation, à classer : « À classer » les montre quels que soient leur date
+ * et leur dossier, jusqu'à ce qu'ils soient classés. Écarté : n'y revient plus (même après l'oubli
+ * de la liste des écartés, 90 jours), sauf « Remettre » tant qu'il y figure.
+ */
+const CLE_DETACHES_A_CLASSER = "detachesAClasser";
+type DetachesAClasser = Record<string, { le: string; ecarte?: boolean }>;
+
+async function lireDetachesAClasser(): Promise<DetachesAClasser> {
+  const v = await reglage(CLE_DETACHES_A_CLASSER);
+  return v && typeof v === "object" ? (v as DetachesAClasser) : {};
+}
+
+async function ecrireDetachesAClasser(d: DetachesAClasser): Promise<void> {
+  await put("reglages", { cle: CLE_DETACHES_A_CLASSER, valeur: d });
+}
+
 async function ecarter(headerMessageIds: string[], oui: boolean): Promise<void> {
+  const detaches = await lireDetachesAClasser();
+  if (headerMessageIds.some((id) => id in detaches)) {
+    for (const id of headerMessageIds) {
+      if (!(id in detaches)) continue;
+      if (oui) detaches[id].ecarte = true;
+      else delete detaches[id].ecarte;
+    }
+    await ecrireDetachesAClasser(detaches);
+  }
   const ecartes = await lireEcartes();
   const maintenant = new Date();
   for (const id of headerMessageIds) {
@@ -1920,6 +1951,16 @@ async function calculerAClasser(): Promise<VueAClasser> {
   const candidats: { m: EnteteRecent; refs: string[]; liste: boolean }[] = [];
   const aRattraper: EnteteRecent[] = [];
   const recents = (await mailsRecents(depuis)).filter((m) => !convParId.has(m.headerMessageId));
+  // Mails détachés « à classer plus tard » : quels que soient leur date et leur dossier.
+  const detachesAClasser = await lireDetachesAClasser();
+  const classesDepuis = Object.keys(detachesAClasser).filter((id) => toutesParId.has(id));
+  for (const id of classesDepuis) delete detachesAClasser[id];
+  if (classesDepuis.length) await ecrireDetachesAClasser(detachesAClasser);
+  const dejaLa = new Set(recents.map((m) => m.headerMessageId));
+  const voulus = Object.entries(detachesAClasser)
+    .filter(([id, d]) => !dejaLa.has(id) && (!d.ecarte || id in ecartes))
+    .map(([id]) => id);
+  if (voulus.length) recents.push(...((await chercherMails(voulus)).filter((m) => m !== undefined) as EnteteRecent[]));
   // Les références ne sont que dans les en-têtes complets : quelques mails à la fois.
   for (let i = 0; i < recents.length; i += 10) {
     await Promise.all(
@@ -2029,6 +2070,7 @@ async function calculerAClasser(): Promise<VueAClasser> {
       diffusion,
       ...(diffusion ? { raisonDiffusion: raisons[0] } : {}),
       ecarte: mails.every((m) => m.headerMessageId in ecartes),
+      ...(mails.some((m) => m.headerMessageId in detachesAClasser) ? { detache: true } : {}),
       suggestions: avecRegles(
         suggerer(correspondants, ctx, new Set(mails.flatMap((m) => (m.compte ? [m.compte] : []))), ecarteesSources, integrees),
         membres.map((c) => c.m),
@@ -2037,7 +2079,8 @@ async function calculerAClasser(): Promise<VueAClasser> {
       ).filter((s) => !ecarteesFils.has(`${mails[0].headerMessageId}>${s.dossierId}`)),
     });
   }
-  groupes.sort((a, b) => b.dernier.localeCompare(a.dernier));
+  // Les fils détachés d'abord (envoyés ici exprès, souvent plus anciens que la période), puis par date.
+  groupes.sort((a, b) => Number(!!b.detache) - Number(!!a.detache) || b.dernier.localeCompare(a.dernier));
   const apprentissage = await apprentissageAClasser(ctx).catch((e) => {
     console.warn("Argos : propositions de règles", e);
     return { propositions: [], promotions: [] };

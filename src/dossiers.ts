@@ -3580,6 +3580,11 @@ function ligneAClasser(g: GroupeAClasser): HTMLElement {
   haut.append(sujet);
   haut.append(...pastillesComptes(comptesDuFil(g)));
   if (g.mails.every((m) => m.deMoi)) haut.append(el("span", "marque", "Envoyé"));
+  if (g.detache) {
+    const marque = el("span", "marque", "Détaché");
+    marque.title = "Détaché de sa conversation : il reste ici jusqu'à ce qu'il soit classé ou écarté, même ancien";
+    haut.append(marque);
+  }
   if (g.raisonDiffusion) {
     const marque = el("span", "marque", g.raisonDiffusion);
     marque.title = "Raison du classement parmi les diffusions et envois automatiques";

@@ -528,6 +528,8 @@ export interface GroupeAClasser {
   raisonDiffusion?: string;
   /** Tous les mails du fil ont été écartés. */
   ecarte: boolean;
+  /** Détaché de sa conversation (« à classer plus tard ») : montré quelle que soit sa date. */
+  detache?: boolean;
   suggestions: SuggestionClassement[];
 }
 
