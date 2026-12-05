@@ -38,7 +38,7 @@ import {
   type AgendaAffiche,
 } from "./messages";
 import { toast } from "./toast";
-import { afficherVueAgenda, blocAgendaAujourdhui, jourLocal } from "./vue-agenda";
+import { afficherVueAgenda, blocAgendaAujourdhui } from "./vue-agenda";
 import journalArgos from "../CHANGELOG.md?raw";
 import { notesDepuis, versionLisible } from "./nouveautes";
 import { exporter, nomHorodate, telecharger } from "./sauvegarde";
@@ -108,9 +108,8 @@ const ETABLISSEMENTS = "etablissements";
 const ETAB = "etab:";
 /** « Quoi de neuf » : ouvert une fois après une mise à jour, ou depuis Options. */
 const NOUVEAUTES = "nouveautes";
-/** Agendas Google (lecture seule) : la vue, son premier jour affiché, la liste des agendas. */
+/** Agendas Google (lecture seule) : la vue (son état est dans vue-agenda.ts), la liste des agendas. */
 const AGENDA = "agenda";
-let agendaDepuis = "";
 let agendas: AgendaAffiche[] = [];
 let etablissements: Etablissement[] = [];
 let etablissementsMajLe: string | null = null;
@@ -1350,11 +1349,8 @@ async function dessinerContenu(): Promise<void> {
     return;
   }
   if (selection === AGENDA) {
-    await afficherVueAgenda(contenu, agendaDepuis || jourLocal(0), {
-      deplacer: (depuis) => {
-        agendaDepuis = depuis;
-        void afficherContenu().catch(erreur);
-      },
+    await afficherVueAgenda(contenu, {
+      redessiner: () => void afficherContenu().catch(erreur),
       options: () => choisir(OPTIONS),
       estAJour: () => monTour === tour,
     });

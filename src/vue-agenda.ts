@@ -5,6 +5,7 @@
 import { ORIGINE_GOOGLE_AGENDA, joursCouverts, type EvenementAgenda } from "./agenda-commun";
 import { envoyer, type AgendaAffiche, type VueAgenda } from "./messages";
 import { PALETTE } from "./modeles";
+import { marquerCroquis } from "./croquis";
 
 function el<K extends keyof HTMLElementTagNameMap>(tag: K, cls = "", txt = ""): HTMLElementTagNameMap[K] {
   const e = document.createElement(tag);
@@ -42,6 +43,33 @@ function horaire(e: EvenementAgenda, jour: string): string {
   return "Toute la journée";
 }
 
+/** Quand : en clair, pour le détail d'un événement. */
+function quand(e: EvenementAgenda): string {
+  const jours = joursCouverts(e);
+  const date = (j: string) => new Date(`${j}T12:00`).toLocaleDateString("fr-FR", { weekday: "long", day: "numeric", month: "long", year: "numeric" });
+  if (e.journee) return jours.length > 1 ? `Du ${date(jours[0])} au ${date(jours[jours.length - 1])}` : date(jours[0]);
+  if (jours.length > 1) return `Du ${date(jours[0])}, ${heure(e.debut)}, au ${date(jours[jours.length - 1])}, ${heure(e.fin)}`;
+  return `${date(jours[0])}, ${heure(e.debut)} – ${heure(e.fin)}`;
+}
+
+/** Le détail d'un événement (texte seul) : lieu, organisateur, invités, description. */
+function detailEvenement(e: EvenementAgenda, avecQuand: boolean): HTMLElement[] {
+  const lignes: HTMLElement[] = [];
+  const champ = (nom: string, valeur?: string) => {
+    if (!valeur) return;
+    const p = el("p");
+    p.append(el("strong", "", `${nom} : `), document.createTextNode(valeur));
+    lignes.push(p);
+  };
+  if (avecQuand) champ("Quand", quand(e));
+  champ("Lieu", e.lieu);
+  champ("Organisateur", e.organisateur);
+  champ("Invités", e.invites?.join(", "));
+  if (e.description) lignes.push(el("div", "evt-description", e.description));
+  if (!lignes.length) lignes.push(el("p", "vide", "Pas d'autre détail."));
+  return lignes;
+}
+
 function ligneEvenement(e: EvenementAgenda, jour: string, agenda: AgendaAffiche | undefined): HTMLLIElement {
   const li = el("li", "evenement");
   const b = el("button", "evt-ligne");
@@ -53,18 +81,7 @@ function ligneEvenement(e: EvenementAgenda, jour: string, agenda: AgendaAffiche 
   if (agenda) b.append(el("span", "evt-agenda", agenda.nom));
   const detail = el("div", "evt-detail");
   detail.hidden = true;
-  const champ = (nom: string, valeur?: string) => {
-    if (!valeur) return;
-    const p = el("p");
-    p.append(el("strong", "", `${nom} : `), document.createTextNode(valeur));
-    detail.append(p);
-  };
-  if (!e.journee) champ("Quand", `${new Date(e.debut).toLocaleString("fr-FR", { dateStyle: "full", timeStyle: "short" })} – ${heure(e.fin)}`);
-  champ("Lieu", e.lieu);
-  champ("Organisateur", e.organisateur);
-  champ("Invités", e.invites?.join(", "));
-  if (e.description) detail.append(el("div", "evt-description", e.description));
-  if (!detail.childElementCount) detail.append(el("p", "vide", "Pas d'autre détail."));
+  detail.append(...detailEvenement(e, !e.journee));
   b.addEventListener("click", () => {
     detail.hidden = !detail.hidden;
     b.setAttribute("aria-expanded", String(!detail.hidden));
@@ -128,17 +145,315 @@ export function blocAgendaAujourdhui(ouvrirAgenda: () => void): HTMLElement {
   return bloc;
 }
 
-/** Vue « Agenda » : 30 jours à partir de `depuis`, par jour. */
+// ---------------------------------------------------------------------------
+// Vue « Agenda » : Mois (par défaut), Semaine, Jour, Liste
+// ---------------------------------------------------------------------------
+
+type ModeAgenda = "mois" | "semaine" | "jour" | "liste";
+const MODES: { id: ModeAgenda; libelle: string }[] = [
+  { id: "jour", libelle: "Jour" },
+  { id: "semaine", libelle: "Semaine" },
+  { id: "mois", libelle: "Mois" },
+  { id: "liste", libelle: "Liste" },
+];
+const CLE_MODE = "argos.agendaMode";
+const CLE_WEEKEND = "argos.agendaWeekend";
+const JOURS_LISTE = 30;
+/** Période gardée par l'arrière-plan (background.ts, AGENDA_JOURS_AVANT / APRES). */
+const GARDE_AVANT = 60;
+const GARDE_APRES = 180;
+/** Heures visibles sans défiler dans les vues Semaine et Jour : de 8 h à 19 h. */
+const HEURE_HAUT = 8;
+const HEURES_VISIBLES = 11;
+
+let mode: ModeAgenda = (() => {
+  const m = localStorage.getItem(CLE_MODE);
+  return MODES.some((x) => x.id === m) ? (m as ModeAgenda) : "mois";
+})();
+/** Jour de référence de la période affichée. */
+let reference = jourLocal(0);
+const avecWeekend = () => localStorage.getItem(CLE_WEEKEND) !== "non";
+
+const dateDe = (jour: string) => new Date(`${jour}T12:00`);
+const majuscule = (t: string) => t.charAt(0).toUpperCase() + t.slice(1);
+/** Lundi de la semaine du jour. */
+const lundiDe = (jour: string) => jourLocal(-((dateDe(jour).getDay() + 6) % 7), dateDe(jour));
+
+/** Période affichée : premier jour, nombre de jours, titre. */
+function periode(m: ModeAgenda, ref: string): { debut: string; jours: number; titre: string } {
+  const d = dateDe(ref);
+  if (m === "mois") {
+    const premier = new Date(d.getFullYear(), d.getMonth(), 1, 12);
+    const dernier = new Date(d.getFullYear(), d.getMonth() + 1, 0, 12);
+    const debut = lundiDe(jourLocal(0, premier));
+    const fin = jourLocal(6 - ((dernier.getDay() + 6) % 7), dernier);
+    const jours = Math.round((dateDe(fin).getTime() - dateDe(debut).getTime()) / 86400000) + 1;
+    return { debut, jours, titre: majuscule(premier.toLocaleDateString("fr-FR", { month: "long", year: "numeric" })) };
+  }
+  if (m === "semaine") {
+    const debut = lundiDe(ref);
+    const fin = dateDe(jourLocal(6, dateDe(debut)));
+    const de = dateDe(debut).toLocaleDateString("fr-FR", { day: "numeric", month: dateDe(debut).getMonth() === fin.getMonth() ? undefined : "long" });
+    return { debut, jours: 7, titre: `Semaine du ${de} au ${fin.toLocaleDateString("fr-FR", { day: "numeric", month: "long", year: "numeric" })}` };
+  }
+  if (m === "jour") {
+    return { debut: ref, jours: 1, titre: majuscule(d.toLocaleDateString("fr-FR", { weekday: "long", day: "numeric", month: "long", year: "numeric" })) };
+  }
+  return { debut: ref, jours: JOURS_LISTE, titre: `À partir du ${d.toLocaleDateString("fr-FR", { day: "numeric", month: "long", year: "numeric" })}` };
+}
+
+/** Jour de référence de la période précédente (-1) ou suivante (+1). */
+function decaler(m: ModeAgenda, ref: string, sens: 1 | -1): string {
+  const d = dateDe(ref);
+  if (m === "mois") return jourLocal(0, new Date(d.getFullYear(), d.getMonth() + sens, 1, 12));
+  return jourLocal(sens * (m === "semaine" ? 7 : m === "jour" ? 1 : JOURS_LISTE), d);
+}
+
+/** La période touche-t-elle les jours gardés par Argos ? */
+function dansLaGarde(debut: string, jours: number): boolean {
+  const fin = jourLocal(jours - 1, dateDe(debut));
+  return fin >= jourLocal(-GARDE_AVANT) && debut <= jourLocal(GARDE_APRES);
+}
+
+/** Événements par jour (un événement de plusieurs jours sous chacun), journées entières d'abord. */
+function parJour(evenements: EvenementAgenda[], jours: string[]): Map<string, EvenementAgenda[]> {
+  const m = new Map<string, EvenementAgenda[]>(jours.map((j) => [j, []]));
+  for (const e of evenements) for (const j of joursCouverts(e)) m.get(j)?.push(e);
+  for (const l of m.values()) l.sort((a, b) => Number(b.journee) - Number(a.journee) || a.debut.localeCompare(b.debut));
+  return m;
+}
+
+/** Fenêtre de détail d'un événement (texte seul). */
+function ouvrirDetail(e: EvenementAgenda, agenda: AgendaAffiche | undefined): void {
+  const dlg = el("dialog", "dialogue evt-dialogue");
+  const titre = el("h2", "", e.titre);
+  if (agenda) {
+    const p = el("span", "evt-pastille");
+    p.style.background = agenda.couleur;
+    titre.prepend(p);
+  }
+  const fermer = el("button", "secondaire", "Fermer");
+  fermer.type = "button";
+  fermer.addEventListener("click", () => dlg.close());
+  const pied = el("div", "boutons");
+  pied.append(fermer);
+  const agendaLigne = agenda ? [el("p", "aide", `Agenda « ${agenda.nom} » · lecture seule`)] : [];
+  dlg.append(titre, ...agendaLigne, ...detailEvenement(e, true), pied);
+  dlg.addEventListener("close", () => dlg.remove());
+  // Clic sur le fond : fermer.
+  dlg.addEventListener("click", (ev) => {
+    if (ev.target === dlg) dlg.close();
+  });
+  document.body.append(dlg);
+  dlg.showModal();
+  fermer.focus();
+}
+
+/** Puce d'un événement (vue Mois, bande des journées entières). */
+function puce(e: EvenementAgenda, agenda: AgendaAffiche | undefined, texte: string): HTMLButtonElement {
+  const b = el("button", e.journee || joursCouverts(e).length > 1 ? "evt-puce pleine" : "evt-puce");
+  b.type = "button";
+  if (agenda) b.style.setProperty("--c", agenda.couleur);
+  b.textContent = texte;
+  b.title = `${e.titre}${e.lieu ? ` — ${e.lieu}` : ""}`;
+  b.addEventListener("click", () => ouvrirDetail(e, agenda));
+  return b;
+}
+
+const NOMS_JOURS = ["lun.", "mar.", "mer.", "jeu.", "ven.", "sam.", "dim."];
+
+function grilleMois(vue: VueAgenda, debut: string, jours: number, ref: string, allerAuJour: (j: string) => void): HTMLElement {
+  const parId = new Map(vue.agendas.map((a) => [a.id, a]));
+  const liste = Array.from({ length: jours }, (_, i) => jourLocal(i, dateDe(debut)));
+  const evts = parJour(vue.evenements, liste);
+  const mois = dateDe(ref).getMonth();
+  const aujourdhui = jourLocal(0);
+  const grille = el("div", "agenda-mois");
+  grille.setAttribute("role", "grid");
+  for (const n of NOMS_JOURS) grille.append(el("div", "agenda-entete", n));
+  const MAX = 3;
+  for (const j of liste) {
+    const d = dateDe(j);
+    const cls = ["agenda-case"];
+    if (d.getMonth() !== mois) cls.push("hors-mois");
+    if (j === aujourdhui) cls.push("aujourdhui");
+    if (d.getDay() === 0 || d.getDay() === 6) cls.push("weekend");
+    const c = el("div", cls.join(" "));
+    c.setAttribute("role", "gridcell");
+    const num = el("button", "agenda-num", String(d.getDate()));
+    num.type = "button";
+    num.title = `Voir le ${d.toLocaleDateString("fr-FR", { weekday: "long", day: "numeric", month: "long" })}`;
+    num.addEventListener("click", () => allerAuJour(j));
+    if (j === aujourdhui) marquerCroquis(num, "entoure", "agenda-aujourdhui");
+    c.append(num);
+    const du = evts.get(j) ?? [];
+    for (const e of du.slice(0, du.length > MAX ? MAX - 1 : MAX)) {
+      const multi = !e.journee && joursCouverts(e).length > 1;
+      c.append(puce(e, parId.get(e.agendaId), e.journee || multi ? e.titre : `${heure(e.debut)} ${e.titre}`));
+    }
+    if (du.length > MAX) {
+      const plus = el("button", "lien agenda-plus", `+${du.length - (MAX - 1)} autres`);
+      plus.type = "button";
+      plus.addEventListener("click", () => allerAuJour(j));
+      c.append(plus);
+    }
+    grille.append(c);
+  }
+  return grille;
+}
+
+/** Placement des événements qui se chevauchent : colonne et nombre de colonnes de leur groupe. */
+function disposer(evts: { e: EvenementAgenda; de: number; a: number }[]): Map<EvenementAgenda, { col: number; n: number }> {
+  const res = new Map<EvenementAgenda, { col: number; n: number }>();
+  let groupe: EvenementAgenda[] = [];
+  let colonnes: number[] = [];
+  let finGroupe = -1;
+  const fermer = () => {
+    for (const e of groupe) res.get(e)!.n = colonnes.length;
+    groupe = [];
+    colonnes = [];
+  };
+  for (const x of [...evts].sort((p, q) => p.de - q.de || q.a - p.a)) {
+    // Au moins 20 minutes à l'écran : deux événements courts proches ne se recouvrent pas.
+    const fin = Math.max(x.a, x.de + 20);
+    if (groupe.length && x.de >= finGroupe) fermer();
+    let col = colonnes.findIndex((f) => f <= x.de);
+    if (col < 0) col = colonnes.push(fin) - 1;
+    else colonnes[col] = fin;
+    res.set(x.e, { col, n: 0 });
+    groupe.push(x.e);
+    finGroupe = Math.max(finGroupe, fin);
+  }
+  fermer();
+  return res;
+}
+
+function grilleHeures(vue: VueAgenda, liste: string[], allerAuJour: (j: string) => void): HTMLElement {
+  const parId = new Map(vue.agendas.map((a) => [a.id, a]));
+  const aujourdhui = jourLocal(0);
+  const bloc = el("div", liste.length === 1 ? "agenda-semaine un-jour" : "agenda-semaine");
+  bloc.style.setProperty("--colonnes", String(liste.length));
+
+  // En-tête des jours.
+  const entete = el("div", "agenda-sem-entete");
+  entete.append(el("div", "agenda-gouttiere"));
+  for (const j of liste) {
+    const d = dateDe(j);
+    const b = el("button", j === aujourdhui ? "agenda-sem-jour aujourdhui" : "agenda-sem-jour");
+    b.type = "button";
+    b.append(el("span", "", d.toLocaleDateString("fr-FR", { weekday: "short" })), el("strong", "", String(d.getDate())));
+    b.title = "Voir ce jour";
+    b.addEventListener("click", () => allerAuJour(j));
+    if (j === aujourdhui) marquerCroquis(b.querySelector("strong")!, "entoure", "agenda-aujourdhui");
+    entete.append(b);
+  }
+
+  // Bande des journées entières et des événements de plusieurs jours, étirés sur leur durée.
+  const bande = el("div", "agenda-bande");
+  bande.append(el("div", "agenda-gouttiere", "Journée"));
+  const premier = liste[0];
+  const dernier = liste[liste.length - 1];
+  const longs = vue.evenements
+    .filter((e) => e.journee || joursCouverts(e).length > 1)
+    .filter((e) => {
+      const js = joursCouverts(e);
+      return js[js.length - 1] >= premier && js[0] <= dernier;
+    })
+    .sort((a, b) => a.debut.localeCompare(b.debut));
+  for (const e of longs) {
+    const js = joursCouverts(e).filter((j) => liste.includes(j));
+    if (!js.length) continue; // seulement un week-end masqué
+    const de = liste.indexOf(js[0]);
+    const a = liste.indexOf(js[js.length - 1]);
+    const p = puce(e, parId.get(e.agendaId), e.journee ? e.titre : `${horaire(e, js[0])} ${e.titre}`);
+    p.style.gridColumn = `${de + 2} / ${a + 3}`;
+    bande.append(p);
+  }
+
+  // Grille des heures : défile, ouverte sur 8 h.
+  const corps = el("div", "agenda-heures");
+  corps.style.setProperty("--heures-visibles", String(HEURES_VISIBLES));
+  const echelle = el("div", "agenda-gouttiere agenda-echelle");
+  for (let h = 1; h < 24; h++) {
+    const l = el("span", "", `${h} h`);
+    l.style.top = `${(h / 24) * 100}%`;
+    echelle.append(l);
+  }
+  corps.append(echelle);
+  for (const j of liste) {
+    const col = el("div", j === aujourdhui ? "agenda-colonne aujourdhui" : "agenda-colonne");
+    const debutJour = new Date(`${j}T00:00`).getTime();
+    const courts = vue.evenements
+      .filter((e) => !e.journee && joursCouverts(e).length === 1 && joursCouverts(e)[0] === j)
+      .map((e) => ({
+        e,
+        de: Math.max(0, (new Date(e.debut).getTime() - debutJour) / 60000),
+        a: Math.min(1440, (new Date(e.fin).getTime() - debutJour) / 60000),
+      }));
+    const places = disposer(courts);
+    for (const x of courts) {
+      const { col: c, n } = places.get(x.e)!;
+      const agenda = parId.get(x.e.agendaId);
+      const b = el("button", "evt-bloc");
+      b.type = "button";
+      if (agenda) b.style.setProperty("--c", agenda.couleur);
+      b.style.top = `${(x.de / 1440) * 100}%`;
+      b.style.height = `${(Math.max(x.a - x.de, 20) / 1440) * 100}%`;
+      b.style.left = `${(c / n) * 100}%`;
+      b.style.width = `${(1 / n) * 100}%`;
+      b.title = `${heure(x.e.debut)} – ${heure(x.e.fin)} ${x.e.titre}${x.e.lieu ? ` — ${x.e.lieu}` : ""}`;
+      b.append(el("strong", "", x.e.titre), el("span", "", `${heure(x.e.debut)} – ${heure(x.e.fin)}`));
+      if (x.e.lieu) b.append(el("span", "evt-lieu", x.e.lieu));
+      b.addEventListener("click", () => ouvrirDetail(x.e, agenda));
+      col.append(b);
+    }
+    if (j === aujourdhui) {
+      const maintenant = new Date();
+      const trait = el("div", "agenda-maintenant");
+      trait.style.top = `${((maintenant.getHours() * 60 + maintenant.getMinutes()) / 1440) * 100}%`;
+      col.append(trait);
+    }
+    corps.append(col);
+  }
+  // Ouvert sur 8 h, une fois en place.
+  requestAnimationFrame(() => (corps.scrollTop = (corps.scrollHeight * HEURE_HAUT) / 24));
+
+  bloc.append(entete, ...(bande.childElementCount > 1 ? [bande] : []), corps);
+  return bloc;
+}
+
+/** Raccourcis de la vue : ← / → période précédente / suivante, T aujourd'hui. */
+let clavier: ((ev: KeyboardEvent) => void) | null = null;
+function installerClavier(zone: HTMLElement, aller: (sens: -1 | 0 | 1) => void): void {
+  if (clavier) document.removeEventListener("keydown", clavier);
+  clavier = (ev) => {
+    if (!zone.querySelector(".agenda-vue")) {
+      document.removeEventListener("keydown", clavier!);
+      clavier = null;
+      return;
+    }
+    const cible = ev.target as HTMLElement;
+    if (ev.altKey || ev.ctrlKey || ev.metaKey || document.querySelector("dialog[open]")) return;
+    if (cible.closest("input, textarea, select, [contenteditable]")) return;
+    if (ev.key === "ArrowLeft") aller(-1);
+    else if (ev.key === "ArrowRight") aller(1);
+    else if (ev.key === "t" || ev.key === "T") aller(0);
+    else return;
+    ev.preventDefault();
+  };
+  document.addEventListener("keydown", clavier);
+}
+
+/** Vue « Agenda ». `redessiner` repasse par l'onglet (traits du Croquis, tour de chargement). */
 export async function afficherVueAgenda(
   zone: HTMLElement,
-  depuis: string,
-  actions: { deplacer: (depuis: string) => void; options: () => void; estAJour: () => boolean },
+  actions: { redessiner: () => void; options: () => void; estAJour: () => boolean },
   forcer = false,
 ): Promise<void> {
-  const JOURS = 30;
   const titre = el("h1", "titre-manuscrit", "Agenda");
-  zone.replaceChildren(titre, el("p", "vide", "Lecture des agendas…"));
-  const vue = await envoyer<VueAgenda>({ type: "vueAgenda", depuis, jours: JOURS, forcer });
+  if (!zone.querySelector(".agenda-vue")) zone.replaceChildren(titre, el("p", "vide", "Lecture des agendas…"));
+  const per = periode(mode, reference);
+  const vue = await envoyer<VueAgenda>({ type: "vueAgenda", depuis: per.debut, jours: per.jours, forcer });
   if (!actions.estAJour()) return;
   if (!vue.agendas.length) {
     const p = el("p", "vide", "Aucun agenda. Ajoutez vos agendas Google dans les Options. ");
@@ -149,9 +464,21 @@ export async function afficherVueAgenda(
     zone.replaceChildren(titre, p);
     return;
   }
-  const debut = new Date(`${depuis}T12:00`);
-  const jours = Array.from({ length: JOURS }, (_, i) => jourLocal(i, debut));
-  const barre = el("div", "agenda-barre");
+
+  const aller = (sens: -1 | 0 | 1) => {
+    const ref = sens === 0 ? jourLocal(0) : decaler(mode, reference, sens);
+    const p = periode(mode, ref);
+    if (sens !== 0 && !dansLaGarde(p.debut, p.jours)) return;
+    reference = ref;
+    actions.redessiner();
+  };
+  const allerAuJour = (j: string) => {
+    mode = "jour";
+    localStorage.setItem(CLE_MODE, mode);
+    reference = j;
+    actions.redessiner();
+  };
+
   const bouton = (txt: string, aide: string, action: () => void, actif = true) => {
     const b = el("button", "secondaire petit", txt);
     b.type = "button";
@@ -160,15 +487,42 @@ export async function afficherVueAgenda(
     b.addEventListener("click", action);
     return b;
   };
-  // Argos garde de 60 jours avant à 180 jours après aujourd'hui.
-  const plusTot = jourLocal(-JOURS, debut);
-  const plusTard = jourLocal(JOURS, debut);
-  barre.append(
-    bouton("← Plus tôt", "Les 30 jours d'avant", () => actions.deplacer(plusTot), plusTot >= jourLocal(-60)),
-    bouton("Aujourd'hui", "Revenir à aujourd'hui", () => actions.deplacer(jourLocal(0)), depuis !== jourLocal(0)),
-    bouton("Plus tard →", "Les 30 jours suivants", () => actions.deplacer(plusTard), plusTard < jourLocal(180)),
-    bouton("Relire", "Relire les agendas chez Google maintenant", () => void afficherVueAgenda(zone, depuis, actions, true)),
+  const prec = periode(mode, decaler(mode, reference, -1));
+  const suiv = periode(mode, decaler(mode, reference, 1));
+  const barre = el("div", "agenda-barre");
+  const nav = el("div", "agenda-nav");
+  nav.append(
+    bouton("←", "Période précédente (flèche gauche)", () => aller(-1), dansLaGarde(prec.debut, prec.jours)),
+    bouton("Aujourd'hui", "Revenir à aujourd'hui (T)", () => aller(0)),
+    bouton("→", "Période suivante (flèche droite)", () => aller(1), dansLaGarde(suiv.debut, suiv.jours)),
   );
+  const modes = el("div", "segments");
+  for (const m of MODES) {
+    const b = el("button", m.id === mode ? "segment actif" : "segment", m.libelle);
+    b.type = "button";
+    b.setAttribute("aria-pressed", String(m.id === mode));
+    b.addEventListener("click", () => {
+      mode = m.id;
+      localStorage.setItem(CLE_MODE, mode);
+      actions.redessiner();
+    });
+    modes.append(b);
+  }
+  barre.append(nav, el("h2", "agenda-titre", per.titre), modes);
+  if (mode === "semaine") {
+    const we = el("label", "case");
+    const cb = el("input");
+    cb.type = "checkbox";
+    cb.checked = avecWeekend();
+    cb.addEventListener("change", () => {
+      localStorage.setItem(CLE_WEEKEND, cb.checked ? "oui" : "non");
+      actions.redessiner();
+    });
+    we.append(cb, " Week-end");
+    barre.append(we);
+  }
+  barre.append(bouton("Relire", "Relire les agendas chez Google maintenant", () => void afficherVueAgenda(zone, actions, true)));
+
   const legende = el("p", "agenda-legende");
   for (const a of vue.agendas.filter((x) => !x.masque)) {
     const s = el("span", "", a.nom);
@@ -177,13 +531,30 @@ export async function afficherVueAgenda(
     s.prepend(p);
     legende.append(s);
   }
+
+  const jours = Array.from({ length: per.jours }, (_, i) => jourLocal(i, dateDe(per.debut)));
+  let corps: HTMLElement;
+  if (mode === "mois") corps = grilleMois(vue, per.debut, per.jours, reference, allerAuJour);
+  else if (mode === "semaine") {
+    const visibles = avecWeekend() ? jours : jours.filter((j) => dateDe(j).getDay() % 6 !== 0);
+    corps = grilleHeures(vue, visibles, allerAuJour);
+  } else if (mode === "jour") corps = grilleHeures(vue, jours, allerAuJour);
+  else corps = listeParJour(vue, jours, false);
+
+  const horsGarde =
+    per.debut < jourLocal(-GARDE_AVANT) || jourLocal(per.jours - 1, dateDe(per.debut)) > jourLocal(GARDE_APRES)
+      ? [el("p", "aide", `Argos garde les événements de ${GARDE_AVANT} jours avant à ${GARDE_APRES} jours après aujourd'hui : au-delà, rien n'est affiché.`)]
+      : [];
   const lus = vue.agendas.filter((a) => !a.masque && a.lu).map((a) => a.lu!).sort();
   const note = el(
     "p",
     "aide",
-    `Lecture seule. ${lus.length ? `Lu chez Google le ${new Date(lus[0]).toLocaleString("fr-FR", { dateStyle: "short", timeStyle: "short" })}` : "Pas encore lu"} ; Google peut mettre quelques heures à refléter un changement.`,
+    `Lecture seule. ${lus.length ? `Lu chez Google le ${new Date(lus[0]).toLocaleString("fr-FR", { dateStyle: "short", timeStyle: "short" })}` : "Pas encore lu"} ; Google peut mettre quelques heures à refléter un changement. Raccourcis : ← → pour changer de période, T pour aujourd'hui.`,
   );
-  zone.replaceChildren(titre, barre, legende, ...erreursAgendas(vue), listeParJour(vue, jours, false), note);
+  const conteneur = el("div", `agenda-vue mode-${mode}`);
+  conteneur.append(barre, legende, ...erreursAgendas(vue), ...horsGarde, corps, note);
+  zone.replaceChildren(titre, conteneur);
+  installerClavier(zone, aller);
 }
 
 /** Carte « Agendas » des Options. */

@@ -9,10 +9,10 @@ Rubriques : **Ajouté**, **Modifié**, **Corrigé**, **Retiré**, **Données** (
 ## [Non publié]
 
 ### En bref
-- [calendrier] **Agendas Google** : vos agendas, en lecture seule, dans Aujourd'hui et dans une vue « Agenda ».
+- [calendrier] **Agendas Google** : vos agendas, en lecture seule, dans Aujourd'hui et dans une vue « Agenda » par mois, semaine ou jour.
 
 ### Ajouté
-- **Agendas Google en lecture seule** (Options → Agendas) : collez l'« adresse secrète au format iCal » d'un agenda (ou l'adresse publique d'un agenda partagé), avec un nom et une couleur. Aujourd'hui montre les événements du jour et du lendemain ; la vue « Agenda » de l'arbre, 30 jours à la fois (« Plus tôt », « Plus tard »), un clic sur un événement le détaille (lieu, invités, description). Argos ne peut rien modifier dans Google Agenda.
+- **Agendas Google en lecture seule** (Options → Agendas) : collez l'« adresse secrète au format iCal » d'un agenda (ou l'adresse publique d'un agenda partagé), avec un nom et une couleur. Aujourd'hui montre les événements du jour et du lendemain. La vue « Agenda » de l'arbre les présente par **mois** (par défaut), **semaine** (week-end masquable), **jour** ou en **liste** ; ← → et T (aujourd'hui) au clavier ; un clic sur un événement le détaille (lieu, organisateur, invités, description). Argos ne peut rien modifier dans Google Agenda.
 
 ### Corrigé
 - « Quoi de neuf » ne s'ouvrait pas toujours après une mise à jour (Thunderbird qui démarre, onglet pas encore prêt) : il s'ouvre maintenant dès que la fenêtre est là, ou à la prochaine ouverture d'Argos.
