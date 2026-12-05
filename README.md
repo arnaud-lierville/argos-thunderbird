@@ -20,7 +20,7 @@ Les mails ne sont jamais déplacés ni modifiés. Toutes les données restent da
 
 1. Télécharger le fichier `.xpi` de la dernière version dans les [Releases](https://github.com/arnaud-lierville/argos-thunderbird/releases).
 2. Thunderbird → **Outils → Modules complémentaires et thèmes** → roue dentée → **Installer un module depuis un fichier…**
-3. Les mises à jour arrivent ensuite toutes seules.
+3. Les mises à jour arrivent ensuite toutes seules ; après chacune, Argos s'ouvre sur « Quoi de neuf ».
 
 Thunderbird 128 ou plus, sur Mac ou Windows.
 

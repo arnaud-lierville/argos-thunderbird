@@ -3339,6 +3339,12 @@ async function noterMiseAJour(precedente: string): Promise<void> {
   });
   await remove("reglages", "majEnAttente");
   console.info(`Argos : mis à jour de ${precedente} en ${versionArgos()}`);
+  // Une fois : l'onglet s'ouvre sur « Quoi de neuf » (même chemin qu'une fiche demandée).
+  // Pas quand la version ne change pas (module temporaire rechargé pendant le débogage).
+  if (precedente === versionArgos()) return;
+  ficheDemandee = "nouveautes";
+  await ouvrirOnglet();
+  await messenger.runtime.sendMessage({ type: "avis:ficheDemandee" } satisfies Avis).catch(() => {});
 }
 
 async function infosMiseAJour(): Promise<InfosMiseAJour> {

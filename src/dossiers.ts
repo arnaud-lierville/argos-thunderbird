@@ -33,7 +33,10 @@ import {
   type RegleAffichee,
   type BilanDetachement,
   type Detachement,
+  type InfosMiseAJour,
 } from "./messages";
+import journalArgos from "../CHANGELOG.md?raw";
+import { notesDepuis, versionLisible } from "./nouveautes";
 import { exporter, nomHorodate, telecharger } from "./sauvegarde";
 import { icone, type NomIcone } from "./icones";
 import { ICONES_DOMAINES, iconeDomaine, marqueDomaine } from "./icones-domaines";
@@ -99,6 +102,8 @@ let comptes: CompteArgos[] = [];
 /** Établissements de l'académie (données publiques gardées en local). */
 const ETABLISSEMENTS = "etablissements";
 const ETAB = "etab:";
+/** « Quoi de neuf » : ouvert une fois après une mise à jour, ou depuis Options. */
+const NOUVEAUTES = "nouveautes";
 let etablissements: Etablissement[] = [];
 let etablissementsMajLe: string | null = null;
 let etabParUai = new Map<string, Etablissement>();
@@ -306,6 +311,52 @@ function taille(octets: number): string {
   if (octets < 1024) return `${octets} o`;
   if (octets < 1024 * 1024) return `${Math.round(octets / 1024)} Ko`;
   return `${(octets / 1024 / 1024).toFixed(1).replace(".", ",")} Mo`;
+}
+
+// ---------------------------------------------------------------------------
+// « Quoi de neuf » après une mise à jour (notes du CHANGELOG intégré au build)
+// ---------------------------------------------------------------------------
+
+function afficherNouveautes(infos: InfosMiseAJour, rendreMarkdown: (texte: string) => string): void {
+  const jour = (iso: string) => new Date(iso.length === 10 ? `${iso}T12:00` : iso).toLocaleDateString("fr-FR", { day: "numeric", month: "long", year: "numeric" });
+  // La dernière mise à jour notée est celle qui a installé cette version : notes depuis la précédente.
+  const maj = infos.derniere?.vers === infos.version ? infos.derniere : null;
+  const notes = notesDepuis(journalArgos, maj?.de ?? null, infos.version);
+  const page = el("section", "nouveautes");
+  page.append(el("h2", "", `Argos ${versionLisible(journalArgos, infos.version)} : quoi de neuf`));
+  if (maj) page.append(el("p", "aide", `Mis à jour depuis la ${versionLisible(journalArgos, maj.de)}, le ${jour(maj.le)}.`));
+
+  // La rubrique « Données » du CHANGELOG, technique, est remplacée par cette phrase.
+  const recente = (i: InfosMiseAJour["instantanes"][number]) => !maj || Math.abs(new Date(i.le).getTime() - new Date(maj.le).getTime()) < 6 * 3600 * 1000;
+  const migration = infos.instantanes.some((i) => i.raison.startsWith("avant la migration") && i.versionArgos === infos.version && recente(i));
+  const copie = migration || infos.instantanes.some((i) => i.raison.startsWith("avant la mise à jour") && i.raison.endsWith(`→ ${infos.version}`));
+  const donneesTexte = migration
+    ? "Vos données ont été converties au nouveau format."
+    : "Vos données sont inchangées.";
+  const suite = copie ? " Une copie en a été faite avant la mise à jour (Options → Version et mises à jour → Copies automatiques)." : "";
+  page.append(el("p", "nouveautes-donnees", donneesTexte + suite));
+
+  for (const n of notes) {
+    const art = el("article", "nouveautes-version");
+    art.append(el("h3", "", n.version ? `${n.version}${n.date ? ` · ${jour(n.date)}` : ""}` : "En cours de développement (pas encore publiée)"));
+    const rendu = (md: string) => {
+      const d = el("div", "md-rendu nouveautes-texte");
+      // HTML sûr : markdown-it sans HTML brut (rendu-markdown.ts).
+      d.innerHTML = rendreMarkdown(md);
+      return d;
+    };
+    if (n.resume) art.append(rendu(n.resume));
+    for (const r of n.rubriques) art.append(el("h4", "", r.titre), rendu(r.markdown));
+    page.append(art);
+  }
+  if (!notes.length) page.append(el("p", "vide", "Pas de notes pour cette version."));
+  const voir = el("button", "primaire", "Voir mes dossiers");
+  voir.addEventListener("click", () => choisir("aujourdhui"));
+  const actions = el("div", "actions");
+  actions.append(voir);
+  page.append(actions);
+  contenu.replaceChildren(page);
+  window.scrollTo(0, 0);
 }
 
 // ---------------------------------------------------------------------------
@@ -1147,6 +1198,7 @@ async function dessinerContenu(): Promise<void> {
     afficherOptions(arbre, contenu, {
       retour: () => choisir(avantOptions),
       premiersPas: () => revoirPremiersPas(),
+      nouveautes: () => choisir(NOUVEAUTES),
       donneesChangees: async () => {
         [donnees, contacts, comptes] = await Promise.all([
           envoyer<DomainesEtDossiers>({ type: "listerDomainesEtDossiers" }),
@@ -1164,6 +1216,13 @@ async function dessinerContenu(): Promise<void> {
   }
   if (selection === ETABLISSEMENTS) {
     afficherEtablissements();
+    return;
+  }
+  if (selection === NOUVEAUTES) {
+    const infos = await envoyer<InfosMiseAJour>({ type: "infosMiseAJour" });
+    const { rendreMarkdown } = await import("./rendu-markdown");
+    if (monTour !== tour) return;
+    afficherNouveautes(infos, rendreMarkdown);
     return;
   }
   if (selection.startsWith(ETAB)) {
@@ -2735,6 +2794,7 @@ function libelleSelection(id: string): string {
   if (id === A_CLASSER) return "À classer";
   if (id === ANNUAIRE) return "Annuaire";
   if (id === ETABLISSEMENTS) return "Établissements";
+  if (id === NOUVEAUTES) return "Quoi de neuf";
   if (id.startsWith(DOMAINE)) return donnees.domaines.find((d) => DOMAINE + d.id === id)?.nom ?? "Domaine";
   if (id.startsWith(CONTACT)) {
     const c = contacts.find((x) => x.email === id.slice(CONTACT.length));
@@ -5220,7 +5280,7 @@ document.getElementById("options")?.addEventListener("click", () => choisir(OPTI
 async function afficherFicheDemandee(): Promise<void> {
   const id = await envoyer<string | null>({ type: "prendreFicheDemandee" });
   if (!id) return;
-  if (id === OPTIONS) return choisir(OPTIONS);
+  if (id === OPTIONS || id === NOUVEAUTES) return choisir(id);
   if (!id.startsWith(CONTACT) && !id.startsWith(ETAB) && !donnees.dossiers.some((d) => d.id === id)) await charger();
   choisir(id);
 }

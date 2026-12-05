@@ -118,7 +118,7 @@ ${telecharger}
   <li>Un bouton <strong>Dossiers</strong> apparaît dans la barre de gauche de Thunderbird. Au premier lancement, l'accueil présente Argos et propose des domaines prêts à l'emploi.</li>
 </ol>
 <h2>Mises à jour</h2>
-<p>Thunderbird vérifie chaque jour s'il existe une nouvelle version et l'installe au démarrage suivant. Pour ne pas attendre : <strong>Modules complémentaires et thèmes → roue dentée → Rechercher des mises à jour</strong>. Avant chaque mise à jour, Argos fait une copie de ses données.</p>
+<p>Thunderbird vérifie chaque jour s'il existe une nouvelle version et l'installe au démarrage suivant ; Argos s'ouvre alors sur « Quoi de neuf », qui présente les changements. Pour ne pas attendre : <strong>Modules complémentaires et thèmes → roue dentée → Rechercher des mises à jour</strong>. Avant chaque mise à jour, Argos fait une copie de ses données.</p>
 <h2>Sauvegarder vos données</h2>
 <p class="avertissement"><strong>Désinstaller Argos efface ses données</strong> (pas les mails). Pour mettre à jour, ne désinstallez jamais : laissez faire la mise à jour automatique.</p>
 <p>Exportez une sauvegarde de temps en temps : Argos → <strong>Options → Sauvegarde → Exporter les données</strong>. Le fichier sert aussi à passer d'un ordinateur à l'autre (Importer une sauvegarde). Argos vous le rappelle au bout de 14 jours sans sauvegarde.</p>

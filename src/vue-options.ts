@@ -34,6 +34,8 @@ export interface ActionsOptions {
   retour(): void;
   /** « Revoir les premiers pas ». */
   premiersPas(): void;
+  /** « Quoi de neuf dans cette version ». */
+  nouveautes(): void;
   /** Après un import ou une restauration : l'onglet relit ses données. */
   donneesChangees(): Promise<void>;
   /** Un compte a changé (suivi, nom, couleur). */
@@ -110,6 +112,7 @@ export function afficherOptions(zoneSommaire: HTMLElement, zoneContenu: HTMLElem
 
   document.getElementById("premiers-pas")?.addEventListener("click", () => actions.premiersPas());
   // Site de présentation : l'adresse est celle du manifest (homepage_url).
+  document.getElementById("voir-nouveautes")?.addEventListener("click", () => actions.nouveautes());
   document.getElementById("site-argos")?.addEventListener("click", () => {
     const url = messenger.runtime.getManifest().homepage_url as string | undefined;
     if (url) void envoyer({ type: "ouvrirDansNavigateur", url });
