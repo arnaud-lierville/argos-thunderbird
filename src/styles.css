@@ -444,6 +444,8 @@ div.accueil-modele { cursor: default; }
 .marque { flex: none; padding: 0 6px; border-radius: var(--rayon-pilule); border: 1px solid var(--bord); font-size: 11px; color: var(--gris); }
 .a-classer .conv-actions { flex-wrap: wrap; justify-content: flex-end; }
 .suggestion { display: inline-flex; align-items: center; gap: 6px; max-width: 220px; height: var(--h-petit); padding: 0 10px; border: 1px solid var(--accent); border-radius: var(--rayon-pilule); background: var(--accent-fond); color: var(--accent); font-size: 12px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.suggestion .pastille { flex: none; }
+.suggestion-nom { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 .suggestion:hover { background: var(--accent); color: var(--sur-accent); }
 .repli { margin-top: 16px; }
 .repli summary { cursor: pointer; font-weight: 600; color: var(--gris); margin-bottom: 8px; }
