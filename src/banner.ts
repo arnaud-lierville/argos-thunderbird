@@ -191,7 +191,10 @@ async function proposerDetachement(bandeau: HTMLElement, actions: HTMLElement, h
 
 /** « Tâche… » : petit formulaire dans le bandeau (texte, échéance, dossier). */
 function proposerTache(bandeau: HTMLElement, actions: HTMLElement, info: InfoRattachement, mail: { headerMessageId: string; sujet: string }): void {
-  const bloc = document.createElement("form");
+  // Pas de <form> : l'envoi d'un formulaire dans le document du mail peut être bloqué par Thunderbird.
+  const bloc = document.createElement("div");
+  bloc.setAttribute("role", "group");
+  bloc.setAttribute("aria-label", "Nouvelle tâche");
   bloc.style.cssText = `flex-basis:100%;display:flex;align-items:center;gap:6px;flex-wrap:wrap;padding:8px 10px;border:1px solid ${P.bord};border-radius:${P.rayon};background:#fff`;
   const champ = `padding:3px 6px;border:1px solid ${P.bord};border-radius:${P.rayon};font:inherit;color:${P.texte};background:#fff`;
   const texteTache = document.createElement("input");
@@ -217,24 +220,36 @@ function proposerTache(bandeau: HTMLElement, actions: HTMLElement, info: InfoRat
     bloc.remove();
     actions.style.display = "flex";
   };
-  // Bouton d'envoi : Entrée dans le texte crée la tâche.
-  const creer = bouton("Créer", "Créer la tâche", () => undefined);
-  creer.type = "submit";
-  bloc.addEventListener("submit", async (ev) => {
-    ev.preventDefault();
+  const erreur = texte("", "color:#B42318");
+  const valider = async () => {
     if (!texteTache.value.trim()) return texteTache.focus();
     creer.disabled = true;
-    await envoyer({
-      type: "ajouterTache",
-      dossierId: dossier.value,
-      texte: texteTache.value,
-      ...(echeance.value ? { echeance: echeance.value } : {}),
-      mail,
-    });
+    try {
+      await envoyer({
+        type: "ajouterTache",
+        dossierId: dossier.value,
+        texte: texteTache.value,
+        ...(echeance.value ? { echeance: echeance.value } : {}),
+        mail,
+      });
+    } catch (e) {
+      console.error("Argos : tâche depuis le bandeau", e);
+      erreur.textContent = `Tâche non créée : ${e instanceof Error ? e.message : String(e)}`;
+      creer.disabled = false;
+      return;
+    }
     fermer();
     annoncer(`Tâche ajoutée à « ${dossier.selectedOptions[0]?.text ?? ""} ».`);
+  };
+  // Entrée dans le texte ou la date crée la tâche ; Échap ferme.
+  const creer = bouton("Créer", "Créer la tâche", valider);
+  bloc.addEventListener("keydown", (ev) => {
+    if (ev.key === "Enter" && ev.target instanceof HTMLInputElement) {
+      ev.preventDefault();
+      void valider();
+    } else if (ev.key === "Escape") fermer();
   });
-  bloc.append(texte("Tâche :", "font-weight:600"), texteTache, echeance, dossier, creer, bouton("Annuler", "Ne rien créer", fermer));
+  bloc.append(texte("Tâche :", "font-weight:600"), texteTache, echeance, dossier, creer, bouton("Annuler", "Ne rien créer", fermer), erreur);
   actions.style.display = "none";
   bandeau.append(bloc);
   texteTache.focus();

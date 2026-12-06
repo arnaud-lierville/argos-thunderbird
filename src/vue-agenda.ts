@@ -349,9 +349,13 @@ function agendasFiltres(): Set<string> {
     return new Set();
   }
 }
+/** Puce « Tâches » du filtre (même liste que les agendas masqués). */
+const FILTRE_TACHES = "@taches";
+
 function filtrer(vue: VueAgenda): VueAgenda {
   const f = agendasFiltres();
-  return f.size ? { ...vue, evenements: vue.evenements.filter((e) => !f.has(e.agendaId)) } : vue;
+  if (!f.size) return vue;
+  return { ...vue, evenements: vue.evenements.filter((e) => !f.has(e.agendaId)), taches: f.has(FILTRE_TACHES) ? [] : vue.taches };
 }
 
 const dateDe = (jour: string) => new Date(`${jour}T12:00`);
@@ -733,23 +737,31 @@ export async function afficherVueAgenda(
   const legende = el("div", "agenda-legende");
   legende.setAttribute("role", "group");
   legende.setAttribute("aria-label", "Agendas affichés");
-  for (const a of vue.agendas.filter((x) => !x.masque)) {
-    const affiche = !filtres.has(a.id);
-    const b = el("button", affiche ? "agenda-filtre" : "agenda-filtre eteint", a.nom);
+  const puceFiltre = (id: string, nom: string, marque: HTMLElement) => {
+    const affiche = !filtres.has(id);
+    const b = el("button", affiche ? "agenda-filtre" : "agenda-filtre eteint", nom);
     b.type = "button";
     b.setAttribute("aria-pressed", String(affiche));
-    b.title = affiche ? `Masquer « ${a.nom} »` : `Afficher « ${a.nom} »`;
-    const p = el("span", "evt-pastille");
-    p.style.background = a.couleur;
-    b.prepend(p);
+    b.title = affiche ? `Masquer « ${nom} »` : `Afficher « ${nom} »`;
+    b.prepend(marque);
     b.addEventListener("click", () => {
       const f = agendasFiltres();
-      if (f.has(a.id)) f.delete(a.id);
-      else f.add(a.id);
+      if (f.has(id)) f.delete(id);
+      else f.add(id);
       localStorage.setItem(CLE_FILTRE, JSON.stringify([...f]));
       actions.redessiner();
     });
     legende.append(b);
+  };
+  for (const a of vue.agendas.filter((x) => !x.masque)) {
+    const p = el("span", "evt-pastille");
+    p.style.background = a.couleur;
+    puceFiltre(a.id, a.nom, p);
+  }
+  // Les tâches : une puce de plus (avec au moins un agenda, ou quand elles sont masquées).
+  if (vue.agendas.some((x) => !x.masque) || filtres.has(FILTRE_TACHES)) {
+    const c = el("span", "evt-pastille puce-taches");
+    puceFiltre(FILTRE_TACHES, "Tâches", c);
   }
   const tout = vue;
   vue = filtrer(vue);
@@ -775,7 +787,7 @@ export async function afficherVueAgenda(
     `Lecture seule. ${lus.length ? `Lu chez Google le ${new Date(lus[0]).toLocaleString("fr-FR", { dateStyle: "short", timeStyle: "short" })}` : "Pas encore lu"} ; Google peut mettre quelques heures à refléter un changement. Raccourcis : ← → pour changer de période, T pour aujourd'hui.`,
   );
   const conteneur = el("div", `agenda-vue mode-${mode}`);
-  conteneur.append(barre, ...(tout.agendas.filter((a) => !a.masque).length > 1 ? [legende] : []), ...erreursAgendas(tout), ...horsGarde, corps, note);
+  conteneur.append(barre, ...(legende.childElementCount > 1 || filtres.has(FILTRE_TACHES) ? [legende] : []), ...erreursAgendas(tout), ...horsGarde, corps, note);
   zone.replaceChildren(titre, conteneur);
   installerClavier(zone, aller);
 }

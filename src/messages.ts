@@ -119,6 +119,7 @@ export type Requete =
   /** `echeance: ""` retire l'échéance. */
   | { type: "modifierTache"; dossierId: string; tacheId: string; texte?: string; echeance?: string; faite?: boolean }
   | { type: "supprimerTache"; dossierId: string; tacheId: string }
+  | { type: "tachesDuDossier"; dossierId: string }
   /** Toutes les tâches des dossiers ouverts (export .ics). */
   | { type: "toutesLesTaches" }
   /** Toast « Annuler » : défait l'action dont la réponse portait ce jeton (une fois, quelques minutes). */
@@ -693,7 +694,9 @@ export type Avis =
   /** À l'onglet : une règle (ou une règle intégrée, une suggestion écartée) a changé ; recalculer « À classer ». */
   | { type: "avis:reglesModifiees" }
   /** À l'onglet : une règle pré-remplie attend d'être ouverte (« Toujours classer ainsi… » de la popup). */
-  | { type: "avis:regleDemandee" };
+  | { type: "avis:regleDemandee" }
+  /** Tâche créée ailleurs que dans l'onglet (bandeau) : relire les dossiers. */
+  | { type: "avis:tachesModifiees" };
 
 /** Envoie une requête au script d'arrière-plan. */
 export function envoyer<T = unknown>(req: Requete): Promise<T> {

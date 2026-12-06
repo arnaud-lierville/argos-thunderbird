@@ -1352,7 +1352,8 @@ async function dessinerContenu(): Promise<void> {
   }
   if (selection === AGENDA) {
     await afficherVueAgenda(contenu, {
-      redessiner: () => void afficherContenu().catch(erreur),
+      // Une tâche cochée ici : les dossiers sont relus (arbre, fiche).
+      redessiner: () => void relireDomaines().then(afficherContenu).catch(erreur),
       options: () => choisir(OPTIONS),
       estAJour: () => monTour === tour,
     });
@@ -1705,7 +1706,7 @@ function afficherFiche(d: Dossier, convs: LigneConversation[]): void {
       });
     }),
     sectionRepliable("taches", `Tâches (${(d.taches ?? []).filter((t) => !t.faiteLe).length})`, true, (corps, titre) =>
-      remplirTachesFiche(d.id, domaineDuGeneral(d.id) ? (dom?.nom ?? d.nom) : d.nom, d.taches ?? [], corps, titre, (liste) => {
+      remplirTachesFiche(d.id, domaineDuGeneral(d.id) ? (dom?.nom ?? d.nom) : d.nom, corps, titre, (liste) => {
         // d est l'objet de `donnees` : la liste reste à jour pour l'arbre et le calendrier.
         if (liste.length) d.taches = liste;
         else delete d.taches;
@@ -5529,6 +5530,7 @@ messenger.runtime.onMessage.addListener((m: Avis) => {
   // Règles modifiées (ici, dans Options ou par Argos) : « À classer » et ses suggestions sont recalculés.
   if (m?.type === "avis:reglesModifiees") rafraichirBientot(300);
   if (m?.type === "avis:regleDemandee") void ouvrirRegleDemandee().catch(erreur);
+  if (m?.type === "avis:tachesModifiees") void relireDomaines().then(afficherContenu).catch(erreur);
   return undefined;
 });
 

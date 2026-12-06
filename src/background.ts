@@ -2968,8 +2968,15 @@ async function traiter(req: Requete, sender: { tab?: { id: number } }): Promise<
     case "garderRendezVousSupprimes":
       return garderRendezVousSupprimes(req.rdv);
 
-    case "ajouterTache":
-      return ajouterTache(req);
+    case "ajouterTache": {
+      const t = await ajouterTache(req);
+      // Depuis le bandeau : l'onglet « Mes dossiers » relit ses dossiers.
+      if (req.mail) void messenger.runtime.sendMessage({ type: "avis:tachesModifiees" } satisfies Avis).catch(() => {});
+      return t;
+    }
+
+    case "tachesDuDossier":
+      return (await get("dossiers", req.dossierId))?.taches ?? [];
 
     case "modifierTache":
       return modifierTache(req);

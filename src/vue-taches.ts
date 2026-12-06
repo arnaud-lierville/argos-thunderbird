@@ -87,12 +87,12 @@ export function exporterIcs(liste: TacheExportee[], prefixe: string): void {
 export function remplirTachesFiche(
   dossierId: string,
   nomDossier: string,
-  taches: Tache[],
   corps: HTMLElement,
   titre: HTMLElement,
   changees: (taches: Tache[]) => void,
 ): void {
-  let liste = [...taches];
+  // Relue à l'ouverture : une tâche a pu être créée ou cochée ailleurs (bandeau, Aujourd'hui, calendrier).
+  let liste: Tache[] = [];
   const majTitre = () => {
     const n = liste.filter((t) => !t.faiteLe).length;
     titre.textContent = `Tâches (${n})`;
@@ -198,7 +198,13 @@ export function remplirTachesFiche(
     }
     corps.replaceChildren(...blocs);
   };
-  dessiner();
+  corps.replaceChildren(el("p", "vide", "Lecture des tâches…"));
+  void envoyer<Tache[]>({ type: "tachesDuDossier", dossierId })
+    .then((t) => {
+      liste = t;
+      dessiner();
+    })
+    .catch((e) => actions?.erreur(e));
 }
 
 /** Liste « Tâches » d'Aujourd'hui : échéance aujourd'hui ou passée, à cocher sur place. */
