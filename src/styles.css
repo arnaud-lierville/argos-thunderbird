@@ -818,3 +818,4 @@ div.accueil-modele { cursor: default; }
 /* Version de développement (src/mode-base-page.ts) */
 .bandeau-dev { padding: 6px 20px; background: var(--danger-fond); color: var(--texte); border-bottom: 2px solid var(--danger); font-size: 13px; }
 .base-illisible { margin: 40px; }
+.accueil-reprise { margin: 0 0 16px; padding: 10px 14px; border: 1px solid var(--ligne); border-radius: var(--rayon-grand); background: var(--surface); }
