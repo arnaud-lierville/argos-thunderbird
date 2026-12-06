@@ -265,10 +265,15 @@ export function ouvrirRapport(dossierId: string, nom: string, ajouterAuxNotes: (
   envoyerBouton.addEventListener("click", async () => {
     if (!prepare) return;
     envoyerBouton.disabled = avecMails.disabled = true;
-    etat.textContent = "Albert rédige le rapport… (jusqu'à une minute)";
+    // Temps écoulé affiché : l'attente peut durer, selon le modèle.
+    const debut = Date.now();
+    const attente = () => (etat.textContent = `Albert rédige le rapport… ${Math.round((Date.now() - debut) / 1000)} s`);
+    attente();
+    const chrono = setInterval(attente, 1000);
     try {
       const jeton = prepare.jeton;
       const r = await sansSuspendre(() => envoyer<ReponseAssistant>({ type: "envoyerAssistant", jeton }));
+      clearInterval(chrono);
       texteRendu = r.texte;
       const { rendreMarkdown } = await import("./rendu-markdown");
       // HTML sûr : markdown-it sans HTML brut, aucune image chargée.
@@ -280,6 +285,7 @@ export function ouvrirRapport(dossierId: string, nom: string, ajouterAuxNotes: (
       envoyerBouton.hidden = true;
       copier.hidden = ajouter.hidden = false;
     } catch (e) {
+      clearInterval(chrono);
       etat.textContent = "";
       etat.append(messageErreur(e instanceof Error ? e.message : "Envoi impossible.", e));
       // Un aperçu ne sert qu'une fois : on le refait pour pouvoir réessayer.

@@ -3891,7 +3891,8 @@ async function testerAssistant(): Promise<EtatAssistant> {
   const a = await lireAssistant();
   a.modeles = await modelesAlbert(a.cle);
   if (!a.modeles.length) throw new Error("Albert ne propose aucun modèle de texte à cette clé.");
-  if (!a.modeles.some((m) => m.id === a.modele)) a.modele = a.modeles[0].id;
+  // Par défaut : Mistral (rapide et fiable à l'essai du 06/12/2026 ; deepseek dépassait 2 minutes).
+  if (!a.modeles.some((m) => m.id === a.modele)) a.modele = (a.modeles.find((m) => /mistral/i.test(m.id)) ?? a.modeles[0]).id;
   await ecrireAssistant(a);
   return etatAssistant();
 }

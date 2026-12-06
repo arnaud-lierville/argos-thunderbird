@@ -5,7 +5,8 @@
 
 import { ADRESSE_ALBERT, ORIGINE_ALBERT, type ModeleAssistant } from "./assistant-commun";
 
-const DELAI_MS = 120_000;
+/** Certains modèles « qui réfléchissent » (deepseek, 06/12/2026) dépassaient 2 minutes. */
+const DELAI_MS = 240_000;
 
 export interface MessageAssistant {
   role: "system" | "user";
@@ -31,7 +32,7 @@ async function appeler(chemin: string, cle: string, corps?: unknown): Promise<un
       signal: arret.signal,
     });
   } catch (e) {
-    throw new Error(arret.signal.aborted ? "Albert n'a pas répondu à temps (2 minutes)." : "Albert ne répond pas (pas de connexion ?).");
+    throw new Error(arret.signal.aborted ? "Albert n'a pas répondu à temps (4 minutes) : essayez un modèle plus rapide (Options → Assistant)." : "Albert ne répond pas (pas de connexion ?).");
   } finally {
     clearTimeout(minuterie);
   }
@@ -55,6 +56,8 @@ export async function modelesAlbert(cle: string): Promise<ModeleAssistant[]> {
   const r = (await appeler("/v1/models", cle)) as { data?: { id: string; type?: string; max_context_length?: number | null }[] };
   return (r.data ?? [])
     .filter((m) => !m.type || m.type === "text-generation" || m.type === "image-text-to-text")
+    // Modèles de lecture de documents (OCR) : pas faits pour rédiger.
+    .filter((m) => !/ocr/i.test(m.id))
     .map((m) => ({ id: m.id, ...(m.max_context_length ? { contexte: m.max_context_length } : {}) }));
 }
 
