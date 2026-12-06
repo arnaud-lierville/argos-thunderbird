@@ -10,7 +10,7 @@ Rubriques : **Ajouté**, **Modifié**, **Corrigé**, **Retiré**, **Données** (
 
 ### Ajouté
 - Options → Données → **Stockage** : place occupée par Argos dans Thunderbird, détail par type de données (éléments, taille approchée), réglages les plus lourds, copies automatiques, date du premier lancement, de la dernière sauvegarde et de la liste des établissements. Ménage, chaque fois avec confirmation : vider la copie des agendas Google (relue ensuite), supprimer les copies automatiques sauf la plus récente, oublier les mails écartés et les suggestions refusées « pas pour ce fil ».
-- Vue **Statistiques** (lien depuis la carte Stockage) : dossiers et conversations par état, tâches, rendez-vous rattachés, personnes ; tableau par domaine ; activité des 12 dernières semaines (conversations classées, passées à Fait, tâches faites), avec les chiffres en tableau ; classement (à la main / par règle, suggestions suivies, corrections, règles) ; délai de réponse médian et plus longues attentes en cours.
+- Vue **Statistiques** (bouton « Statistiques » en haut de l'onglet, entre Actualiser et Options ; un second clic ramène à la vue d'avant ; aussi depuis la carte Stockage) : dossiers et conversations par état, tâches, rendez-vous rattachés, personnes ; tableau par domaine ; activité des 12 dernières semaines (conversations classées, passées à Fait, tâches faites), avec les chiffres en tableau ; classement (à la main / par règle, suggestions suivies, corrections, règles) ; délai de réponse médian et plus longues attentes en cours.
 
 ### Confidentialité
 - Rien de nouveau ne sort de l'ordinateur : stockage et statistiques sont calculés sur place, sans permission en plus.

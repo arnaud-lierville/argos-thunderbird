@@ -225,7 +225,10 @@ span.avec-chevron > input { flex: 1; min-width: 0; width: 100%; padding-right: 2
 .retirer-place { display: inline-block; width: 26px; flex: none; }
 .barre .options { margin-left: auto; }
 .barre .options + .options { margin-left: 0; }
-.barre #actualiser { display: inline-flex; align-items: center; gap: 6px; }
+.barre #actualiser, .barre #statistiques { display: inline-flex; align-items: center; gap: 6px; }
+.barre #statistiques[aria-pressed="true"] { background: var(--accent-fond); border-color: var(--accent); color: var(--accent-fort); }
+/* Écran étroit : l'icône seule (le titre reste en infobulle). */
+@media (max-width: 760px) { .barre #statistiques span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); } }
 
 /* Création de dossier dans l'arbre et sur la page du domaine */
 .noeud.ajout-dossier { color: var(--accent); font-size: 13px; }

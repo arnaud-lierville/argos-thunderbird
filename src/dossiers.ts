@@ -1307,6 +1307,7 @@ async function afficherContenu(): Promise<void> {
   } finally {
     poserCroquis(contenu);
     if (selection === OPTIONS) poserCroquis(arbre); // remplacé par le sommaire : retire les traits
+    document.getElementById("statistiques")?.setAttribute("aria-pressed", String(selection === STATISTIQUES));
   }
 }
 
@@ -5508,6 +5509,18 @@ const boutonActualiser = document.getElementById("actualiser") as HTMLButtonElem
 if (boutonActualiser) {
   boutonActualiser.prepend(icone("actualiser", 14));
   boutonActualiser.addEventListener("click", () => void actualiser(boutonActualiser).catch(erreur));
+}
+
+// Statistiques : un second clic ramène à la vue d'avant.
+const boutonStatistiques = document.getElementById("statistiques") as HTMLButtonElement | null;
+let avantStatistiques = "aujourdhui";
+if (boutonStatistiques) {
+  boutonStatistiques.prepend(icone("statistiques", 14));
+  boutonStatistiques.addEventListener("click", () => {
+    if (selection === STATISTIQUES) return choisir(avantStatistiques === OPTIONS ? "aujourdhui" : avantStatistiques);
+    avantStatistiques = selection;
+    choisir(STATISTIQUES);
+  });
 }
 
 // Options : une vue de cet onglet (le sommaire remplace l'arbre).
