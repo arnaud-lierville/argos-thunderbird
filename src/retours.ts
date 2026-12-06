@@ -38,9 +38,26 @@ export async function diagnostic(): Promise<string> {
     .join("\n");
 }
 
-/** Page « nouveau ticket » de GitHub, pré-remplie (modèle et champ « diagnostic »). */
+/** Trame du message (mail, ticket sans modèle). */
+export function trame(modele: "bug" | "idee", diag: string): string {
+  const questions =
+    modele === "bug"
+      ? ["Ce que j'ai fait :", "Ce que j'attendais :", "Ce qui s'est passé :"]
+      : ["Ce que je voudrais faire :", "Comment je fais aujourd'hui :"];
+  return `${questions.join("\n\n\n")}\n\n\n-- Diagnostic (Argos) --\n${diag}\n`;
+}
+
+/**
+ * Page « nouveau ticket » de GitHub, pré-remplie. Avec le modèle (.github/ISSUE_TEMPLATE/*.yml en
+ * ligne) : champs `title` et `diagnostic`. Sans modèle trouvé, GitHub prend `title` et `body`.
+ */
 function lienTicket(modele: "bug" | "idee", diag: string): string {
-  const p = new URLSearchParams({ template: `${modele}.yml`, diagnostic: diag });
+  const p = new URLSearchParams({
+    template: `${modele}.yml`,
+    title: modele === "bug" ? "[Problème] " : "[Idée] ",
+    diagnostic: diag,
+    body: trame(modele, diag),
+  });
   return `https://github.com/${DEPOT}/issues/new?${p}`;
 }
 
@@ -84,7 +101,7 @@ export function installerOptionsRetours(annoncer: (message: string) => void): vo
   ecrire.addEventListener("click", async () => {
     const d = diag || (await diagnostic());
     const objet = "[Argos] ";
-    const corps = `Bonjour,\n\nCe que j'ai fait :\n\nCe que j'attendais :\n\nCe qui s'est passé :\n\n\n-- Diagnostic (Argos) --\n${d}\n`;
+    const corps = `Bonjour,\n\n${trame("bug", d)}`;
     try {
       await messenger.compose.beginNew({ to: [CONTACT], subject: objet, plainTextBody: corps, isPlainText: true });
     } catch (e) {
