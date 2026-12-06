@@ -89,6 +89,7 @@ import {
   REGLES_INTEGREES,
   TYPES_CHAMP,
 } from "./types";
+import type { RapportIA } from "./types";
 import type { Apparence, ChampPropre, ConditionsRegle, Contact, Conversation, Domaine, Dossier, Etablissement, EtatDossier, EtatRattachement, Rattachement, Regle, RegleIntegree, RendezVousLie, Tache } from "./types";
 import {
   bilanRegle,
@@ -1731,7 +1732,7 @@ async function rechercher(texte: string, complet: boolean): Promise<ResultatsRec
   const domParId = new Map(domaines.map((d) => [d.id, d]));
   for (const d of dossiers) {
     if (generaux.has(d.id)) continue;
-    const textes = [d.nom, d.notes];
+    const textes = [d.nom, d.notes, ...(d.rapports ?? []).map((r) => r.texte)];
     for (const c of domParId.get(d.domaineId)?.champs ?? []) {
       const v = d.valeurs[c.id];
       if (!v) continue;
@@ -3018,7 +3019,16 @@ async function traiter(req: Requete, sender: { tab?: { id: number } }): Promise<
       return testerAssistant();
 
     case "preparerRapport":
-      return preparerRapportDossier(req.dossierId, req.avecMails);
+      return preparerRapportDossier(req.dossierId, req.avecMails, req.avecNotes);
+
+    case "supprimerRapport": {
+      const d = await get("dossiers", req.dossierId);
+      if (!d) throw new Error("Dossier introuvable.");
+      d.rapports = (d.rapports ?? []).filter((r) => r.id !== req.rapportId);
+      if (!d.rapports.length) delete d.rapports;
+      await put("dossiers", d);
+      return d;
+    }
 
     case "envoyerAssistant":
       return envoyerAssistant(req.jeton);
@@ -3897,7 +3907,29 @@ async function testerAssistant(): Promise<EtatAssistant> {
   return etatAssistant();
 }
 
-const preparations = new Map<string, { objet: string; messages: MessageAssistant[]; expire: number }>();
+const preparations = new Map<
+  string,
+  { objet: string; messages: MessageAssistant[]; expire: number; rapport?: { dossierId: string; mails: boolean; notes: boolean } }
+>();
+
+/**
+ * Notes sans les rapports d'Albert qu'on y ajoutait avant la section « Rapports » (1.5 en test) :
+ * titre « Rapport d'activité du … (Albert) », puis ses parties (En bref, Chronologie, En cours,
+ * Prochaines étapes) jusqu'au premier autre titre.
+ */
+function notesSansRapports(notes: string): string {
+  const garde: string[] = [];
+  let dansRapport = false;
+  for (const ligne of notes.split("\n")) {
+    const titre = ligne.match(/^#{1,6}\s+(.*)$/)?.[1];
+    if (titre !== undefined) {
+      if (/^Rapport d'activité du .*\(Albert\)\s*$/i.test(titre)) dansRapport = true;
+      else if (dansRapport && !/^(En bref|Chronologie|En cours|Prochaines étapes)\b/i.test(titre)) dansRapport = false;
+    }
+    if (!dansRapport) garde.push(ligne);
+  }
+  return garde.join("\n").trim();
+}
 
 const CONSIGNE_RAPPORT_DOSSIER = [
   "Tu aides un personnel de l'Éducation nationale (académie d'Orléans-Tours) à suivre ses dossiers.",
@@ -3919,7 +3951,7 @@ function sansAdresses(t: string): string {
 
 const ETATS_DOSSIER_TEXTE: Record<EtatDossier, string> = { actif: "actif", veille: "en veille", clos: "clos", archive: "archivé" };
 
-async function preparerRapportDossier(dossierId: string, avecMails: boolean): Promise<EnvoiPrepare> {
+async function preparerRapportDossier(dossierId: string, avecMails: boolean, avecNotes: boolean): Promise<EnvoiPrepare> {
   const a = await lireAssistant();
   if (!a.actif) throw new Error("L'assistant n'est pas activé (Options → Assistant).");
   const d = await get("dossiers", dossierId);
@@ -3961,7 +3993,9 @@ async function preparerRapportDossier(dossierId: string, avecMails: boolean): Pr
     if (texte) champs.push(`- ${c.label} : ${sansAdresses(texte).replace(/\n/g, " ; ")}`);
   }
   if (champs.length) l.push("", "## Champs", ...champs);
-  if (d.notes.trim()) l.push("", "## Notes", sansAdresses(d.notes.trim()));
+  // Notes : seulement sur demande, sans les anciens rapports ; les rapports enregistrés ne partent jamais.
+  const notes = avecNotes ? notesSansRapports(d.notes) : "";
+  if (notes) l.push("", "## Notes", sansAdresses(notes));
   if (d.taches?.length) {
     l.push("", "## Tâches");
     for (const { tache: t } of trierTaches(d.taches.map((tache) => ({ tache })))) {
@@ -4030,7 +4064,7 @@ async function preparerRapportDossier(dossierId: string, avecMails: boolean): Pr
   const jeton = newId();
   const maintenant = Date.now();
   for (const [k, p] of preparations) if (p.expire < maintenant) preparations.delete(k);
-  preparations.set(jeton, { objet, messages, expire: maintenant + DUREE_PREPARATION_MS });
+  preparations.set(jeton, { objet, messages, expire: maintenant + DUREE_PREPARATION_MS, rapport: { dossierId: d.id, mails: avecMails, notes: !!notes } });
   const texte = `${CONSIGNE_RAPPORT_DOSSIER}\n\n----------\n\n${donnees}`;
   return { jeton, objet, texte, caracteres: CONSIGNE_RAPPORT_DOSSIER.length + donnees.length, mails, tronque };
 }
@@ -4050,6 +4084,16 @@ async function envoyerAssistant(jeton: string): Promise<ReponseAssistant> {
   try {
     const texte = await completer(a.cle, a.modele, p.messages);
     await noter({ ok: true });
+    // Rapport d'activité : enregistré tout de suite dans le dossier (section « Rapports »).
+    if (p.rapport) {
+      const d = await get("dossiers", p.rapport.dossierId);
+      if (d) {
+        const rapport: RapportIA = { id: newId(), le: new Date().toISOString(), modele: a.modele, mails: p.rapport.mails, notes: p.rapport.notes, texte };
+        d.rapports = [rapport, ...(d.rapports ?? [])];
+        await put("dossiers", d);
+        return { texte, modele: a.modele, rapport };
+      }
+    }
     return { texte, modele: a.modele };
   } catch (e) {
     const erreur = e instanceof Error ? e.message : String(e);

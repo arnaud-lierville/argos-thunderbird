@@ -10,13 +10,17 @@ Rubriques : **Ajouté**, **Modifié**, **Corrigé**, **Retiré**, **Données** (
 
 ### En bref
 - [etincelles] **Rapport d'activité par Albert** : l'IA de l'État rédige le point d'un dossier, à votre demande ; vous voyez avant ce qui part.
+- [fichierTexte] **Section Rapports** : les rapports sont gardés dans la fiche, datés, à relire, copier ou supprimer.
 
 ### Ajouté
 - Options → Données → **Assistant (Albert)** : désactivé par défaut. Clé d'API d'Albert (gardée sur cet ordinateur, hors des sauvegardes), « Tester la connexion » et choix du modèle, domaines exclus (PPCR exclu d'office à la première activation), journal « Ce qui est parti » (date, objet, nombre de caractères ; jamais le texte).
-- Fiche d'un dossier → **Rapport…** (seulement si l'assistant est activé et le domaine non exclu) : aperçu du texte exact envoyé (champs, notes, tâches, rendez-vous, conversations et leurs états ; texte des mails sans les citations en option, coupé au-delà de 40 000 caractères), puis « Envoyer à Albert ». Le rapport (En bref, Chronologie, En cours, Prochaines étapes) se copie ou s'ajoute aux notes.
+- Fiche d'un dossier → **Rapport…** (seulement si l'assistant est activé et le domaine non exclu) : aperçu du texte exact envoyé (champs, tâches, rendez-vous, conversations et leurs états ; en option, le texte des mails sans les citations, coupé au-delà de 40 000 caractères, et les notes), puis « Envoyer à Albert », avec le temps écoulé. Le rapport (En bref, Chronologie, En cours, Prochaines étapes) est enregistré dans la nouvelle section **Rapports** de la fiche : datés, du plus récent au plus ancien, à copier ou supprimer ; ils ne sont jamais renvoyés à Albert. Leur texte est trouvé par la recherche.
+
+### Données
+- Les dossiers peuvent avoir des rapports (`rapports`), inclus dans les sauvegardes. Pas de conversion : un dossier sans rapport n'a pas ce champ.
 
 ### Confidentialité
-- Nouvelle connexion, **seulement si vous activez l'assistant** et seulement à votre clic : le texte montré dans l'aperçu part vers albert.api.etalab.gouv.fr (Albert, DINUM). Aucune adresse e-mail n'y figure (retirées, y compris dans le texte des mails) ; les noms et les rôles connus, oui. Rien n'est envoyé automatiquement, rien des domaines exclus. Nouvelle permission **facultative** d'accès à albert.api.etalab.gouv.fr, demandée à l'activation et rendue à la désactivation.
+- Nouvelle connexion, **seulement si vous activez l'assistant** et seulement à votre clic : le texte montré dans l'aperçu part vers albert.api.etalab.gouv.fr (Albert, DINUM). Aucune adresse e-mail n'y figure (retirées, y compris dans le texte des mails) ; les noms et les rôles connus, oui. Les notes seulement si vous cochez la case ; les rapports déjà faits, jamais. Rien n'est envoyé automatiquement, rien des domaines exclus. Nouvelle permission **facultative** d'accès à albert.api.etalab.gouv.fr, demandée à l'activation et rendue à la désactivation.
 
 ## [1.4.0-rc.2] — 2026-12-06 (manifest 1.3.99.2)
 

@@ -41,7 +41,7 @@ import { toast } from "./toast";
 import { afficherStatistiques } from "./vue-statistiques";
 import { verifierModeBase } from "./mode-base-page";
 import { messageErreur } from "./retours";
-import { assistantPour, ouvrirRapport } from "./vue-assistant";
+import { assistantPour, ouvrirRapport, remplirRapports } from "./vue-assistant";
 import { definirActionsTaches, listeTachesAujourdhui, remplirTachesFiche } from "./vue-taches";
 import { afficherVueAgenda, blocAgendaAujourdhui, definirActionsRendezVous, encartRendezVousSupprimes, remplirRendezVousFiche } from "./vue-agenda";
 import journalArgos from "../CHANGELOG.md?raw";
@@ -1695,18 +1695,43 @@ function afficherFiche(d: Dossier, convs: LigneConversation[]): void {
   rapport.prepend(icone("etincelles", 14));
   rapport.title = "Rapport d'activité rédigé par Albert : vous voyez ce qui part avant l'envoi";
   rapport.hidden = true;
-  void assistantPour(d.domaineId).then((ok) => (rapport.hidden = !ok));
-  rapport.addEventListener("click", () =>
-    ouvrirRapport(d.id, d.nom, async (texte) => {
-      // Part du texte de l'éditeur (saisie peut-être pas encore enregistrée), qui remplace l'envoi en attente.
-      const avant = notes.lire();
-      const cle = `${d.id}:notes`;
-      clearTimeout(enAttente.get(cle)?.minuteur);
-      enAttente.delete(cle);
-      await enregistrer(d.id, { notes: avant.trim() ? `${avant.trimEnd()}\n\n${texte}` : texte });
-      afficherContenu();
-    }),
-  );
+  // Rapport reçu : déjà enregistré par l'arrière-plan ; on met à jour l'objet de `donnees` et la section.
+  const nouveauRapport = () =>
+    ouvrirRapport(d.id, d.nom, (r) => {
+      d.rapports = [r, ...(d.rapports ?? [])];
+      dessinerRapports();
+    });
+  rapport.addEventListener("click", nouveauRapport);
+  // Section « Rapports » : visible s'il y en a, ou si l'assistant sert pour ce domaine.
+  let assistantDispo = false;
+  let corpsRapports: HTMLElement | null = null;
+  let titreRapports: HTMLElement | null = null;
+  const sectionRapports = sectionRepliable("rapports", `Rapports (${d.rapports?.length ?? 0})`, false, (corps, titre) => {
+    corpsRapports = corps;
+    titreRapports = titre;
+    // Peut être appelé pendant sectionRepliable (section ouverte) : dessinerRapports n'existe pas encore.
+    queueMicrotask(dessinerRapports);
+  });
+  const dessinerRapports = () => {
+    sectionRapports.hidden = !d.rapports?.length && !assistantDispo;
+    const h2 = sectionRapports.querySelector("h2");
+    if (h2) h2.textContent = `Rapports (${d.rapports?.length ?? 0})`;
+    if (!corpsRapports || !titreRapports) return;
+    remplirRapports(d, corpsRapports, titreRapports, {
+      ...(assistantDispo ? { nouveau: nouveauRapport } : {}),
+      surSuppression: (maj) => {
+        if (maj.rapports) d.rapports = maj.rapports;
+        else delete d.rapports;
+        dessinerRapports();
+      },
+    });
+  };
+  sectionRapports.hidden = !d.rapports?.length;
+  void assistantPour(d.domaineId).then((ok) => {
+    rapport.hidden = !ok;
+    assistantDispo = ok;
+    dessinerRapports();
+  });
   ligneTitre.append(titreRenommable(d), etats, rapport, supprimer, el("span", "statut", ""));
   (ligneTitre.lastChild as HTMLElement).id = "statut";
   (ligneTitre.lastChild as HTMLElement).setAttribute("aria-live", "polite");
@@ -1748,6 +1773,7 @@ function afficherFiche(d: Dossier, convs: LigneConversation[]): void {
         enregistrerBientot(`${d.id}:notes`, d.id, { notes: notes.lire() });
       });
     }),
+    sectionRapports,
     sectionRepliable("taches", `Tâches (${(d.taches ?? []).filter((t) => !t.faiteLe).length})`, true, (corps, titre) =>
       remplirTachesFiche(d.id, domaineDuGeneral(d.id) ? (dom?.nom ?? d.nom) : d.nom, corps, titre, (liste) => {
         // d est l'objet de `donnees` : la liste reste à jour pour l'arbre et le calendrier.

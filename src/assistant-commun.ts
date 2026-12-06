@@ -4,6 +4,11 @@
 // demande, et seulement alors, Argos envoie à Albert le texte qu'il a vu avant l'envoi (aperçu).
 // Domaines exclus (PPCR par défaut). La clé reste sur cet ordinateur (hors sauvegardes).
 
+import type { RapportIA } from "./types";
+
+/** Page de création des clés d'API (connexion AgentConnect). */
+export const PAGE_CLES_ALBERT = "https://albert.playground.etalab.gouv.fr/keys";
+
 /** API d'Albert (compatible OpenAI) : https://albert.api.etalab.gouv.fr/swagger */
 export const ADRESSE_ALBERT = "https://albert.api.etalab.gouv.fr";
 /** Permission facultative, demandée à l'activation, rendue à la désactivation. */
@@ -53,4 +58,6 @@ export interface EnvoiPrepare {
 export interface ReponseAssistant {
   texte: string;
   modele: string;
+  /** Rapport enregistré dans le dossier (rapport d'activité). */
+  rapport?: RapportIA;
 }

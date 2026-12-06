@@ -3,9 +3,11 @@
 // l'envoie sur « Envoyer à Albert ». Voir src/assistant-commun.ts.
 
 import { envoyer, type DomainesEtDossiers } from "./messages";
-import { ORIGINE_ALBERT, type EnvoiPrepare, type EtatAssistant, type ReponseAssistant } from "./assistant-commun";
+import { ORIGINE_ALBERT, PAGE_CLES_ALBERT, type EnvoiPrepare, type EtatAssistant, type ReponseAssistant } from "./assistant-commun";
 import { messageErreur } from "./retours";
 import { icone } from "./icones";
+import { confirmer } from "./ui";
+import type { Dossier, RapportIA } from "./types";
 
 function el<K extends keyof HTMLElementTagNameMap>(tag: K, cls = "", txt = ""): HTMLElementTagNameMap[K] {
   const e = document.createElement(tag);
@@ -46,7 +48,9 @@ export async function assistantPour(domaineId: string): Promise<boolean> {
 export function installerOptionsAssistant(): void {
   const zone = document.getElementById("zone-assistant");
   if (!zone) return;
-  const statut = el("span", "statut");
+  document.getElementById("lien-cles-albert")?.addEventListener("click", () => void envoyer({ type: "ouvrirDansNavigateur", url: PAGE_CLES_ALBERT }));
+  // Sur sa propre ligne, sous la case et la clé (pas collé à « Activer l'assistant »).
+  const statut = el("p", "statut assistant-statut");
   statut.setAttribute("aria-live", "polite");
   const dire = (t: string, erreur = false) => {
     statut.textContent = t;
@@ -194,15 +198,15 @@ export function installerOptionsAssistant(): void {
     dire("Modèle enregistré.");
   });
 
-  zone.replaceChildren(ligneActif, statut, reglages);
+  zone.replaceChildren(ligneActif, reglages, statut);
   void charger().catch((e) => zone.replaceChildren(messageErreur("L'état de l'assistant n'a pas pu être lu.", e)));
 }
 
 /**
  * Fenêtre « Rapport d'activité » d'un dossier : aperçu de ce qui part, envoi, résultat
- * (copier, ajouter aux notes). `ajouterAuxNotes` enregistre et redessine la fiche.
+ * (enregistré tout de suite dans la section « Rapports » du dossier : `surRapport`).
  */
-export function ouvrirRapport(dossierId: string, nom: string, ajouterAuxNotes: (texte: string) => Promise<void>): void {
+export function ouvrirRapport(dossierId: string, nom: string, surRapport: (r: RapportIA) => void): void {
   const dlg = el("dialog", "dialogue boite rapport-assistant");
   const form = el("form");
   form.method = "dialog";
@@ -210,12 +214,16 @@ export function ouvrirRapport(dossierId: string, nom: string, ajouterAuxNotes: (
   const aide = el(
     "p",
     "aide",
-    "Voici le texte exact qui sera envoyé à Albert (IA de l'État) : les données du dossier, sans aucune adresse e-mail. Rien ne part avant « Envoyer à Albert ».",
+    "Voici le texte exact qui sera envoyé à Albert (IA de l'État) : les données du dossier, sans aucune adresse e-mail ni les rapports déjà faits. Rien ne part avant « Envoyer à Albert ».",
   );
   const avecMails = el("input");
   avecMails.type = "checkbox";
   const caseMails = el("label", "case");
   caseMails.append(avecMails, "Inclure le texte des mails (sans les citations) : rapport plus précis, envoi plus long");
+  const avecNotes = el("input");
+  avecNotes.type = "checkbox";
+  const caseNotes = el("label", "case");
+  caseNotes.append(avecNotes, "Inclure les notes du dossier (sans les anciens rapports)");
   const infos = el("p", "aide");
   const apercu = el("pre", "diagnostic rapport-apercu");
   const resultat = el("div", "md-rendu rapport-resultat");
@@ -228,11 +236,10 @@ export function ouvrirRapport(dossierId: string, nom: string, ajouterAuxNotes: (
   const envoyerBouton = bouton("primaire", "Envoyer à Albert");
   envoyerBouton.prepend(icone("etincelles", 16));
   const copier = bouton("secondaire", "Copier");
-  const ajouter = bouton("secondaire", "Ajouter aux notes");
-  copier.hidden = ajouter.hidden = true;
+  copier.hidden = true;
   const actions = el("div", "actions");
-  actions.append(fermer, copier, ajouter, envoyerBouton);
-  form.append(titre, aide, caseMails, infos, apercu, resultat, etat, actions);
+  actions.append(fermer, copier, envoyerBouton);
+  form.append(titre, aide, caseMails, caseNotes, infos, apercu, resultat, etat, actions);
   dlg.append(form);
   dlg.addEventListener("close", () => dlg.remove());
   document.body.append(dlg);
@@ -244,10 +251,12 @@ export function ouvrirRapport(dossierId: string, nom: string, ajouterAuxNotes: (
   const preparer = async () => {
     prepare = null;
     envoyerBouton.disabled = true;
-    avecMails.disabled = true;
+    avecMails.disabled = avecNotes.disabled = true;
     infos.textContent = avecMails.checked ? "Lecture des mails…" : "Préparation…";
     try {
-      prepare = await sansSuspendre(() => envoyer<EnvoiPrepare>({ type: "preparerRapport", dossierId, avecMails: avecMails.checked }));
+      prepare = await sansSuspendre(() =>
+        envoyer<EnvoiPrepare>({ type: "preparerRapport", dossierId, avecMails: avecMails.checked, avecNotes: avecNotes.checked }),
+      );
       apercu.textContent = prepare.texte;
       infos.textContent =
         `${nombre(prepare.caracteres)} caractères` +
@@ -257,14 +266,15 @@ export function ouvrirRapport(dossierId: string, nom: string, ajouterAuxNotes: (
     } catch (e) {
       infos.replaceChildren(messageErreur(e instanceof Error ? e.message : "Aperçu impossible.", e));
     } finally {
-      avecMails.disabled = false;
+      avecMails.disabled = avecNotes.disabled = false;
     }
   };
   avecMails.addEventListener("change", () => void preparer());
+  avecNotes.addEventListener("change", () => void preparer());
 
   envoyerBouton.addEventListener("click", async () => {
     if (!prepare) return;
-    envoyerBouton.disabled = avecMails.disabled = true;
+    envoyerBouton.disabled = avecMails.disabled = avecNotes.disabled = true;
     // Temps écoulé affiché : l'attente peut durer, selon le modèle.
     const debut = Date.now();
     const attente = () => (etat.textContent = `Albert rédige le rapport… ${Math.round((Date.now() - debut) / 1000)} s`);
@@ -279,11 +289,12 @@ export function ouvrirRapport(dossierId: string, nom: string, ajouterAuxNotes: (
       // HTML sûr : markdown-it sans HTML brut, aucune image chargée.
       resultat.innerHTML = rendreMarkdown(r.texte);
       resultat.hidden = false;
-      apercu.hidden = caseMails.hidden = infos.hidden = true;
+      apercu.hidden = caseMails.hidden = caseNotes.hidden = infos.hidden = true;
       aide.textContent = "Rédigé par Albert à partir des seules données envoyées : relisez-le, une IA peut se tromper.";
-      etat.textContent = `Modèle : ${r.modele}.`;
+      etat.textContent = r.rapport ? `Modèle : ${r.modele}. Enregistré dans la section « Rapports » du dossier.` : `Modèle : ${r.modele}.`;
       envoyerBouton.hidden = true;
-      copier.hidden = ajouter.hidden = false;
+      copier.hidden = false;
+      if (r.rapport) surRapport(r.rapport);
     } catch (e) {
       clearInterval(chrono);
       etat.textContent = "";
@@ -301,11 +312,69 @@ export function ouvrirRapport(dossierId: string, nom: string, ajouterAuxNotes: (
       etat.textContent = "Copie impossible.";
     }
   });
-  ajouter.addEventListener("click", async () => {
-    const jour = new Date().toLocaleDateString("fr-FR", { day: "numeric", month: "long", year: "numeric" });
-    await ajouterAuxNotes(`### Rapport d'activité du ${jour} (Albert)\n\n${texteRendu}`);
-    dlg.close();
-  });
-
   void preparer();
+}
+
+const DATE_RAPPORT: Intl.DateTimeFormatOptions = { day: "numeric", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit" };
+
+/**
+ * Section « Rapports » de la fiche : du plus récent au plus ancien, le premier déplié ; texte mis en
+ * forme (lecture seule), « Copier », « Supprimer… ». `nouveau` ouvre la fenêtre « Rapport… » ;
+ * `surSuppression` reçoit le dossier à jour.
+ */
+export function remplirRapports(
+  d: Dossier,
+  corps: HTMLElement,
+  titre: HTMLElement,
+  actions: { nouveau?: () => void; surSuppression: (d: Dossier) => void },
+): void {
+  const rapports = d.rapports ?? [];
+  titre.textContent = `Rapports (${rapports.length})`;
+  const enTete = el("div", "rapports-entete");
+  enTete.append(el("p", "aide", "Rédigés par Albert, à votre demande : relisez-les, une IA peut se tromper. Ils ne sont jamais renvoyés à Albert."));
+  if (actions.nouveau) {
+    const b = bouton("secondaire petit", "Nouveau rapport…");
+    b.prepend(icone("etincelles", 14));
+    b.addEventListener("click", actions.nouveau);
+    enTete.append(b);
+  }
+  const liste = el("div", "rapports");
+  rapports.forEach((r, i) => {
+    const bloc = el("details", "rapport");
+    bloc.open = i === 0;
+    const resume = el("summary");
+    const envoye = [r.mails ? "avec le texte des mails" : "", r.notes ? "avec les notes" : ""].filter(Boolean).join(", ");
+    resume.append(
+      el("strong", "", new Date(r.le).toLocaleString("fr-FR", DATE_RAPPORT)),
+      el("span", "aide", ` · ${r.modele}${envoye ? ` · ${envoye}` : ""}`),
+    );
+    const texte = el("div", "md-rendu");
+    texte.textContent = r.texte;
+    void import("./rendu-markdown").then(({ rendreMarkdown }) => (texte.innerHTML = rendreMarkdown(r.texte))).catch(() => {});
+    const outils = el("div", "rapport-outils");
+    const copier = bouton("secondaire petit", "Copier");
+    copier.addEventListener("click", async () => {
+      try {
+        await navigator.clipboard.writeText(r.texte);
+        copier.textContent = "Copié";
+      } catch {
+        copier.textContent = "Copie impossible";
+      }
+    });
+    const supprimer = bouton("danger petit", "Supprimer…");
+    supprimer.addEventListener("click", async () => {
+      const quand = new Date(r.le).toLocaleString("fr-FR", DATE_RAPPORT);
+      if (!(await confirmer(`Supprimer le rapport du ${quand} ?`, { titre: "Supprimer le rapport", ok: "Supprimer", danger: true }))) return;
+      try {
+        actions.surSuppression(await envoyer<Dossier>({ type: "supprimerRapport", dossierId: d.id, rapportId: r.id }));
+      } catch (e) {
+        outils.append(messageErreur("Suppression impossible.", e));
+      }
+    });
+    outils.append(copier, supprimer);
+    bloc.append(resume, texte, outils);
+    liste.append(bloc);
+  });
+  if (!rapports.length) liste.append(el("p", "vide", "Aucun rapport pour l'instant."));
+  corps.replaceChildren(enTete, liste);
 }

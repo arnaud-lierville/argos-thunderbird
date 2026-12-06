@@ -133,7 +133,8 @@ export type Requete =
   | { type: "etatAssistant" }
   | { type: "reglerAssistant"; actif?: boolean; cle?: string; modele?: string; exclus?: string[] }
   | { type: "testerAssistant" }
-  | { type: "preparerRapport"; dossierId: string; avecMails: boolean }
+  | { type: "preparerRapport"; dossierId: string; avecMails: boolean; avecNotes: boolean }
+  | { type: "supprimerRapport"; dossierId: string; rapportId: string }
   | { type: "envoyerAssistant"; jeton: string }
   | { type: "oublierJournalAssistant" }
   /** Pendant une attente longue (Albert) : garde l'arrière-plan éveillé (Thunderbird le suspend après ~30 s sans événement). */
