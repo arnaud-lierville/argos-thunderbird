@@ -136,6 +136,8 @@ export type Requete =
   | { type: "preparerRapport"; dossierId: string; avecMails: boolean }
   | { type: "envoyerAssistant"; jeton: string }
   | { type: "oublierJournalAssistant" }
+  /** Pendant une attente longue (Albert) : garde l'arrière-plan éveillé (Thunderbird le suspend après ~30 s sans événement). */
+  | { type: "garderEveille" }
   /** Toutes les tâches des dossiers ouverts (export .ics). */
   | { type: "toutesLesTaches" }
   /** Toast « Annuler » : défait l'action dont la réponse portait ce jeton (une fois, quelques minutes). */

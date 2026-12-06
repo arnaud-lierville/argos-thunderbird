@@ -22,6 +22,20 @@ function bouton(cls: string, txt: string): HTMLButtonElement {
 
 const nombre = (n: number) => n.toLocaleString("fr-FR");
 
+/**
+ * Requête longue (réponse d'Albert, lecture de nombreux mails) : Thunderbird suspend l'arrière-plan
+ * après ~30 s sans événement, même avec une réponse en attente (« Receiving end does not exist »).
+ * Un message toutes les 10 s le garde éveillé.
+ */
+async function sansSuspendre<T>(travail: () => Promise<T>): Promise<T> {
+  const garde = setInterval(() => void envoyer({ type: "garderEveille" }).catch(() => {}), 10_000);
+  try {
+    return await travail();
+  } finally {
+    clearInterval(garde);
+  }
+}
+
 /** L'assistant peut-il servir pour ce domaine ? (bouton « Rapport… » de la fiche) */
 export async function assistantPour(domaineId: string): Promise<boolean> {
   const e = await envoyer<EtatAssistant>({ type: "etatAssistant" }).catch(() => null);
@@ -233,7 +247,7 @@ export function ouvrirRapport(dossierId: string, nom: string, ajouterAuxNotes: (
     avecMails.disabled = true;
     infos.textContent = avecMails.checked ? "Lecture des mails…" : "Préparation…";
     try {
-      prepare = await envoyer<EnvoiPrepare>({ type: "preparerRapport", dossierId, avecMails: avecMails.checked });
+      prepare = await sansSuspendre(() => envoyer<EnvoiPrepare>({ type: "preparerRapport", dossierId, avecMails: avecMails.checked }));
       apercu.textContent = prepare.texte;
       infos.textContent =
         `${nombre(prepare.caracteres)} caractères` +
@@ -253,7 +267,8 @@ export function ouvrirRapport(dossierId: string, nom: string, ajouterAuxNotes: (
     envoyerBouton.disabled = avecMails.disabled = true;
     etat.textContent = "Albert rédige le rapport… (jusqu'à une minute)";
     try {
-      const r = await envoyer<ReponseAssistant>({ type: "envoyerAssistant", jeton: prepare.jeton });
+      const jeton = prepare.jeton;
+      const r = await sansSuspendre(() => envoyer<ReponseAssistant>({ type: "envoyerAssistant", jeton }));
       texteRendu = r.texte;
       const { rendreMarkdown } = await import("./rendu-markdown");
       // HTML sûr : markdown-it sans HTML brut, aucune image chargée.

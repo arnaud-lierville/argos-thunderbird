@@ -3023,6 +3023,9 @@ async function traiter(req: Requete, sender: { tab?: { id: number } }): Promise<
     case "envoyerAssistant":
       return envoyerAssistant(req.jeton);
 
+    case "garderEveille":
+      return true;
+
     case "oublierJournalAssistant":
       await put("reglages", { cle: CLE_JOURNAL_ASSISTANT, valeur: [] });
       return etatAssistant();
