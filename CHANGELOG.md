@@ -8,6 +8,15 @@ Rubriques : **Ajouté**, **Modifié**, **Corrigé**, **Retiré**, **Données** (
 
 ## [Non publié]
 
+### En bref
+- [etincelles] **Un problème, une idée ?** : dites-le depuis Options, sur GitHub ou par mail, avec un diagnostic sans données personnelles.
+
+### Ajouté
+- Options → Démarrage → **Un problème, une idée ?** : diagnostic à joindre (versions d'Argos et de Thunderbird, système, apparence, nombre de domaines et de dossiers ; jamais de contenu), « Signaler un problème » / « Proposer une idée » sur GitHub (ticket pré-rempli, modèles guidés), ou par mail (adresse et diagnostic à copier). Lien aussi en bas de « Quoi de neuf ».
+
+### Confidentialité
+- « Signaler un problème » et « Proposer une idée » ouvrent GitHub dans le navigateur, à votre clic, avec le diagnostic que vous voyez avant ; rien n'est envoyé automatiquement. Le ticket est public.
+
 ## [1.4.0-rc.1] — 2026-12-06 (manifest 1.3.99.1)
 
 ### En bref

@@ -1,0 +1,35 @@
+name: Un problème
+description: Quelque chose ne marche pas comme prévu dans Argos.
+title: "[Problème] "
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Merci ! Ne collez ici **ni mails, ni noms, ni adresses** : ce ticket est public.
+  - type: textarea
+    id: fait
+    attributes:
+      label: Ce que j'ai fait
+      description: Les étapes, dans l'ordre (vue, bouton, mail…).
+    validations:
+      required: true
+  - type: textarea
+    id: attendu
+    attributes:
+      label: Ce que j'attendais
+    validations:
+      required: true
+  - type: textarea
+    id: obtenu
+    attributes:
+      label: Ce qui s'est passé
+      description: Message affiché, capture d'écran (glisser-déposer ici ; masquez ce qui est personnel).
+    validations:
+      required: true
+  - type: textarea
+    id: diagnostic
+    attributes:
+      label: Diagnostic
+      description: Rempli par Argos (Options → Un problème, une idée ?) ; sinon, versions d'Argos et de Thunderbird, Mac ou Windows.
+      render: text

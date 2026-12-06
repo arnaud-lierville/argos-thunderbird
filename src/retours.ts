@@ -1,0 +1,105 @@
+// « Un problème, une idée ? » : signaler un bug ou proposer une fonction, sur GitHub ou par mail.
+// Un court diagnostic (versions, système, apparence, nombres de domaines et de dossiers : jamais de
+// contenu) est montré à l'utilisateur, qui le copie ou l'envoie lui-même : rien ne part tout seul.
+// Le ticket GitHub s'ouvre dans le navigateur, pré-rempli (modèles .github/ISSUE_TEMPLATE/*.yml).
+
+import { envoyer, type DomainesEtDossiers } from "./messages";
+
+/** Dépôt public (tickets) et adresse de contact : à un seul endroit. */
+export const DEPOT = "arnaud-lierville/argos-thunderbird";
+export const CONTACT = "arnaud.lierville@gmail.com";
+
+function el<K extends keyof HTMLElementTagNameMap>(tag: K, cls = "", txt = ""): HTMLElementTagNameMap[K] {
+  const e = document.createElement(tag);
+  if (cls) e.className = cls;
+  if (txt) e.textContent = txt;
+  return e;
+}
+
+const SYSTEMES: Record<string, string> = { mac: "macOS", win: "Windows", linux: "Linux" };
+const APPARENCES: Record<string, string> = { native: "Native Thunderbird", dsfr: "Inspirée du DSFR", moderne: "Application moderne", croquis: "Croquis" };
+
+/** Diagnostic sans contenu : à joindre à un signalement. */
+export async function diagnostic(): Promise<string> {
+  const manifest = messenger.runtime.getManifest() as { version: string };
+  const tb = await Promise.resolve(messenger.runtime.getBrowserInfo?.()).catch(() => null);
+  const os = await Promise.resolve(messenger.runtime.getPlatformInfo?.()).catch(() => null);
+  const d = await envoyer<DomainesEtDossiers>({ type: "listerDomainesEtDossiers" }).catch(() => null);
+  const theme = document.documentElement.dataset.theme ?? "native";
+  const generaux = new Set(d?.domaines.map((x) => x.dossierGeneralId));
+  return [
+    `Argos : ${manifest.version}${messenger.runtime.id === "argos@arnaud.local" ? "" : " (développement)"}`,
+    `Thunderbird : ${tb?.version ?? "?"}`,
+    `Système : ${os ? (SYSTEMES[os.os] ?? os.os) : "?"}`,
+    `Apparence : ${APPARENCES[theme] ?? theme}`,
+    d ? `Domaines : ${d.domaines.length} · dossiers : ${d.dossiers.filter((x) => !generaux.has(x.id)).length}` : "",
+  ]
+    .filter(Boolean)
+    .join("\n");
+}
+
+/** Page « nouveau ticket » de GitHub, pré-remplie (modèle et champ « diagnostic »). */
+function lienTicket(modele: "bug" | "idee", diag: string): string {
+  const p = new URLSearchParams({ template: `${modele}.yml`, diagnostic: diag });
+  return `https://github.com/${DEPOT}/issues/new?${p}`;
+}
+
+async function copier(texte: string): Promise<boolean> {
+  try {
+    await navigator.clipboard.writeText(texte);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+/** Carte « Un problème, une idée ? » d'Options. */
+export function installerOptionsRetours(annoncer: (message: string) => void): void {
+  const zone = document.getElementById("zone-retours");
+  if (!zone) return;
+  const texte = el("textarea", "diagnostic");
+  texte.readOnly = true;
+  texte.rows = 5;
+  texte.setAttribute("aria-label", "Diagnostic à joindre");
+  void diagnostic().then((d) => (texte.value = d));
+
+  const ouvrir = (modele: "bug" | "idee") => async () => {
+    await envoyer({ type: "ouvrirDansNavigateur", url: lienTicket(modele, texte.value || (await diagnostic())) });
+  };
+  const bug = el("button", "secondaire", "Signaler un problème sur GitHub");
+  bug.type = "button";
+  bug.title = "Ouvre GitHub dans le navigateur, avec le diagnostic : vous relisez et publiez (compte GitHub nécessaire)";
+  bug.addEventListener("click", () => void ouvrir("bug")());
+  const idee = el("button", "secondaire", "Proposer une idée sur GitHub");
+  idee.type = "button";
+  idee.title = bug.title;
+  idee.addEventListener("click", () => void ouvrir("idee")());
+
+  const copierDiag = el("button", "secondaire", "Copier le diagnostic");
+  copierDiag.type = "button";
+  copierDiag.addEventListener("click", async () => {
+    if (await copier(texte.value)) annoncer("Diagnostic copié : collez-le dans votre mail.");
+    else {
+      texte.focus();
+      texte.select();
+      annoncer("Copie impossible : le texte est sélectionné, copiez-le (Ctrl+C / Cmd+C).");
+    }
+  });
+  const adresse = el("button", "lien", CONTACT);
+  adresse.type = "button";
+  adresse.title = "Copier l'adresse";
+  adresse.addEventListener("click", async () => {
+    if (await copier(CONTACT)) annoncer("Adresse copiée.");
+  });
+
+  const github = el("div", "boutons");
+  github.append(bug, idee);
+  const mail = el("p");
+  mail.append(document.createTextNode("Sans compte GitHub : écrivez à "), adresse, document.createTextNode(", en joignant le diagnostic. "), copierDiag);
+  zone.replaceChildren(
+    el("p", "", "Décrivez ce que vous avez fait, ce que vous attendiez et ce qui s'est passé (une capture d'écran aide beaucoup). Le diagnostic ci-dessous aide à reproduire : il ne contient ni mails, ni noms, ni adresses. Rien n'est envoyé sans vous."),
+    texte,
+    github,
+    mail,
+  );
+}

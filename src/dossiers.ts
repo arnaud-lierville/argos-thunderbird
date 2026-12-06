@@ -400,6 +400,15 @@ function afficherNouveautes(infos: InfosMiseAJour, rendreMarkdown: (texte: strin
     page.append(detail);
   }
 
+  const retour = el("p", "aide nouveautes-retours");
+  const versRetours = el("button", "lien", "Un problème, une idée ?");
+  versRetours.type = "button";
+  versRetours.addEventListener("click", () => {
+    choisir(OPTIONS);
+    requestAnimationFrame(() => document.getElementById("t-retours")?.scrollIntoView({ block: "start" }));
+  });
+  retour.append(versRetours, document.createTextNode(" Dites-le : Options → Un problème, une idée ?"));
+  page.append(retour);
   const parti = el("button", "primaire", "C'est parti !");
   parti.addEventListener("click", () => choisir("aujourdhui"));
   const actions = el("div", "actions");
