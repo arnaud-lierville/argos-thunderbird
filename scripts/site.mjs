@@ -107,6 +107,10 @@ ${capture("a-classer", "À classer : les mails récents hors dossiers, avec des 
 ${capture("dossier", "La fiche d'un dossier : champs, notes, conversations, documents")}
 ${capture("domaine", "La page d'un domaine : ses dossiers et ce qui reste à traiter")}
 <section class="pour-qui">
+  <h2>Un problème, une idée ?</h2>
+  <p>Dans Argos : <strong>Options → Un problème, une idée ?</strong> Avec un compte GitHub, un ticket s'ouvre pré-rempli (<a href="https://github.com/arnaud-lierville/argos-thunderbird/issues">tickets</a>) ; sinon, écrivez à <a href="mailto:argos.feedback@proton.me">argos.feedback@proton.me</a> en joignant le diagnostic proposé par Argos.</p>
+</section>
+<section class="pour-qui">
   <h2>Pour qui ?</h2>
   <p>Pour les personnels de l'académie d'Orléans-Tours qui suivent beaucoup de dossiers par mail : accompagnement d'établissements (RPDM2), laboratoires de mathématiques, rendez-vous de carrière (PPCR), formations, groupes de travail… Des modèles de domaines sont proposés au premier lancement. L'annuaire des établissements de l'académie est intégré.</p>
 </section>`;
@@ -152,6 +156,7 @@ const confidentialite = `
   <li><strong>Fonds de carte</strong> (OpenFreeMap, données © OpenStreetMap) : quand une carte s'affiche, les tuiles chargées révèlent la zone affichée et votre adresse IP.</li>
   <li><strong>Mises à jour</strong> : Thunderbird consulte chaque jour la liste des versions sur GitHub et télécharge la nouvelle version. La requête révèle votre adresse IP et votre version de Thunderbird.</li>
   <li><strong>Agendas Google</strong>, seulement si vous en ajoutez (Options → Agendas) : Argos lit chaque agenda depuis calendar.google.com, au plus toutes les 30 minutes, par son adresse iCal (secrète ou publique). Lecture seule : Argos n'a aucun identifiant Google et ne peut rien y modifier. Google voit votre adresse IP et l'heure de lecture. L'adresse secrète reste sur votre ordinateur, hors des sauvegardes exportées ; l'autorisation de lire calendar.google.com est demandée au premier agenda et rendue quand vous supprimez le dernier.</li>
+  <li><strong>« Signaler un problème » ou « Proposer une idée »</strong> (Options), seulement quand vous cliquez : Argos ouvre dans votre navigateur la page de création d'un ticket sur GitHub, pré-remplie avec un court diagnostic que vous voyez avant (versions d'Argos et de Thunderbird, système, apparence, nombre de domaines et de dossiers ; jamais de mails, de noms ni d'adresses). C'est vous qui publiez, avec votre compte GitHub ; le ticket est public. Par mail, vous copiez ce même diagnostic vous-même.</li>
   <li><strong>« Ajouter à Google Agenda »</strong> sur une tâche, seulement quand vous cliquez : Argos ouvre dans votre navigateur la page de création d'événement de Google, pré-remplie avec le texte de la tâche, sa date et le nom du dossier ; c'est vous qui enregistrez, avec le compte Google connecté dans le navigateur. Argos n'écrit rien chez Google et ne met rien à jour ensuite. L'export en fichier <code>.ics</code>, lui, reste sur votre ordinateur.</li>
 </ul>
 <h2>Ce site</h2>

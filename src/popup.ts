@@ -2,6 +2,7 @@
 // Aussi ouverte dans une petite fenêtre par le clic droit sur la liste des mails
 // (popup.html?selection=1) : elle rattache alors tous les mails sélectionnés.
 
+import { messageErreur } from "./retours";
 import { envoyer, type AideRattachement, type Avis, type DomainesEtDossiers } from "./messages";
 import { ETATS_RATTACHEMENT, type EtatRattachement } from "./types";
 import { installerInfobulles } from "./ui";
@@ -353,6 +354,6 @@ async function init(): Promise<void> {
 }
 
 init().catch((e) => {
-  message.textContent = "Erreur : voir la console de débogage.";
+  message.replaceChildren(messageErreur("Une erreur s'est produite.", e, ""));
   console.error(e);
 });

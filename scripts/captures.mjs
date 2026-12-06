@@ -59,7 +59,7 @@ try {
           "--headless=new", "--disable-gpu", `--user-data-dir=${profil}`, "--window-size=1200,760", "--virtual-time-budget=8000",
           "--dump-dom", `http://127.0.0.1:${port}/dossiers.html?theme=${theme}&vue=${vue}`,
         ], { timeout: 60000, maxBuffer: 64 * 1024 * 1024 });
-        if (stdout.includes("voir la console")) {
+        if (stdout.includes("voir la console") || stdout.includes("data-erreur")) {
           throw new Error(`Capture « ${nom} » : la page affiche une erreur. Compléter scripts/captures/donnees.js (nouvelle requête ou nouveau champ ?).`);
         }
       }

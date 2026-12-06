@@ -8,6 +8,20 @@ Rubriques : **Ajouté**, **Modifié**, **Corrigé**, **Retiré**, **Données** (
 
 ## [Non publié]
 
+## [1.4.0-rc.2] — 2026-12-06 (manifest 1.3.99.2)
+
+### En bref
+- [etincelles] **Un problème, une idée ?** : dites-le en deux clics, sur GitHub ou par mail, avec un diagnostic sans données personnelles.
+- [personnes] **Par mail** : un mail pré-rempli s'ouvre dans Thunderbird ; vous complétez et envoyez.
+- [coche] **Signaler ce problème** : chaque message d'erreur propose de le signaler, avec le détail utile.
+
+### Ajouté
+- Options → Démarrage → **Un problème, une idée ?** : diagnostic à joindre (versions d'Argos et de Thunderbird, système, apparence, nombre de domaines et de dossiers ; jamais de contenu), « Un problème » ou « Une idée », chacun sur GitHub (ticket pré-rempli, modèles guidés) ou par mail à argos.feedback@proton.me : « Par mail… » ouvre dans Thunderbird un mail pré-rempli (objet « [Argos] Problème : » ou « [Argos] Idée : », trame et diagnostic) que vous complétez et envoyez vous-même. Aussi : un lien en bas de l'arbre, toujours visible, et une carte en fin de « Quoi de neuf ».
+- Les messages d'erreur (fiche, fil, carte, agenda, statistiques, fenêtre de rattachement…) proposent **« Signaler ce problème »** au lieu de « voir la console » : l'erreur technique et le diagnostic sont joints au mail ou au ticket, à relire avant d'envoyer.
+
+### Confidentialité
+- « Signaler un problème » et « Proposer une idée » ouvrent GitHub dans le navigateur, à votre clic, avec le diagnostic que vous voyez avant ; rien n'est envoyé automatiquement. Le ticket est public.
+
 ## [1.4.0-rc.1] — 2026-12-06 (manifest 1.3.99.1)
 
 ### En bref

@@ -1,0 +1,26 @@
+name: Une idée
+description: Une fonction qui manque, une amélioration.
+title: "[Idée] "
+labels: ["enhancement"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Merci ! Ne collez ici **ni mails, ni noms, ni adresses** : ce ticket est public.
+  - type: textarea
+    id: besoin
+    attributes:
+      label: Ce que je voudrais faire
+      description: La situation de travail, plutôt que la solution (« quand je reçois…, je dois… »).
+    validations:
+      required: true
+  - type: textarea
+    id: aujourdhui
+    attributes:
+      label: Comment je fais aujourd'hui
+  - type: textarea
+    id: diagnostic
+    attributes:
+      label: Diagnostic
+      description: Rempli par Argos (Options → Un problème, une idée ?).
+      render: text

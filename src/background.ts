@@ -18,6 +18,7 @@ import {
   type StoreName,
 } from "./db";
 import { effacerBaseIllisible, estDeveloppement, etatMode, preparerBase } from "./mode-base";
+import { CONTACT } from "./retours";
 import type {
   Avis,
   ContenuMail,
@@ -2555,8 +2556,9 @@ async function traiter(req: Requete, sender: { tab?: { id: number } }): Promise<
       return null;
 
     case "ouvrirDansNavigateur":
-      // Seulement des liens web (OpenStreetMap, site ou fiche ONISEP d'un établissement).
-      if (!/^https?:\/\//.test(req.url)) throw new Error("Lien refusé");
+      // Seulement des liens web (OpenStreetMap, site ou fiche ONISEP d'un établissement), et le mail
+      // de retour (« Un problème, une idée ? ») si la fenêtre de rédaction n'a pas pu s'ouvrir.
+      if (!/^https?:\/\//.test(req.url) && !req.url.startsWith(`mailto:${CONTACT}?`)) throw new Error("Lien refusé");
       await messenger.windows.openDefaultBrowser(req.url);
       return null;
 

@@ -31,7 +31,11 @@ Thunderbird 128 ou plus, sur Mac ou Windows.
 
 ## Vos données
 
-Tout reste dans Thunderbird. Seules connexions, en lecture seule : l'Annuaire de l'éducation (liste des établissements), le fond de carte OpenFreeMap, la vérification quotidienne des mises à jour sur GitHub et, si vous en ajoutez, vos agendas Google (calendar.google.com). « Ajouter à Google Agenda » sur une tâche ouvre la page de Google dans votre navigateur, à votre clic. Détails : [Vos données](https://arnaud-lierville.github.io/argos-thunderbird/confidentialite.html).
+Tout reste dans Thunderbird. Seules connexions, en lecture seule : l'Annuaire de l'éducation (liste des établissements), le fond de carte OpenFreeMap, la vérification quotidienne des mises à jour sur GitHub et, si vous en ajoutez, vos agendas Google (calendar.google.com). « Ajouter à Google Agenda » sur une tâche, ou « Signaler un problème » sur GitHub, ouvre la page dans votre navigateur, à votre clic. Détails : [Vos données](https://arnaud-lierville.github.io/argos-thunderbird/confidentialite.html).
+
+## Un problème, une idée ?
+
+Dans Argos : **Options → Un problème, une idée ?** Le diagnostic proposé (versions, système ; jamais de mails ni de noms) aide à reproduire. Avec un compte GitHub : [ouvrir un ticket](https://github.com/arnaud-lierville/argos-thunderbird/issues/new/choose). Sinon, par mail : argos.feedback@proton.me.
 
 ## Licence
 
