@@ -20,7 +20,29 @@
 
 <h1>Nouveautés</h1>
 <p>Les versions « rc » sont des versions de test, diffusées avant la version finale correspondante.</p>
-<div class="journal"><h2>[1.3.0-rc.1] — 2026-12-06 (manifest 1.2.99.1)</h2>
+<div class="journal"><h2>[1.4.0-rc.1] — 2026-12-06 (manifest 1.3.99.1)</h2>
+<h3>En bref</h3>
+<ul>
+<li><strong>Statistiques</strong> : vos dossiers, votre activité des 12 dernières semaines et vos délais de réponse, d'un clic en haut de l'onglet.</li>
+<li><strong>Stockage</strong> : ce qu'Argos occupe dans Thunderbird, et un peu de ménage (Options → Données).</li>
+<li><strong>Reprendre une sauvegarde</strong> : dès les premiers pas, après une réinstallation ou sur un autre ordinateur.</li>
+</ul>
+<h3>Ajouté</h3>
+<ul>
+<li>Options → Données → <strong>Stockage</strong> : place occupée par Argos dans Thunderbird, détail par type de données (éléments, taille approchée), réglages les plus lourds, copies automatiques, date du premier lancement, de la dernière sauvegarde et de la liste des établissements. Ménage, chaque fois avec confirmation : vider la copie des agendas Google (relue ensuite), supprimer les copies automatiques sauf la plus récente, oublier les mails écartés et les suggestions refusées « pas pour ce fil ».</li>
+<li>Vue <strong>Statistiques</strong> (bouton « Statistiques » en haut de l'onglet, entre Actualiser et Options ; un second clic ramène à la vue d'avant ; aussi depuis la carte Stockage) : dossiers et conversations par état, tâches, rendez-vous rattachés, personnes ; tableau par domaine ; activité des 12 dernières semaines (conversations classées, passées à Fait, tâches faites), avec les chiffres en tableau ; classement (à la main / par règle, suggestions suivies, corrections, règles) ; délai de réponse médian et plus longues attentes en cours.</li>
+<li>Premiers pas : « Vous avez déjà utilisé Argos ? Importer une sauvegarde… » dès la première étape (réinstallation, autre ordinateur) ; les premiers pas sont alors passés. Le paragraphe « Vos données » cite aussi les agendas Google.</li>
+<li>Si la base d'Argos ne peut plus être ouverte (structure modifiée par une version plus récente) : message clair, et moyen de l'effacer pour importer une sauvegarde.</li>
+</ul>
+<h3>Modifié</h3>
+<ul>
+<li>Pour le développement : la version de développement (<code>npm run build</code>) est un module à part (« Argos (développement) », icône rouge, sa propre base) : la charger ou la retirer ne touche plus jamais Argos installé ni ses données.</li>
+</ul>
+<h3>Confidentialité</h3>
+<ul>
+<li>Rien de nouveau ne sort de l'ordinateur : stockage et statistiques sont calculés sur place, sans permission en plus.</li>
+</ul>
+<h2>[1.3.0-rc.1] — 2026-12-06 (manifest 1.2.99.1)</h2>
 <h3>En bref</h3>
 <ul>
 <li><strong>Tâches</strong> : une liste de choses à faire dans chaque dossier, avec une échéance si besoin.</li>
