@@ -35,8 +35,10 @@ import {
   type Detachement,
   type InfosMiseAJour,
   type ActionAnnulable,
+  type AgendaAffiche,
 } from "./messages";
 import { toast } from "./toast";
+import { afficherVueAgenda, blocAgendaAujourdhui, definirActionsRendezVous, encartRendezVousSupprimes, remplirRendezVousFiche } from "./vue-agenda";
 import journalArgos from "../CHANGELOG.md?raw";
 import { notesDepuis, versionLisible } from "./nouveautes";
 import { exporter, nomHorodate, telecharger } from "./sauvegarde";
@@ -106,6 +108,9 @@ const ETABLISSEMENTS = "etablissements";
 const ETAB = "etab:";
 /** « Quoi de neuf » : ouvert une fois après une mise à jour, ou depuis Options. */
 const NOUVEAUTES = "nouveautes";
+/** Agendas Google (lecture seule) : la vue (son état est dans vue-agenda.ts), la liste des agendas. */
+const AGENDA = "agenda";
+let agendas: AgendaAffiche[] = [];
 let etablissements: Etablissement[] = [];
 let etablissementsMajLe: string | null = null;
 let etabParUai = new Map<string, Etablissement>();
@@ -1205,6 +1210,12 @@ function afficherArbre(): void {
   if (n) acl.append(el("span", "compteur", String(n)));
   acl.addEventListener("click", () => choisir(A_CLASSER));
   items.push(acl);
+  if (agendas.length) {
+    const ag = el("button", selection === AGENDA ? "noeud actif" : "noeud", "Agenda");
+    ag.title = "Vos agendas Google, en lecture seule";
+    ag.addEventListener("click", () => choisir(AGENDA));
+    items.push(ag);
+  }
 
   const dansAnnuaire = selection === ANNUAIRE || selection.startsWith(CONTACT);
   const dansEtabs = selection === ETABLISSEMENTS || selection.startsWith(ETAB);
@@ -1317,6 +1328,7 @@ async function dessinerContenu(): Promise<void> {
       retour: () => choisir(avantOptions),
       premiersPas: () => revoirPremiersPas(),
       nouveautes: () => choisir(NOUVEAUTES),
+      agendasChanges: (liste) => (agendas = liste),
       donneesChangees: async () => {
         [donnees, contacts, comptes] = await Promise.all([
           envoyer<DomainesEtDossiers>({ type: "listerDomainesEtDossiers" }),
@@ -1334,6 +1346,14 @@ async function dessinerContenu(): Promise<void> {
   }
   if (selection === ETABLISSEMENTS) {
     afficherEtablissements();
+    return;
+  }
+  if (selection === AGENDA) {
+    await afficherVueAgenda(contenu, {
+      redessiner: () => void afficherContenu().catch(erreur),
+      options: () => choisir(OPTIONS),
+      estAJour: () => monTour === tour,
+    });
     return;
   }
   if (selection === NOUVEAUTES) {
@@ -1386,8 +1406,10 @@ async function dessinerContenu(): Promise<void> {
       ...(vue.rappelSauvegarde ? [rappelSauvegarde(vue.rappelSauvegarde.derniere)] : []),
       infoAClasser(),
       ...vue.reglesEnPause.map(encartPause),
+      ...(vue.rendezVousSupprimes.length ? [encartRendezVousSupprimes(vue.rendezVousSupprimes, () => void afficherContenu().catch(erreur))] : []),
       ...(vue.classeesParRegle.length ? [encartRegles(vue.classeesParRegle)] : []),
       ...barreComptes(() => void afficherContenu().catch(erreur)),
+      ...(agendas.some((a) => !a.masque) ? [blocAgendaAujourdhui(() => choisir(AGENDA), () => void afficherContenu().catch(erreur))] : []),
       el("h2", "", `À traiter (${aTraiter.length})`),
       listeConversations(aTraiter, { dossier: true, vide: filtreCompte() ? "Rien à traiter sur ce compte." : "Rien à traiter." }),
       el("h2", "", `Échéances — dans les ${vue.delaiEcheanceJours} jours ou dépassées (${vue.echeances.length})`),
@@ -1678,6 +1700,26 @@ function afficherFiche(d: Dossier, convs: LigneConversation[]): void {
       conversationsFiche = { dossierId: d.id, convs, titre, corps, signature: signatureConversations(convs) };
       remplirConversationsFiche();
     }),
+    ...(agendas.length || d.rendezVous?.length
+      ? [
+          sectionRepliable("rendez-vous", `Rendez-vous (${d.rendezVous?.length ?? 0})`, true, (corps, titre) =>
+            remplirRendezVousFiche(d.id, corps, titre, {
+              champsDate: tousChamps
+                .filter((c) => c.type === "date" && !(d.champsMasques ?? []).includes(c.id))
+                .map((c) => ({ id: c.id, label: c.label })),
+              reporter: (champId, jour) =>
+                void envoyer({ type: "modifierDossier", dossierId: d.id, modifs: { valeurs: { [champId]: jour } } })
+                  .then(async () => {
+                    toast({ message: `Date reportée dans « ${tousChamps.find((c) => c.id === champId)?.label ?? ""} ».`, icone: "calendrier" });
+                    await relireDomaines();
+                    await afficherContenu();
+                  })
+                  .catch(erreur),
+              ouvrirAgenda: () => choisir(AGENDA),
+            }),
+          ),
+        ]
+      : []),
     sectionRepliable("interlocuteurs", "Interlocuteurs", false, (corps, titre) => remplirInterlocuteurs(d, corps, titre)),
     sectionRepliable("documents", "Documents", false, (corps, titre) => remplirDocuments(d.id, corps, titre)),
     sectionRepliable("liens", "Liens", false, (corps, titre) => remplirLiens(d.id, corps, titre)),
@@ -2913,6 +2955,7 @@ function libelleSelection(id: string): string {
   if (id === ANNUAIRE) return "Annuaire";
   if (id === ETABLISSEMENTS) return "Établissements";
   if (id === NOUVEAUTES) return "Quoi de neuf";
+  if (id === AGENDA) return "Agenda";
   if (id.startsWith(DOMAINE)) return donnees.domaines.find((d) => DOMAINE + d.id === id)?.nom ?? "Domaine";
   if (id.startsWith(CONTACT)) {
     const c = contacts.find((x) => x.email === id.slice(CONTACT.length));
@@ -2955,6 +2998,7 @@ async function charger(): Promise<void> {
   ]);
   definirEtablissements(liste);
   majListePersonnes();
+  agendas = await envoyer<AgendaAffiche[]>({ type: "listerAgendas" }).catch(() => []);
   // Installation neuve (aucun domaine) : l'accueil à la place de la vue Aujourd'hui.
   if (!donnees.domaines.length && selection === "aujourdhui") selection = ACCUEIL;
   afficherArbre();
@@ -4165,10 +4209,31 @@ let aClasserDlg: {
   proposees: string[];
   apres: (b: BilanClassement, dossierId: string) => void;
 } | null = null;
+/** Choix d'un dossier pour autre chose qu'un mail (rendez-vous) : pas d'état, pas de Général. */
+let aChoisirDlg: { apres: (dossierId: string) => void } | null = null;
+
+/** Rendez-vous : choisir un dossier (même fenêtre que « Classer… »). */
+function choisirDossierPour(description: string, apres: (dossierId: string) => void): void {
+  aDeplacer = null;
+  aClasserDlg = null;
+  aChoisirDlg = { apres };
+  clTitre.textContent = "Rattacher à un dossier";
+  montrerDomaineRapide(false);
+  clNouveauDomaine.hidden = true;
+  (document.getElementById("cl-nouveau") as HTMLElement).hidden = true;
+  clSujet.textContent = description;
+  clEtatsBloc.hidden = true;
+  clQ.value = "";
+  afficherChoixDeplacer();
+  dlgDeplacer.showModal();
+  clQ.focus();
+}
 
 function ouvrirDeplacer(l: LigneConversation): void {
   aDeplacer = l;
   aClasserDlg = null;
+  aChoisirDlg = null;
+  (document.getElementById("cl-nouveau") as HTMLElement).hidden = false;
   clTitre.textContent = "Déplacer vers un autre dossier";
   montrerDomaineRapide(false);
   clNouveauDomaine.hidden = true;
@@ -4189,6 +4254,8 @@ function ouvrirClasser(
   proposees: string[] = [],
 ): void {
   aDeplacer = null;
+  aChoisirDlg = null;
+  (document.getElementById("cl-nouveau") as HTMLElement).hidden = false;
   aClasserDlg = { ids, etat, proposees, apres };
   clTitre.textContent = "Classer dans un dossier";
   montrerDomaineRapide(false);
@@ -4238,9 +4305,11 @@ function choixClasser(t: string): { id: string; nom: string; domaine: Domaine }[
 
 function afficherChoixDeplacer(): void {
   const t = clQ.value.trim().toLowerCase();
-  if (aClasserDlg) {
+  if (aClasserDlg || aChoisirDlg) {
     const c = aClasserDlg;
-    const choix = choixClasser(t);
+    const libre = aChoisirDlg;
+    const generaux = new Set(donnees.domaines.map((x) => x.dossierGeneralId));
+    const choix = choixClasser(t).filter((x) => !libre || !generaux.has(x.id));
     if (!choix.length) {
       clListe.replaceChildren(el("li", "vide", t ? "Aucun dossier ne correspond." : "Aucun dossier."));
       return;
@@ -4251,7 +4320,13 @@ function afficherChoixDeplacer(): void {
         const b = el("button", "noeud choix-dossier");
         b.type = "button";
         b.append(marqueDomaine(x.domaine), el("span", "", x.nom), el("span", "aide", x.domaine.nom));
-        b.addEventListener("click", () => void classerVers(c, x.id).catch(erreur));
+        b.addEventListener("click", () => {
+          if (libre) {
+            dlgDeplacer.close();
+            aChoisirDlg = null;
+            libre.apres(x.id);
+          } else if (c) void classerVers(c, x.id).catch(erreur);
+        });
         li.append(b);
         return li;
       }),
@@ -5444,6 +5519,11 @@ messenger.runtime.onMessage.addListener((m: Avis) => {
 
 installerInfobulles();
 installerApparence();
+definirActionsRendezVous({
+  choisirDossier: choisirDossierPour,
+  ouvrirDossier: (id) => choisir(id),
+  annoncer: (message) => toast({ message, icone: "calendrier" }),
+});
 installerCroquis(arbre, contenu);
 definirOuvertureLiens((url) => void envoyer({ type: "ouvrirDansNavigateur", url }).catch(erreur));
 const premierChargement = charger();

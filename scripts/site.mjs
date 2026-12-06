@@ -98,7 +98,8 @@ ${capture("aujourdhui", "Aujourd'hui : ce qui est à traiter, les échéances pr
   <article><h2>Rattacher en un geste</h2><p>Sur un mail, « Rattacher à un dossier » : la conversation entière rejoint le dossier, avec un état (À traiter, En attente, Pour info, Fait). Les réponses suivantes suivent toutes seules ; une réponse hors sujet se détache d'un clic. Sur un mail hors dossier, le bandeau propose déjà le dossier probable.</p></article>
   <article><h2>Voir ce qui reste</h2><p>La vue Aujourd'hui rassemble ce qui attend une action, les dates qui approchent et les mails restés sans réponse depuis une semaine.</p></article>
   <article><h2>Classer ce qui arrive</h2><p>« À classer » montre les mails récents qui ne sont dans aucun dossier, avec les dossiers probables. Des règles peuvent les classer d'office ; Argos en propose d'après vos classements et met en pause celles qui se trompent.</p></article>
-  <article><h2>Tout le dossier au même endroit</h2><p>Champs propres au domaine (établissement, dates, personnes), notes en Markdown avec formules, interlocuteurs, pièces jointes et liens trouvés dans les mails.</p></article>
+  <article><h2>Tout le dossier au même endroit</h2><p>Champs propres au domaine (établissement, dates, personnes), notes en Markdown avec formules, interlocuteurs, pièces jointes et liens trouvés dans les mails, rendez-vous de l'agenda.</p></article>
+  <article><h2>Vos agendas à côté</h2><p>Si vous le souhaitez, vos agendas Google s'affichent en lecture seule, par mois, semaine ou jour, et dans Aujourd'hui. Un rendez-vous se rattache à un dossier ; Argos propose le bon d'après les invités.</p></article>
 </section>
 ${capture("a-classer", "À classer : les mails récents hors dossiers, avec des suggestions")}
 ${capture("dossier", "La fiche d'un dossier : champs, notes, conversations, documents")}
@@ -143,11 +144,12 @@ const confidentialite = `
   <li>Les sauvegardes sont des fichiers que vous enregistrez où vous voulez.</li>
 </ul>
 <h2>Les seules connexions</h2>
-<p>Trois exceptions, en lecture de données publiques, sans rien envoyer de vous :</p>
+<p>Quelques exceptions, en lecture seule, sans rien envoyer de ce que vous faites dans Argos :</p>
 <ul>
   <li><strong>Annuaire de l'éducation</strong> (data.education.gouv.fr, Licence Ouverte) : la liste des établissements de l'académie, téléchargée au premier lancement puis tous les 30 jours. La recherche se fait sur votre ordinateur.</li>
   <li><strong>Fonds de carte</strong> (OpenFreeMap, données © OpenStreetMap) : quand une carte s'affiche, les tuiles chargées révèlent la zone affichée et votre adresse IP.</li>
   <li><strong>Mises à jour</strong> : Thunderbird consulte chaque jour la liste des versions sur GitHub et télécharge la nouvelle version. La requête révèle votre adresse IP et votre version de Thunderbird.</li>
+  <li><strong>Agendas Google</strong>, seulement si vous en ajoutez (Options → Agendas) : Argos lit chaque agenda depuis calendar.google.com, au plus toutes les 30 minutes, par son adresse iCal (secrète ou publique). Lecture seule : Argos n'a aucun identifiant Google et ne peut rien y modifier. Google voit votre adresse IP et l'heure de lecture. L'adresse secrète reste sur votre ordinateur, hors des sauvegardes exportées ; l'autorisation de lire calendar.google.com est demandée au premier agenda et rendue quand vous supprimez le dernier.</li>
 </ul>
 <h2>Ce site</h2>
 <p>Ce site ne dépose aucun cookie et ne mesure pas l'audience. Le choix d'apparence est gardé dans votre navigateur. Il est hébergé par GitHub Pages, qui peut conserver des journaux techniques (adresse IP).</p>`;

@@ -43,6 +43,11 @@ import type {
   LigneEcheance,
   BilanClassement,
   ActionAnnulable,
+  AgendaAffiche,
+  VueAgenda,
+  RendezVousDuDossier,
+  RendezVousSupprime,
+  StatutRendezVous,
   BilanDetachement,
   ResultatAnnulation,
   Detachement,
@@ -78,7 +83,7 @@ import {
   REGLES_INTEGREES,
   TYPES_CHAMP,
 } from "./types";
-import type { Apparence, ChampPropre, ConditionsRegle, Contact, Conversation, Domaine, Dossier, Etablissement, EtatDossier, Rattachement, Regle, RegleIntegree } from "./types";
+import type { Apparence, ChampPropre, ConditionsRegle, Contact, Conversation, Domaine, Dossier, Etablissement, EtatDossier, Rattachement, Regle, RegleIntegree, RendezVousLie } from "./types";
 import {
   bilanRegle,
   elaguer,
@@ -94,6 +99,7 @@ import {
   type ReponseProposition,
 } from "./apprentissage";
 import { conversationDesParents, etatApresDetachement, parentsProches } from "./detachement";
+import { MOTIF_ADRESSE_AGENDA, ORIGINE_GOOGLE_AGENDA, lireAgenda, type EvenementAgenda } from "./agenda";
 
 // Nom d'espace : lettres, chiffres et « _ » uniquement (sinon spaces.create échoue).
 const SPACE_NAME = "argos_dossiers";
@@ -399,6 +405,7 @@ async function vueAujourdhui(): Promise<VueAujourdhui> {
     delaiEcheanceJours: reglages.delaiEcheanceJours,
     rappelSauvegarde: (await rappelSauvegarde(reglages, tous.length)) ?? undefined,
     classeesParRegle: await classeesAujourdhui(),
+    rendezVousSupprimes: await rendezVousSupprimes().catch(() => []),
   };
 }
 
@@ -2475,6 +2482,8 @@ async function traiter(req: Requete, sender: { tab?: { id: number } }): Promise<
         exporteLe: new Date().toISOString(),
         donnees: await toutLire(),
       };
+      // Les agendas (adresses secrètes) restent sur cet ordinateur.
+      sauvegarde.donnees.reglages = sauvegarde.donnees.reglages.filter((r) => !REGLAGES_LOCAUX.includes((r as { cle: string }).cle));
       // Le rappel de sauvegarde repart de maintenant (le fichier est téléchargé par la page).
       await put("reglages", { cle: "derniereSauvegarde", valeur: sauvegarde.exporteLe });
       return sauvegarde;
@@ -2494,7 +2503,9 @@ async function traiter(req: Requete, sender: { tab?: { id: number } }): Promise<
     case "lireInstantane": {
       const i = await get("instantanes", req.id);
       if (!i) throw new Error("Copie introuvable");
-      const sauvegarde: Sauvegarde = { format: "argos", version: i.schema, exporteLe: i.le, donnees: i.donnees };
+      // Téléchargée comme une sauvegarde : sans les agendas (adresses secrètes).
+      const donnees = { ...i.donnees, reglages: i.donnees.reglages.filter((r) => !REGLAGES_LOCAUX.includes(r.cle)) };
+      const sauvegarde: Sauvegarde = { format: "argos", version: i.schema, exporteLe: i.le, donnees };
       return sauvegarde;
     }
 
@@ -2911,6 +2922,48 @@ async function traiter(req: Requete, sender: { tab?: { id: number } }): Promise<
     case "ouvrirConversation":
       return ouvrirConversation(req.conversationId);
 
+    case "listerAgendas": {
+      const cache = await lireCacheAgendas();
+      return (await lireAgendasReglage()).map((a) => agendaAffiche(a, cache));
+    }
+
+    case "ajouterAgenda":
+      return ajouterAgenda(req.nom, req.url, req.couleur);
+
+    case "modifierAgenda": {
+      const agendas = await lireAgendasReglage();
+      const a = agendas.find((x) => x.id === req.id);
+      if (!a) throw new Error("Agenda introuvable.");
+      if (req.nom !== undefined && req.nom.trim()) a.nom = req.nom.trim();
+      if (req.couleur) a.couleur = req.couleur;
+      if (req.masque !== undefined) a.masque = req.masque;
+      await put("reglages", { cle: CLE_AGENDAS, valeur: agendas });
+      return agendaAffiche(a, await lireCacheAgendas());
+    }
+
+    case "supprimerAgenda": {
+      await put("reglages", { cle: CLE_AGENDAS, valeur: (await lireAgendasReglage()).filter((a) => a.id !== req.id) });
+      const cache = await lireCacheAgendas();
+      delete cache[req.id];
+      await put("reglages", { cle: CLE_CACHE_AGENDAS, valeur: cache });
+      return (await lireAgendasReglage()).length;
+    }
+
+    case "vueAgenda":
+      return vueAgenda(req.depuis, req.jours, !!req.forcer);
+
+    case "rattacherRendezVous":
+      return rattacherRendezVous(req.dossierId, req.cle, req.serie);
+
+    case "retirerRendezVous":
+      return retirerRendezVous(req.dossierId, req.uid, req.cle);
+
+    case "rendezVousDuDossier":
+      return rendezVousDuDossier(req.dossierId);
+
+    case "garderRendezVousSupprimes":
+      return garderRendezVousSupprimes(req.rdv);
+
     case "annuler": {
       const a = annulations.get(req.jeton);
       annulations.delete(req.jeton);
@@ -3249,6 +3302,375 @@ async function ficheContact(email: string): Promise<FicheContact> {
   }
   const tri = (s: Set<string>) => [...s].sort((a, b) => a.localeCompare(b, "fr"));
   return { ...ligne, suggestions: { fonctions: tri(fonctions), lieux: tri(lieux) } };
+}
+
+// ---------------------------------------------------------------------------
+// Agendas Google en lecture seule (adresse iCal secrète ou publique)
+// Seule connexion : télécharger ce fichier depuis calendar.google.com (permission demandée au premier
+// agenda). Rien n'est jamais écrit chez Google. Les adresses (secrètes) restent sur cet ordinateur :
+// ni dans les sauvegardes exportées, ni renvoyées entières aux pages.
+// ---------------------------------------------------------------------------
+
+const CLE_AGENDAS = "agendas";
+const CLE_CACHE_AGENDAS = "agendaCache";
+/** Réglages propres à cet ordinateur : hors des sauvegardes, gardés lors d'un import ou d'une restauration. */
+const REGLAGES_LOCAUX = [CLE_AGENDAS, CLE_CACHE_AGENDAS];
+/** Relecture au plus toutes les 30 minutes (à la demande d'une vue), ou sur « Actualiser ». */
+const FRAICHEUR_AGENDA_MS = 30 * 60 * 1000;
+/** Période gardée : de 60 jours avant aujourd'hui à 180 jours après. */
+const AGENDA_JOURS_AVANT = 60;
+const AGENDA_JOURS_APRES = 180;
+const TAILLE_MAX_AGENDA = 20 * 1024 * 1024;
+
+interface AgendaReglage {
+  id: string;
+  nom: string;
+  couleur: string;
+  url: string;
+  masque?: boolean;
+}
+type CacheAgendas = Record<string, { lu?: string; erreur?: string; evenements: EvenementAgenda[] }>;
+
+async function lireAgendasReglage(): Promise<AgendaReglage[]> {
+  const v = await reglage(CLE_AGENDAS);
+  return Array.isArray(v) ? (v as AgendaReglage[]) : [];
+}
+
+async function lireCacheAgendas(): Promise<CacheAgendas> {
+  const v = await reglage(CLE_CACHE_AGENDAS);
+  return v && typeof v === "object" ? (v as CacheAgendas) : {};
+}
+
+function agendaAffiche(a: AgendaReglage, cache: CacheAgendas): AgendaAffiche {
+  const c = cache[a.id];
+  return {
+    id: a.id,
+    nom: a.nom,
+    couleur: a.couleur,
+    masque: !!a.masque,
+    adresseCourte: `…/${a.url.split("/").slice(-2).join("/").replace(/private-[^/]+/, "private-…")}`,
+    secret: /\/private-[^/]+\/basic\.ics$/.test(a.url),
+    ...(c?.lu ? { lu: c.lu } : {}),
+    ...(c?.erreur ? { erreur: c.erreur } : {}),
+  };
+}
+
+/** Télécharge et lit un agenda ; l'erreur est rendue en clair (jamais l'adresse). */
+async function telechargerAgenda(url: string, id: string): Promise<EvenementAgenda[]> {
+  if (!MOTIF_ADRESSE_AGENDA.test(url)) throw new Error("Adresse refusée : seules les adresses iCal de Google Agenda sont acceptées.");
+  if (!(await messenger.permissions.contains({ origins: [ORIGINE_GOOGLE_AGENDA] }))) {
+    throw new Error("Argos n'a pas l'autorisation de lire Google Agenda (Options → Agendas pour la redonner).");
+  }
+  let rep: Response;
+  try {
+    rep = await fetch(url, { credentials: "omit", cache: "no-store", referrerPolicy: "no-referrer" });
+  } catch {
+    throw new Error("Google Agenda ne répond pas (pas de connexion ?).");
+  }
+  if (!new URL(rep.url).hostname.endsWith("google.com")) throw new Error("Réponse inattendue : redirigée hors de Google.");
+  if (rep.status === 404) throw new Error("Adresse introuvable : a-t-elle été réinitialisée dans Google Agenda ?");
+  if (!rep.ok) throw new Error(`Google Agenda a répondu ${rep.status}.`);
+  const texte = await rep.text();
+  if (texte.length > TAILLE_MAX_AGENDA) throw new Error("Agenda trop volumineux.");
+  const maintenant = Date.now();
+  try {
+    return lireAgenda(texte, id, new Date(maintenant - AGENDA_JOURS_AVANT * JOUR_MS), new Date(maintenant + AGENDA_JOURS_APRES * JOUR_MS));
+  } catch (e) {
+    throw new Error(e instanceof Error && /iCal/.test(e.message) ? e.message : "Agenda illisible (format iCal attendu).");
+  }
+}
+
+let lectureAgendas: Promise<void> | null = null;
+
+/** Relit les agendas visibles dont la copie a plus de 30 minutes (tous si `forcer`). */
+function rafraichirAgendas(forcer: boolean): Promise<void> {
+  lectureAgendas ??= (async () => {
+    const agendas = (await lireAgendasReglage()).filter((a) => !a.masque);
+    const cache = await lireCacheAgendas();
+    let change = false;
+    for (const a of agendas) {
+      const c = cache[a.id];
+      const age = c?.lu ? Date.now() - new Date(c.lu).getTime() : Infinity;
+      // Copie d'avant la 1.2 (sans UID) : relue pour pouvoir rattacher les rendez-vous.
+      const ancienne = !!c?.evenements.some((e) => !e.uid);
+      if (!forcer && age < FRAICHEUR_AGENDA_MS && !c?.erreur && !ancienne) continue;
+      try {
+        cache[a.id] = { lu: new Date().toISOString(), evenements: await telechargerAgenda(a.url, a.id) };
+      } catch (e) {
+        // On garde la dernière copie lue : l'agenda reste affiché, avec l'erreur signalée.
+        cache[a.id] = { ...(c ?? { evenements: [] }), erreur: e instanceof Error ? e.message : String(e) };
+        console.warn(`Argos : agenda « ${a.nom} »`, cache[a.id].erreur);
+      }
+      change = true;
+    }
+    for (const id of Object.keys(cache)) if (!agendas.some((a) => a.id === id) && !(await lireAgendasReglage()).some((a) => a.id === id)) delete cache[id];
+    if (change) await put("reglages", { cle: CLE_CACHE_AGENDAS, valeur: cache });
+  })().finally(() => (lectureAgendas = null));
+  return lectureAgendas;
+}
+
+async function vueAgenda(depuis: string, jours: number, forcer: boolean): Promise<VueAgenda> {
+  await rafraichirAgendas(forcer);
+  const agendas = await lireAgendasReglage();
+  const cache = await lireCacheAgendas();
+  const debut = new Date(`${depuis}T00:00`);
+  const fin = new Date(debut.getTime() + Math.min(Math.max(jours, 1), 366) * JOUR_MS);
+  const finJour = `${fin.getFullYear()}-${String(fin.getMonth() + 1).padStart(2, "0")}-${String(fin.getDate()).padStart(2, "0")}`;
+  const evenements = agendas
+    .filter((a) => !a.masque)
+    .flatMap((a) => cache[a.id]?.evenements ?? [])
+    .filter((e) =>
+      e.journee ? e.fin > depuis && e.debut < finJour : new Date(e.fin) > debut && new Date(e.debut) < fin,
+    )
+    .sort((a, b) => a.debut.localeCompare(b.debut));
+  const { liens, suggestions } = await liensEtSuggestions(evenements);
+  return { agendas: agendas.map((a) => agendaAffiche(a, cache)), evenements, liens, suggestions };
+}
+
+// --- Rendez-vous rattachés aux dossiers (Dossier.rendezVous) ------------------
+
+/** Dossiers non archivés qui ont des rendez-vous, avec leur domaine. */
+async function dossiersAvecRendezVous(): Promise<{ d: Dossier; domaine: Domaine }[]> {
+  const domaines = new Map((await getAll("domaines")).map((x) => [x.id, x]));
+  return (await getAll("dossiers"))
+    .filter((d) => d.etat !== "archive" && d.rendezVous?.length && domaines.has(d.domaineId))
+    .map((d) => ({ d, domaine: domaines.get(d.domaineId)! }));
+}
+
+/** Le rendez-vous rattaché désigne-t-il cet événement ? (Série : toutes ses occurrences.) */
+const designe = (r: RendezVousLie, e: EvenementAgenda) => r.uid === e.uid && (!r.cle || r.cle === e.cle);
+
+/** Pour la vue : où chaque événement est rattaché, et, s'il ne l'est nulle part, où le classer. */
+async function liensEtSuggestions(
+  evenements: EvenementAgenda[],
+): Promise<{ liens: VueAgenda["liens"]; suggestions: VueAgenda["suggestions"] }> {
+  const liens: VueAgenda["liens"] = {};
+  const avec = await dossiersAvecRendezVous();
+  for (const e of evenements) {
+    for (const { d, domaine } of avec) {
+      const r = d.rendezVous!.find((x) => designe(x, e));
+      if (r) (liens[e.cle] ??= []).push({ dossierId: d.id, nom: d.nom, domaine, serie: !r.cle });
+    }
+  }
+  const suggestions: VueAgenda["suggestions"] = {};
+  const libres = evenements.filter((e) => !liens[e.cle]);
+  if (!libres.length) return { liens, suggestions };
+  const outils = await outilsSuggestionRendezVous();
+  for (const e of libres) {
+    const s = await outils.suggerer(e);
+    if (s.length) suggestions[e.cle] = s;
+  }
+  return { liens, suggestions };
+}
+
+/**
+ * Dossiers proposés pour un rendez-vous : invités et organisateur (comme les correspondants d'un
+ * mail : établissement, rôle, personne), puis le nom d'un établissement d'un dossier dans le titre
+ * ou le lieu, puis le nom d'un dossier dans le titre. Deux au plus, jamais le dossier Général.
+ */
+async function outilsSuggestionRendezVous(): Promise<{ suggerer: (e: EvenementAgenda) => Promise<SuggestionAffichee[]> }> {
+  const convs = new Map((await getAll("conversations")).map((c) => [c.id, c]));
+  const ctx = await contexteSuggestions(convs);
+  const { reglesIntegrees: integrees } = await lireReglages();
+  const moi = await adressesUtilisateur();
+  const ecartees = await lireSuggestionsEcartees();
+  const ecarteesSources = new Set(ecartees.filter((x) => x.source).map((x) => `${x.source}>${x.dossierId}`));
+  const ouverts = (await getAll("dossiers")).filter((d) => ctx.domaineDeDossier.has(d.id));
+  // Noms assez longs pour ne pas se trouver par hasard dans un titre.
+  const nomsDossiers = ouverts.map((d) => ({ id: d.id, nom: normaliser(d.nom).trim() })).filter((x) => x.nom.length >= 5);
+  const nomsEtabs = [...ctx.parUai.entries()]
+    .map(([uai, ids]) => ({ uai, ids, nom: normaliser(ctx.etablissements.get(uai) ?? "").trim() }))
+    .filter((x) => x.nom.length >= 6);
+  const cache = new Map<string, SuggestionAffichee[]>();
+  return {
+    suggerer: async (e) => {
+      // Les occurrences d'une série se ressemblent : un seul calcul par UID.
+      const deja = cache.get(e.uid);
+      if (deja) return deja;
+      const correspondants = new Map<string, number>();
+      for (const brut of [...(e.invites ?? []), ...(e.organisateur ? [e.organisateur] : [])]) {
+        const a = analyserAdresse(brut);
+        if (!a || moi.has(a.email) || NE_PAS_REPONDRE.test(a.email) || ctx.contacts.get(a.email)?.ignore) continue;
+        correspondants.set(a.email, 2);
+      }
+      const res = suggerer(correspondants, ctx, new Set(), ecarteesSources, integrees);
+      const texte = normaliser(`${e.titre} ${e.lieu ?? ""}`);
+      const titre = normaliser(e.titre);
+      const deja2 = (id: string) => res.some((r) => r.dossierId === id);
+      for (const x of nomsEtabs) {
+        if (!texte.includes(x.nom)) continue;
+        const nom = ctx.etablissements.get(x.uai) ?? x.uai;
+        for (const id of x.ids) if (!deja2(id)) res.push({ dossierId: id, raison: `${nom} dans le rendez-vous`, force: "sure", source: { cle: `uai:${x.uai}`, nom } });
+      }
+      for (const x of nomsDossiers) {
+        if (titre.includes(x.nom) && !deja2(x.id)) res.push({ dossierId: x.id, raison: "nom du dossier dans le titre", force: "probable", source: { cle: `titre:${x.id}`, nom: "titre" } });
+      }
+      const generaux = new Set([...ctx.domaines.values()].map((d) => d.dossierGeneralId));
+      const s = await afficherSuggestions(
+        res.filter((r) => !generaux.has(r.dossierId)).sort((a, b) => Number(b.force === "sure") - Number(a.force === "sure")).slice(0, 2),
+      );
+      cache.set(e.uid, s);
+      return s;
+    },
+  };
+}
+
+/** Événements gardés en copie ; `affichesSeuls` : sans ceux des agendas masqués (ni des agendas retirés). */
+async function evenementsEnCopie(affichesSeuls = false): Promise<{ e: EvenementAgenda; agenda?: AgendaReglage }[]> {
+  const agendas = new Map((await lireAgendasReglage()).map((a) => [a.id, a]));
+  return Object.entries(await lireCacheAgendas())
+    .filter(([id]) => !affichesSeuls || (agendas.has(id) && !agendas.get(id)!.masque))
+    .flatMap(([id, c]) => c.evenements.map((e) => ({ e, agenda: agendas.get(id) })));
+}
+
+async function rattacherRendezVous(dossierId: string, cle: string, serie: boolean): Promise<void> {
+  const d = await get("dossiers", dossierId);
+  if (!d) throw new Error("Dossier introuvable.");
+  const trouve = (await evenementsEnCopie()).find((x) => x.e.cle === cle);
+  if (!trouve) throw new Error("Rendez-vous introuvable : relisez l'agenda.");
+  const { e, agenda } = trouve;
+  const liste = d.rendezVous ?? [];
+  // Déjà là (lui-même ou par sa série) : rien à faire ; la série remplace ses occurrences.
+  if (liste.some((r) => designe(r, e) && (!r.cle || !serie))) return;
+  d.rendezVous = [
+    ...liste.filter((r) => !(serie && r.uid === e.uid)),
+    {
+      uid: e.uid,
+      ...(serie ? {} : { cle: e.cle }),
+      titre: e.titre,
+      debut: e.debut,
+      fin: e.fin,
+      journee: e.journee,
+      ...(e.lieu ? { lieu: e.lieu } : {}),
+      ...(agenda ? { agendaId: agenda.id } : {}),
+      agendaNom: agenda?.nom ?? "",
+      ajouteLe: new Date().toISOString(),
+    },
+  ];
+  d.modifieLe = new Date().toISOString();
+  await put("dossiers", d);
+}
+
+async function retirerRendezVous(dossierId: string, uid: string, cle?: string): Promise<void> {
+  const d = await get("dossiers", dossierId);
+  if (!d?.rendezVous) return;
+  d.rendezVous = d.rendezVous.filter((r) => !(r.uid === uid && (r.cle ?? "") === (cle ?? "")));
+  if (!d.rendezVous.length) delete d.rendezVous;
+  d.modifieLe = new Date().toISOString();
+  await put("dossiers", d);
+}
+
+/**
+ * Un rendez-vous rattaché que l'agenda ne donne plus : supprimé (ou annulé) chez Google, hors de la
+ * période lue, ou agenda qui n'est plus lu. « Supprimé » seulement si l'agenda a été bien relu depuis
+ * le rattachement et que sa date est dans la période que couvre cette lecture.
+ */
+function statutAbsent(r: RendezVousLie, agendas: AgendaReglage[], cache: CacheAgendas): StatutRendezVous {
+  const a = agendas.find((x) => (r.agendaId ? x.id === r.agendaId : x.nom === r.agendaNom));
+  if (!a) return "agenda-absent";
+  if (a.masque) return "agenda-masque";
+  const c = cache[a.id];
+  if (!c?.lu || c.lu <= r.ajouteLe) return "hors-periode";
+  const lu = new Date(c.lu).getTime();
+  const debutPeriode = new Date(lu - AGENDA_JOURS_AVANT * JOUR_MS).toISOString();
+  const finPeriode = new Date(lu + AGENDA_JOURS_APRES * JOUR_MS).toISOString();
+  const fin = r.journee ? `${r.fin}T00:00:00.000Z` : r.fin;
+  const debut = r.journee ? `${r.debut}T00:00:00.000Z` : r.debut;
+  return fin > debutPeriode && debut < finPeriode ? "supprime" : "hors-periode";
+}
+
+/** Rendez-vous de dossiers supprimés de l'agenda, pour Aujourd'hui (sans relire Google). */
+async function rendezVousSupprimes(): Promise<RendezVousSupprime[]> {
+  const avec = await dossiersAvecRendezVous();
+  if (!avec.length) return [];
+  const agendas = await lireAgendasReglage();
+  const cache = await lireCacheAgendas();
+  const copies = await evenementsEnCopie(true);
+  const depuis = new Date(Date.now() - 7 * JOUR_MS).toISOString();
+  const res: RendezVousSupprime[] = [];
+  for (const { d } of avec) {
+    for (const r of d.rendezVous!) {
+      if (r.suppressionVue) continue;
+      const finIso = r.journee ? `${r.fin}T00:00:00.000Z` : r.fin;
+      if (finIso < depuis) continue; // ancien : la fiche suffit
+      if (copies.some((x) => designe(r, x.e))) continue;
+      if (statutAbsent(r, agendas, cache) !== "supprime") continue;
+      res.push({ dossierId: d.id, dossier: d.nom, uid: r.uid, ...(r.cle ? { cle: r.cle } : {}), titre: r.titre, debut: r.debut, journee: r.journee });
+    }
+  }
+  return res.sort((a, b) => a.debut.localeCompare(b.debut));
+}
+
+async function garderRendezVousSupprimes(liste: { dossierId: string; uid: string; cle?: string }[]): Promise<void> {
+  for (const x of liste) {
+    const d = await get("dossiers", x.dossierId);
+    const r = d?.rendezVous?.find((y) => y.uid === x.uid && (y.cle ?? "") === (x.cle ?? ""));
+    if (!d || !r) continue;
+    r.suppressionVue = true;
+    await put("dossiers", d);
+  }
+}
+
+/**
+ * Rendez-vous d'un dossier, d'après l'agenda quand il les donne encore, sinon la copie gardée.
+ * Une série : sa prochaine occurrence et la dernière passée (pas toutes les semaines).
+ */
+async function rendezVousDuDossier(dossierId: string): Promise<RendezVousDuDossier[]> {
+  const d = await get("dossiers", dossierId);
+  if (!d?.rendezVous?.length) return [];
+  await rafraichirAgendas(false).catch(() => {});
+  // Un agenda masqué ne compte pas : ses rendez-vous s'affichent d'après leur copie (« agenda masqué »).
+  const copies = await evenementsEnCopie(true);
+  const agendas = await lireAgendasReglage();
+  const cache = await lireCacheAgendas();
+  const maintenant = new Date().toISOString();
+  const passe = (e: EvenementAgenda) => (e.journee ? `${e.fin}T00:00` <= maintenant.slice(0, 10) + "T00:00" : e.fin <= maintenant);
+  const res: RendezVousDuDossier[] = [];
+  for (const r of d.rendezVous) {
+    const trouves = copies.filter((x) => designe(r, x.e));
+    const avecAgenda = (x: (typeof copies)[number]) => (x.agenda ? { agenda: { nom: x.agenda.nom, couleur: x.agenda.couleur } } : {});
+    if (!trouves.length) {
+      const e: EvenementAgenda = { agendaId: "", cle: r.cle ?? r.uid, uid: r.uid, debut: r.debut, fin: r.fin, journee: r.journee, titre: r.titre, ...(r.lieu ? { lieu: r.lieu } : {}) };
+      const couleur = agendas.find((a) => a.id === r.agendaId)?.couleur ?? "";
+      res.push({ evenement: e, serie: !r.cle, statut: statutAbsent(r, agendas, cache), agenda: r.agendaNom ? { nom: r.agendaNom, couleur } : undefined });
+      continue;
+    }
+    if (r.cle) {
+      res.push({ evenement: trouves[0].e, serie: false, statut: "agenda", ...avecAgenda(trouves[0]) });
+      continue;
+    }
+    const tries = trouves.sort((a, b) => a.e.debut.localeCompare(b.e.debut));
+    const prochaine = tries.find((x) => !passe(x.e));
+    const derniere = [...tries].reverse().find((x) => passe(x.e));
+    for (const x of [derniere, prochaine]) {
+      if (x) res.push({ evenement: x.e, serie: true, occurrences: tries.length, statut: "agenda", ...avecAgenda(x) });
+    }
+  }
+  return res.sort((a, b) => a.evenement.debut.localeCompare(b.evenement.debut));
+}
+
+async function ajouterAgenda(nom: string, url: string, couleur: string): Promise<AgendaAffiche> {
+  url = url.trim();
+  if (!MOTIF_ADRESSE_AGENDA.test(url)) {
+    throw new Error("Collez l'« adresse secrète au format iCal » (ou l'adresse publique) de Google Agenda : elle commence par https://calendar.google.com/calendar/ical/ et finit par basic.ics.");
+  }
+  const agendas = await lireAgendasReglage();
+  if (agendas.some((a) => a.url === url)) throw new Error("Cet agenda est déjà dans la liste.");
+  const id = newId();
+  // Lu tout de suite : une adresse erronée est refusée ici, pas découverte plus tard.
+  const evenements = await telechargerAgenda(url, id);
+  const a: AgendaReglage = { id, nom: nom.trim() || "Agenda", couleur, url };
+  await put("reglages", { cle: CLE_AGENDAS, valeur: [...agendas, a] });
+  const cache = await lireCacheAgendas();
+  cache[id] = { lu: new Date().toISOString(), evenements };
+  await put("reglages", { cle: CLE_CACHE_AGENDAS, valeur: cache });
+  return agendaAffiche(a, cache);
+}
+
+/** Import ou restauration : les réglages propres à cet ordinateur (agendas) sont gardés. */
+async function garderReglagesLocaux(donnees: Donnees): Promise<void> {
+  const locaux = (await Promise.all(REGLAGES_LOCAUX.map((cle) => get("reglages", cle)))).filter((r) => r !== undefined);
+  donnees.reglages = [...donnees.reglages.filter((r) => !REGLAGES_LOCAUX.includes(r.cle)), ...locaux];
 }
 
 // ---------------------------------------------------------------------------
@@ -3618,6 +4040,7 @@ async function restaurerInstantane(id: string): Promise<BilanImport> {
   if (!i) throw new Error("Copie introuvable");
   const donnees = migrerDonnees(i.donnees, i.schema);
   await prendreInstantane("avant une restauration");
+  await garderReglagesLocaux(donnees);
   await toutRemplacer(donnees);
   await preparerDonnees();
   await reconnaitreEtablissements();
@@ -3699,6 +4122,7 @@ async function importer(contenu: unknown): Promise<BilanImport> {
     donnees.reglages.push({ cle: "initialise", valeur: new Date().toISOString() });
   }
   await prendreInstantane("avant un import");
+  await garderReglagesLocaux(donnees);
   await toutRemplacer(donnees);
   // Mise à niveau éventuelle d'une sauvegarde ancienne (dossier Général, rattachements au domaine seul).
   await preparerDonnees();

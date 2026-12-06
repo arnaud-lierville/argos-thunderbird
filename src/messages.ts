@@ -1,6 +1,7 @@
 // Protocole de messages entre les pages et le script d'arrière-plan.
 // Le script d'arrière-plan est le seul à accéder au stockage.
 
+import type { EvenementAgenda } from "./agenda-commun";
 import type { BilanRegle, PropositionDeRegle, StatSuggestion } from "./apprentissage";
 import type {
   Apparence,
@@ -99,6 +100,19 @@ export type Requete =
   | { type: "detacher"; rattachementId: string }
   /** « Détacher ce mail… » : le mail et les réponses qu'il a reçues dans le fil (rien n'est changé). */
   | { type: "preparerDetachement"; headerMessageId: string }
+  /** Agendas Google en lecture seule (Options → Agendas). L'adresse ne revient jamais entière vers les pages. */
+  | { type: "listerAgendas" }
+  | { type: "ajouterAgenda"; nom: string; url: string; couleur: string }
+  | { type: "modifierAgenda"; id: string; nom?: string; couleur?: string; masque?: boolean }
+  | { type: "supprimerAgenda"; id: string }
+  /** Événements des agendas visibles, de `depuis` (AAAA-MM-JJ) sur `jours` jours ; `forcer` : relire Google. */
+  | { type: "vueAgenda"; depuis: string; jours: number; forcer?: boolean }
+  /** Rattacher un rendez-vous (clé d'occurrence) à un dossier, lui seul ou toute sa série. */
+  | { type: "rattacherRendezVous"; dossierId: string; cle: string; serie: boolean }
+  | { type: "retirerRendezVous"; dossierId: string; uid: string; cle?: string }
+  | { type: "rendezVousDuDossier"; dossierId: string }
+  /** Encart d'Aujourd'hui : garder ces rendez-vous supprimés de l'agenda dans leur dossier, sans plus les signaler. */
+  | { type: "garderRendezVousSupprimes"; rdv: { dossierId: string; uid: string; cle?: string }[] }
   /** Toast « Annuler » : défait l'action dont la réponse portait ce jeton (une fois, quelques minutes). */
   | { type: "annuler"; jeton: string }
   /** Retire ces mails de leur conversation ; ils n'y reviennent pas. */
@@ -396,6 +410,8 @@ export interface VueAujourdhui {
   classeesParRegle: { conversationId: string; sujet: string; dossierId: string; regle: string }[];
   /** Règles mises en pause par Argos après des corrections (encart pas encore fermé). */
   reglesEnPause: { id: string; nom: string; corrections: number; le: string }[];
+  /** Rendez-vous de dossiers supprimés de l'agenda (à venir ou des 7 derniers jours), pas encore vus. */
+  rendezVousSupprimes: RendezVousSupprime[];
 }
 
 /** Un compte de Thunderbird vu par Argos. */
@@ -559,6 +575,67 @@ export interface BilanClassement {
   erreurs: number;
   /** Jeton pour « Annuler » (requête `annuler`). */
   annulation?: string;
+}
+
+/** Un agenda tel que les pages le voient : jamais l'adresse secrète entière. */
+export interface AgendaAffiche {
+  id: string;
+  nom: string;
+  couleur: string;
+  masque: boolean;
+  /** « …/basic.ics » : la fin de l'adresse, pour la reconnaître. */
+  adresseCourte: string;
+  /** Adresse secrète (« private-… ») ou publique. */
+  secret: boolean;
+  /** Dernière lecture réussie. */
+  lu?: string;
+  /** Dernière erreur de lecture, en clair. */
+  erreur?: string;
+}
+
+export interface VueAgenda {
+  agendas: AgendaAffiche[];
+  evenements: EvenementAgenda[];
+  /** Clé d'un événement → dossiers où il est rattaché (lui seul ou sa série). */
+  liens: Record<string, LienRendezVous[]>;
+  /** Clé d'un événement rattaché nulle part → dossiers proposés (2 au plus). */
+  suggestions: Record<string, SuggestionAffichee[]>;
+}
+
+export interface LienRendezVous {
+  dossierId: string;
+  nom: string;
+  domaine: Domaine;
+  /** Rattaché par sa série (sinon cette occurrence seule). */
+  serie: boolean;
+}
+
+/** Un rendez-vous dans la fiche d'un dossier. */
+export interface RendezVousDuDossier {
+  evenement: EvenementAgenda;
+  /** Rattaché par sa série ; `occurrences` : combien l'agenda en donne. */
+  serie: boolean;
+  occurrences?: number;
+  agenda?: { nom: string; couleur: string };
+  /**
+   * agenda : lu dans l'agenda ; sinon copie gardée au rattachement, parce qu'il a été supprimé ou annulé
+   * chez Google (supprime), qu'il est hors de la période lue (hors-periode), ou que son agenda n'est
+   * plus lu (agenda-absent : retiré ; agenda-masque : « Affiché » décoché dans Options).
+   */
+  statut: StatutRendezVous;
+}
+
+export type StatutRendezVous = "agenda" | "supprime" | "hors-periode" | "agenda-absent" | "agenda-masque";
+
+/** Rendez-vous d'un dossier supprimé de l'agenda : encart d'Aujourd'hui (jusqu'à « Garder » ou « × »). */
+export interface RendezVousSupprime {
+  dossierId: string;
+  dossier: string;
+  uid: string;
+  cle?: string;
+  titre: string;
+  debut: string;
+  journee: boolean;
 }
 
 /** Réponse de changerEtat, deplacer, detacher : de quoi annuler, et la conversation concernée. */

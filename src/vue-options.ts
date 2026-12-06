@@ -3,6 +3,7 @@
 // Le gabarit est dans dossiers.html (<template id="tpl-options">) ; le sommaire prend la place de
 // l'arbre. options.html (entrée « Options » du gestionnaire des modules) ne fait que renvoyer ici.
 
+import { installerOptionsAgendas } from "./vue-agenda";
 import { envoyer, type CompteArgos, type BilanImport, type InfosMiseAJour, type Reglages, type VerificationMiseAJour } from "./messages";
 import { exporter, importerFichier, nomHorodate, telecharger } from "./sauvegarde";
 import { alerte, confirmer } from "./ui";
@@ -11,7 +12,7 @@ import { APPARENCES, JOURS_A_CLASSER_MAX, REGLES_INTEGREES, type Apparence } fro
 import { icone, type NomIcone } from "./icones";
 import { ouvrirEditeurRegle, resumeRegle } from "./regles";
 import { nomCible } from "./regles";
-import type { DomainesEtDossiers, RegleAffichee, StatSuggestion, SuggestionEcartee } from "./messages";
+import type { AgendaAffiche, DomainesEtDossiers, RegleAffichee, StatSuggestion, SuggestionEcartee } from "./messages";
 import { SORTES_SUGGESTION } from "./apprentissage";
 
 /** « 3 classements, 1 correction · dernière fois le 04/12 » (vide si la règle n'a pas encore servi). */
@@ -36,6 +37,8 @@ export interface ActionsOptions {
   premiersPas(): void;
   /** « Quoi de neuf dans cette version ». */
   nouveautes(): void;
+  /** Agendas ajoutés, modifiés ou supprimés (entrée « Agenda » de l'arbre, Aujourd'hui). */
+  agendasChanges(agendas: AgendaAffiche[]): void;
   /** Après un import ou une restauration : l'onglet relit ses données. */
   donneesChangees(): Promise<void>;
   /** Un compte a changé (suivi, nom, couleur). */
@@ -113,6 +116,7 @@ export function afficherOptions(zoneSommaire: HTMLElement, zoneContenu: HTMLElem
   document.getElementById("premiers-pas")?.addEventListener("click", () => actions.premiersPas());
   // Site de présentation : l'adresse est celle du manifest (homepage_url).
   document.getElementById("voir-nouveautes")?.addEventListener("click", () => actions.nouveautes());
+  installerOptionsAgendas(actions.agendasChanges);
   document.getElementById("site-argos")?.addEventListener("click", () => {
     const url = messenger.runtime.getManifest().homepage_url as string | undefined;
     if (url) void envoyer({ type: "ouvrirDansNavigateur", url });
