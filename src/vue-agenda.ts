@@ -11,8 +11,10 @@ import {
   type RendezVousSupprime,
   type StatutRendezVous,
   type SuggestionAffichee,
+  type TacheAffichee,
   type VueAgenda,
 } from "./messages";
+import { exporterIcs, puceTache } from "./vue-taches";
 import { marqueDomaine } from "./icones-domaines";
 import { PALETTE } from "./modeles";
 import { marquerCroquis } from "./croquis";
@@ -150,7 +152,22 @@ function blocDossiers(e: EvenementAgenda, ctx: ContexteRdv, fermer?: () => void)
       await envoyer({ type: "retirerRendezVous", dossierId: l.dossierId, uid: e.uid, ...(l.serie ? {} : { cle: e.cle }) });
       fini(`Retiré de « ${l.nom} ».`);
     });
-    ligne.append(ouvrir, el("span", "aide", l.serie ? "toute la série" : "ce rendez-vous"), retirer);
+    // « Préparer… » : une tâche dans ce dossier, pour la veille du rendez-vous.
+    const preparer = el("button", "lien petit", "+ tâche");
+    preparer.type = "button";
+    const veille = jourLocal(-1, dateDe(jourDe(e)));
+    preparer.title = `Créer la tâche « Préparer : ${e.titre} » pour la veille (${dateDe(veille).toLocaleDateString("fr-FR", { weekday: "long", day: "numeric", month: "long" })})`;
+    preparer.addEventListener("click", async () => {
+      await envoyer({
+        type: "ajouterTache",
+        dossierId: l.dossierId,
+        texte: `Préparer : ${e.titre}`,
+        echeance: veille,
+        rendezVous: { uid: e.uid, ...(l.serie ? {} : { cle: e.cle }), titre: e.titre },
+      });
+      fini(`Tâche « Préparer : ${e.titre} » ajoutée à « ${l.nom} ».`);
+    });
+    ligne.append(ouvrir, el("span", "aide", l.serie ? "toute la série" : "ce rendez-vous"), preparer, retirer);
     bloc.append(ligne);
   }
   // Une série : ce rendez-vous seulement (par défaut) ou toute la série.
@@ -229,11 +246,22 @@ function listeParJour(vue: VueAgenda, jours: string[], videParJour: boolean, ctx
   for (const e of vue.evenements) for (const j of joursCouverts(e)) parJour.get(j)?.push(e);
   const bloc = el("div", "agenda-jours");
   for (const [jour, evts] of parJour) {
-    if (!evts.length && !videParJour) continue;
+    const tachesDuJour = vue.taches.filter((t) => t.tache.echeance === jour);
+    if (!evts.length && !tachesDuJour.length && !videParJour) continue;
     const section = el("section", "agenda-jour");
     section.append(el("h3", "", titreJour(jour)));
-    if (!evts.length) section.append(el("p", "vide", "Rien de prévu."));
-    else {
+    if (tachesDuJour.length) {
+      const ul = el("ul", "taches");
+      for (const t of tachesDuJour) {
+        const li = el("li", "tache");
+        li.append(puceTache(t, () => ctx?.apres()));
+        ul.append(li);
+      }
+      section.append(ul);
+    }
+    if (!evts.length) {
+      if (!tachesDuJour.length) section.append(el("p", "vide", "Rien de prévu."));
+    } else {
       // Journées entières d'abord, puis par heure.
       evts.sort((a, b) => Number(b.journee) - Number(a.journee) || a.debut.localeCompare(b.debut));
       const ul = el("ul", "evenements");
@@ -270,7 +298,8 @@ export function blocAgendaAujourdhui(ouvrirAgenda: () => void, redessiner: () =>
   void envoyer<VueAgenda>({ type: "vueAgenda", depuis: jourLocal(0), jours: 2 })
     .then((vue) => {
       const ctx = { liens: vue.liens, suggestions: vue.suggestions, apres: redessiner };
-      bloc.replaceChildren(titre, ...erreursAgendas(vue), listeParJour(filtrer(vue), [jourLocal(0), jourLocal(1)], true, ctx));
+      // Les tâches ont leur propre liste dans Aujourd'hui.
+      bloc.replaceChildren(titre, ...erreursAgendas(vue), listeParJour({ ...filtrer(vue), taches: [] }, [jourLocal(0), jourLocal(1)], true, ctx));
     })
     .catch((e) => {
       console.error("Argos : agenda", e);
@@ -320,9 +349,13 @@ function agendasFiltres(): Set<string> {
     return new Set();
   }
 }
+/** Puce « Tâches » du filtre (même liste que les agendas masqués). */
+const FILTRE_TACHES = "@taches";
+
 function filtrer(vue: VueAgenda): VueAgenda {
   const f = agendasFiltres();
-  return f.size ? { ...vue, evenements: vue.evenements.filter((e) => !f.has(e.agendaId)) } : vue;
+  if (!f.size) return vue;
+  return { ...vue, evenements: vue.evenements.filter((e) => !f.has(e.agendaId)), taches: f.has(FILTRE_TACHES) ? [] : vue.taches };
 }
 
 const dateDe = (jour: string) => new Date(`${jour}T12:00`);
@@ -442,12 +475,18 @@ function grilleMois(vue: VueAgenda, debut: string, jours: number, ref: string, a
     if (j === aujourdhui) marquerCroquis(num, "entoure", "agenda-aujourdhui");
     c.append(num);
     const du = evts.get(j) ?? [];
-    for (const e of du.slice(0, du.length > MAX ? MAX - 1 : MAX)) {
-      const multi = !e.journee && joursCouverts(e).length > 1;
-      c.append(puce(e, parId.get(e.agendaId), e.journee || multi ? e.titre : `${heure(e.debut)} ${e.titre}`));
-    }
-    if (du.length > MAX) {
-      const plus = el("button", "lien agenda-plus", `+${du.length - (MAX - 1)} autres`);
+    // Les tâches du jour d'abord, puis les événements ; 3 lignes au plus, puis « +N ».
+    const tachesDuJour = vue.taches.filter((t) => t.tache.echeance === j);
+    const elements: HTMLElement[] = [
+      ...tachesDuJour.map((t) => puceTache(t, () => courant?.apres())),
+      ...du.map((e) => {
+        const multi = !e.journee && joursCouverts(e).length > 1;
+        return puce(e, parId.get(e.agendaId), e.journee || multi ? e.titre : `${heure(e.debut)} ${e.titre}`);
+      }),
+    ];
+    c.append(...elements.slice(0, elements.length > MAX ? MAX - 1 : MAX));
+    if (elements.length > MAX) {
+      const plus = el("button", "lien agenda-plus", `+${elements.length - (MAX - 1)} autres`);
       plus.type = "button";
       plus.addEventListener("click", () => allerAuJour(j));
       c.append(plus);
@@ -522,6 +561,13 @@ function grilleHeures(vue: VueAgenda, liste: string[], allerAuJour: (j: string) 
     const a = liste.indexOf(js[js.length - 1]);
     const p = puce(e, parId.get(e.agendaId), e.journee ? e.titre : `${horaire(e, js[0])} ${e.titre}`);
     p.style.gridColumn = `${de + 2} / ${a + 3}`;
+    bande.append(p);
+  }
+  for (const t of vue.taches) {
+    const i = liste.indexOf(t.tache.echeance ?? "");
+    if (i < 0) continue;
+    const p = puceTache(t, () => courant?.apres());
+    p.style.gridColumn = `${i + 2} / ${i + 3}`;
     bande.append(p);
   }
 
@@ -612,7 +658,7 @@ export async function afficherVueAgenda(
   const per = periode(mode, reference);
   let vue = await envoyer<VueAgenda>({ type: "vueAgenda", depuis: per.debut, jours: per.jours, forcer });
   if (!actions.estAJour()) return;
-  if (!vue.agendas.length) {
+  if (!vue.agendas.length && !vue.taches.length && !(await envoyer<TacheAffichee[]>({ type: "toutesLesTaches" })).some((t) => t.tache.echeance)) {
     const p = el("p", "vide", "Aucun agenda. Ajoutez vos agendas Google dans les Options. ");
     const b = el("button", "lien", "Options → Agendas");
     b.type = "button";
@@ -677,31 +723,63 @@ export async function afficherVueAgenda(
     });
     we.append(cb, " Week-end");
     barre.append(we);
+    // Week-end masqué : ce qu'il contient ne doit pas passer inaperçu.
+    if (!avecWeekend()) {
+      const v = filtrer(vue);
+      const dans = new Set(Array.from({ length: per.jours }, (_, i) => jourLocal(i, dateDe(per.debut))).filter(estWeekend));
+      const n =
+        v.evenements.filter((e) => joursCouverts(e).some((j) => dans.has(j))).length +
+        v.taches.filter((t) => dans.has(t.tache.echeance ?? "")).length;
+      if (n) {
+        const voir = el("button", "lien agenda-weekend", `${n} élément${n > 1 ? "s" : ""} ${mode === "semaine" ? "ce week-end" : "le week-end"}`);
+        voir.type = "button";
+        voir.title = "Rendez-vous ou tâches le samedi ou le dimanche : afficher le week-end";
+        voir.addEventListener("click", () => {
+          localStorage.setItem(CLE_WEEKEND, "oui");
+          actions.redessiner();
+        });
+        barre.append(voir);
+      }
+    }
   }
-  barre.append(bouton("Relire", "Relire les agendas chez Google maintenant", () => void afficherVueAgenda(zone, actions, true)));
+  if (vue.agendas.length) barre.append(bouton("Relire", "Relire les agendas chez Google maintenant", () => void afficherVueAgenda(zone, actions, true)));
+  barre.append(
+    bouton("Tâches (.ics)", "Exporter toutes les tâches à faire qui ont une échéance (fichier à importer dans Google Agenda : une copie, sans mise à jour ensuite)", async () => {
+      const toutes = (await envoyer<TacheAffichee[]>({ type: "toutesLesTaches" })).filter((t) => !t.tache.faiteLe);
+      exporterIcs(toutes.map((t) => ({ tache: t.tache, dossier: t.dossier })), "argos-taches");
+    }),
+  );
 
   // Filtre par agenda : un clic masque ou montre ses événements (vue et Aujourd'hui).
   const filtres = agendasFiltres();
   const legende = el("div", "agenda-legende");
   legende.setAttribute("role", "group");
   legende.setAttribute("aria-label", "Agendas affichés");
-  for (const a of vue.agendas.filter((x) => !x.masque)) {
-    const affiche = !filtres.has(a.id);
-    const b = el("button", affiche ? "agenda-filtre" : "agenda-filtre eteint", a.nom);
+  const puceFiltre = (id: string, nom: string, marque: HTMLElement) => {
+    const affiche = !filtres.has(id);
+    const b = el("button", affiche ? "agenda-filtre" : "agenda-filtre eteint", nom);
     b.type = "button";
     b.setAttribute("aria-pressed", String(affiche));
-    b.title = affiche ? `Masquer « ${a.nom} »` : `Afficher « ${a.nom} »`;
-    const p = el("span", "evt-pastille");
-    p.style.background = a.couleur;
-    b.prepend(p);
+    b.title = affiche ? `Masquer « ${nom} »` : `Afficher « ${nom} »`;
+    b.prepend(marque);
     b.addEventListener("click", () => {
       const f = agendasFiltres();
-      if (f.has(a.id)) f.delete(a.id);
-      else f.add(a.id);
+      if (f.has(id)) f.delete(id);
+      else f.add(id);
       localStorage.setItem(CLE_FILTRE, JSON.stringify([...f]));
       actions.redessiner();
     });
     legende.append(b);
+  };
+  for (const a of vue.agendas.filter((x) => !x.masque)) {
+    const p = el("span", "evt-pastille");
+    p.style.background = a.couleur;
+    puceFiltre(a.id, a.nom, p);
+  }
+  // Les tâches : une puce de plus (avec au moins un agenda, ou quand elles sont masquées).
+  if (vue.agendas.some((x) => !x.masque) || filtres.has(FILTRE_TACHES)) {
+    const c = el("span", "evt-pastille puce-taches");
+    puceFiltre(FILTRE_TACHES, "Tâches", c);
   }
   const tout = vue;
   vue = filtrer(vue);
@@ -727,7 +805,7 @@ export async function afficherVueAgenda(
     `Lecture seule. ${lus.length ? `Lu chez Google le ${new Date(lus[0]).toLocaleString("fr-FR", { dateStyle: "short", timeStyle: "short" })}` : "Pas encore lu"} ; Google peut mettre quelques heures à refléter un changement. Raccourcis : ← → pour changer de période, T pour aujourd'hui.`,
   );
   const conteneur = el("div", `agenda-vue mode-${mode}`);
-  conteneur.append(barre, ...(tout.agendas.filter((a) => !a.masque).length > 1 ? [legende] : []), ...erreursAgendas(tout), ...horsGarde, corps, note);
+  conteneur.append(barre, ...(legende.childElementCount > 1 || filtres.has(FILTRE_TACHES) ? [legende] : []), ...erreursAgendas(tout), ...horsGarde, corps, note);
   zone.replaceChildren(titre, conteneur);
   installerClavier(zone, aller);
 }

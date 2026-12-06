@@ -47,6 +47,7 @@ import type {
   VueAgenda,
   RendezVousDuDossier,
   RendezVousSupprime,
+  TacheAffichee,
   StatutRendezVous,
   BilanDetachement,
   ResultatAnnulation,
@@ -83,7 +84,7 @@ import {
   REGLES_INTEGREES,
   TYPES_CHAMP,
 } from "./types";
-import type { Apparence, ChampPropre, ConditionsRegle, Contact, Conversation, Domaine, Dossier, Etablissement, EtatDossier, Rattachement, Regle, RegleIntegree, RendezVousLie } from "./types";
+import type { Apparence, ChampPropre, ConditionsRegle, Contact, Conversation, Domaine, Dossier, Etablissement, EtatDossier, Rattachement, Regle, RegleIntegree, RendezVousLie, Tache } from "./types";
 import {
   bilanRegle,
   elaguer,
@@ -100,6 +101,7 @@ import {
 } from "./apprentissage";
 import { conversationDesParents, etatApresDetachement, parentsProches } from "./detachement";
 import { MOTIF_ADRESSE_AGENDA, ORIGINE_GOOGLE_AGENDA, lireAgenda, type EvenementAgenda } from "./agenda";
+import { trierTaches } from "./taches";
 
 // Nom d'espace : lettres, chiffres et « _ » uniquement (sinon spaces.create échoue).
 const SPACE_NAME = "argos_dossiers";
@@ -406,6 +408,7 @@ async function vueAujourdhui(): Promise<VueAujourdhui> {
     rappelSauvegarde: (await rappelSauvegarde(reglages, tous.length)) ?? undefined,
     classeesParRegle: await classeesAujourdhui(),
     rendezVousSupprimes: await rendezVousSupprimes().catch(() => []),
+    taches: (await tachesDesDossiers()).filter((t) => !t.tache.faiteLe && t.tache.echeance && t.tache.echeance <= jourLocalIso()),
   };
 }
 
@@ -2359,11 +2362,12 @@ async function traiter(req: Requete, sender: { tab?: { id: number } }): Promise<
       const uai = adresse ? uaiDeAdresse(adresse.email) : undefined;
       const etab = uai ? await get("etablissements", uai) : undefined;
       // Adresse d'un établissement connu : c'est l'établissement qu'on montre (sa fiche), pas un contact.
-      if (etab) return { messageId: id, ...info, etablissementExpediteur: etab };
+      const mail = { headerMessageId: header.headerMessageId, sujet: (header as { subject?: string }).subject ?? "" };
+      if (etab) return { messageId: id, ...info, mail, etablissementExpediteur: etab };
       // Sinon, la fiche de l'expéditeur seulement si l'utilisateur l'a renseignée
       // (le nom pré-rempli automatiquement ne compte pas).
       const renseignee = fiche && !fiche.ignore && (fiche.roles.length > 0 || !!fiche.telephone || fiche.modifieLe !== fiche.creeLe);
-      return { messageId: id, ...info, expediteur: renseignee ? fiche : undefined };
+      return { messageId: id, ...info, mail, expediteur: renseignee ? fiche : undefined };
     }
 
     case "rattachementDuMail":
@@ -2964,6 +2968,25 @@ async function traiter(req: Requete, sender: { tab?: { id: number } }): Promise<
     case "garderRendezVousSupprimes":
       return garderRendezVousSupprimes(req.rdv);
 
+    case "ajouterTache": {
+      const t = await ajouterTache(req);
+      // Depuis le bandeau : l'onglet « Mes dossiers » relit ses dossiers.
+      if (req.mail) void messenger.runtime.sendMessage({ type: "avis:tachesModifiees" } satisfies Avis).catch(() => {});
+      return t;
+    }
+
+    case "tachesDuDossier":
+      return (await get("dossiers", req.dossierId))?.taches ?? [];
+
+    case "modifierTache":
+      return modifierTache(req);
+
+    case "supprimerTache":
+      return supprimerTache(req.dossierId, req.tacheId);
+
+    case "toutesLesTaches":
+      return tachesDesDossiers();
+
     case "annuler": {
       const a = annulations.get(req.jeton);
       annulations.delete(req.jeton);
@@ -3424,7 +3447,8 @@ async function vueAgenda(depuis: string, jours: number, forcer: boolean): Promis
     )
     .sort((a, b) => a.debut.localeCompare(b.debut));
   const { liens, suggestions } = await liensEtSuggestions(evenements);
-  return { agendas: agendas.map((a) => agendaAffiche(a, cache)), evenements, liens, suggestions };
+  const taches = (await tachesDesDossiers()).filter((t) => t.tache.echeance && t.tache.echeance >= depuis && t.tache.echeance < finJour);
+  return { agendas: agendas.map((a) => agendaAffiche(a, cache)), evenements, liens, suggestions, taches };
 }
 
 // --- Rendez-vous rattachés aux dossiers (Dossier.rendezVous) ------------------
@@ -3671,6 +3695,78 @@ async function ajouterAgenda(nom: string, url: string, couleur: string): Promise
 async function garderReglagesLocaux(donnees: Donnees): Promise<void> {
   const locaux = (await Promise.all(REGLAGES_LOCAUX.map((cle) => get("reglages", cle)))).filter((r) => r !== undefined);
   donnees.reglages = [...donnees.reglages.filter((r) => !REGLAGES_LOCAUX.includes(r.cle)), ...locaux];
+}
+
+// ---------------------------------------------------------------------------
+// Tâches des dossiers (Dossier.taches) : gardées dans Argos, exportables en copie (pages : taches.ts)
+// ---------------------------------------------------------------------------
+
+/** « AAAA-MM-JJ » du jour local. */
+function jourLocalIso(d = new Date()): string {
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+}
+
+/** Tâches des dossiers ni clos ni archivés, avec leur dossier, triées. */
+async function tachesDesDossiers(): Promise<TacheAffichee[]> {
+  const domaines = new Map((await getAll("domaines")).map((d) => [d.id, d]));
+  const res: TacheAffichee[] = [];
+  for (const d of await getAll("dossiers")) {
+    const domaine = domaines.get(d.domaineId);
+    if (!domaine || !d.taches?.length || d.etat === "clos" || d.etat === "archive") continue;
+    const nom = domaine.dossierGeneralId === d.id ? domaine.nom : d.nom;
+    for (const tache of d.taches) res.push({ tache, dossierId: d.id, dossier: nom, domaine });
+  }
+  return trierTaches(res);
+}
+
+async function dossierPourTache(dossierId: string): Promise<Dossier> {
+  const d = await get("dossiers", dossierId);
+  if (!d) throw new Error("Dossier introuvable.");
+  return d;
+}
+
+const ECHEANCE_VALIDE = /^\d{4}-\d{2}-\d{2}$/;
+
+async function ajouterTache(req: Extract<Requete, { type: "ajouterTache" }>): Promise<Tache> {
+  const d = await dossierPourTache(req.dossierId);
+  const texte = req.texte.trim();
+  if (!texte) throw new Error("Une tâche a besoin d'un texte.");
+  const t: Tache = {
+    id: newId(),
+    texte,
+    ...(req.echeance && ECHEANCE_VALIDE.test(req.echeance) ? { echeance: req.echeance } : {}),
+    creeLe: new Date().toISOString(),
+    ...(req.mail ? { mail: req.mail } : {}),
+    ...(req.rendezVous ? { rendezVous: req.rendezVous } : {}),
+  };
+  d.taches = [...(d.taches ?? []), t];
+  d.modifieLe = t.creeLe;
+  await put("dossiers", d);
+  return t;
+}
+
+async function modifierTache(req: Extract<Requete, { type: "modifierTache" }>): Promise<Tache> {
+  const d = await dossierPourTache(req.dossierId);
+  const t = d.taches?.find((x) => x.id === req.tacheId);
+  if (!t) throw new Error("Tâche introuvable.");
+  if (req.texte !== undefined && req.texte.trim()) t.texte = req.texte.trim();
+  if (req.echeance !== undefined) {
+    if (req.echeance && ECHEANCE_VALIDE.test(req.echeance)) t.echeance = req.echeance;
+    else delete t.echeance;
+  }
+  if (req.faite === true && !t.faiteLe) t.faiteLe = new Date().toISOString();
+  if (req.faite === false) delete t.faiteLe;
+  d.modifieLe = new Date().toISOString();
+  await put("dossiers", d);
+  return t;
+}
+
+async function supprimerTache(dossierId: string, tacheId: string): Promise<void> {
+  const d = await dossierPourTache(dossierId);
+  d.taches = (d.taches ?? []).filter((x) => x.id !== tacheId);
+  if (!d.taches.length) delete d.taches;
+  d.modifieLe = new Date().toISOString();
+  await put("dossiers", d);
 }
 
 // ---------------------------------------------------------------------------

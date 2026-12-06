@@ -8,6 +8,24 @@ Rubriques : **Ajouté**, **Modifié**, **Corrigé**, **Retiré**, **Données** (
 
 ## [Non publié]
 
+## [1.3.0-rc.1] — 2026-12-06 (manifest 1.2.99.1)
+
+### En bref
+- [caseCochee] **Tâches** : une liste de choses à faire dans chaque dossier, avec une échéance si besoin.
+- [horloge] **Dans Aujourd'hui** : les tâches du jour et celles en retard, à cocher sur place.
+- [calendrier] **Dans le calendrier** : chaque tâche à sa date ; « + tâche » prépare un rendez-vous la veille.
+- [telecharger] **Vers Google Agenda** : une tâche s'y ajoute en un clic, ou toutes par un fichier .ics.
+
+### Ajouté
+- **Tâches des dossiers** : section « Tâches » de la fiche (après les notes) ; texte, échéance facultative, case « faite » (les faites se replient), modifiables sur place. Aujourd'hui montre les tâches du jour et en retard ; le calendrier les place à leur date (case à cocher, un clic sur le texte ouvre le dossier). Bandeau d'un mail rattaché : « Tâche… » (dans un dossier du mail, avec un lien pour rouvrir le mail). Détail d'un rendez-vous rattaché : « + tâche » crée « Préparer : … » pour la veille. L'entrée « Agenda » de l'arbre apparaît aussi sans agenda Google, dès qu'une tâche a une échéance ; dans la vue, une puce « Tâches » les masque ou les remontre, comme celles des agendas. Week-end masqué : « N éléments ce week-end » signale les rendez-vous et tâches du samedi ou du dimanche, un clic l'affiche.
+- **Exporter les tâches** (des copies : rien n'est mis à jour ensuite) : bouton « Ajouter à Google Agenda » d'une tâche (page de création de Google, pré-remplie, ouverte dans le navigateur : vous vérifiez et enregistrez chez Google) ; fichier `.ics` des tâches à échéance d'un dossier (fiche) ou de tous (vue Agenda, « Tâches (.ics) »), à importer dans Google Agenda (de préférence un agenda dédié) ou Thunderbird.
+
+### Confidentialité
+- « Ajouter à Google Agenda » envoie à Google, **seulement quand vous cliquez**, le texte de la tâche, sa date et le nom du dossier (dans l'adresse de la page ouverte dans votre navigateur, avec le compte Google qui y est connecté). Le fichier `.ics` ne sort pas de l'ordinateur sans vous. Aucune permission en plus.
+
+### Données
+- Tâches gardées dans leur dossier (`Dossier.taches`), **incluses dans les sauvegardes**. Supprimer un dossier supprime ses tâches. Format inchangé (2).
+
 ## [1.2.0-rc.1] — 2026-12-06 (manifest 1.1.99.1)
 
 ### En bref

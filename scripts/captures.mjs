@@ -52,6 +52,17 @@ try {
         `--screenshot=${join(process.cwd(), sortie)}`, `http://127.0.0.1:${port}/dossiers.html?theme=${theme}&vue=${vue}`,
       ], { timeout: 60000 });
       console.log(sortie);
+      // Garde-fou : une requête inconnue des données fictives fait afficher l'erreur de la page
+      // (captures publiées cassées en 1.2.0-rc.1). On relit la page rendue et on s'arrête.
+      if (theme === "native") {
+        const { stdout } = await promisify(execFile)(chrome, [
+          "--headless=new", "--disable-gpu", `--user-data-dir=${profil}`, "--window-size=1200,760", "--virtual-time-budget=8000",
+          "--dump-dom", `http://127.0.0.1:${port}/dossiers.html?theme=${theme}&vue=${vue}`,
+        ], { timeout: 60000, maxBuffer: 64 * 1024 * 1024 });
+        if (stdout.includes("voir la console")) {
+          throw new Error(`Capture « ${nom} » : la page affiche une erreur. Compléter scripts/captures/donnees.js (nouvelle requête ou nouveau champ ?).`);
+        }
+      }
     }
   }
 } finally {
