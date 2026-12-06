@@ -257,15 +257,18 @@
 [data-theme="croquis"] :nth-child(3n + 2) { --cadre: var(--trait-2); --cadre-carte: var(--carte-2); --cadre-actif: var(--accent-2); --cadre-danger: var(--danger-2); }
 [data-theme="croquis"] :nth-child(3n) { --cadre: var(--trait-3); --cadre-carte: var(--carte-3); --cadre-actif: var(--accent-3); --cadre-danger: var(--danger-3); }
 :root[data-theme="croquis"] :is(input:not([type="checkbox"], [type="radio"], [type="color"], [type="file"]), select, textarea, .secondaire, .danger, .segments, .md-rendu, .fil-contenu),
-:root[data-theme="croquis"] :is(.convs, .champs, .resume, .docs-liste, .doc-tuile, .carte-options, .echeances li, .cl-liste, .dialogue, .accueil-theme, .accueil-modele, .accueil-atouts li, .accueil-recap li, .accueil-apercu-conv, .apparence, .resultats-recherche, .nouveautes-cartes li, .agenda-semaine) {
+:root[data-theme="croquis"] :is(.convs, .champs, .resume, .docs-liste, .doc-tuile, .carte-options, .echeances li, .cl-liste, .dialogue, .accueil-theme, .accueil-modele, .accueil-atouts li, .accueil-recap li, .accueil-apercu-conv, .apparence, .resultats-recherche, .nouveautes-cartes li, .agenda-semaine, .tuile-fiche, .rapport) {
   border: 2px solid transparent;
   border-radius: 9px;
   border-image: var(--cadre) 18 / 9px / 2px stretch;
 }
-:root[data-theme="croquis"] :is(.convs, .champs, .resume, .docs-liste, .doc-tuile, .carte-options, .echeances li, .cl-liste, .dialogue, .accueil-theme, .accueil-modele, .accueil-atouts li, .accueil-recap li, .accueil-apercu-conv, .apparence, .md-rendu, .fil-contenu, .resultats-recherche):not(#_) { border-image-source: var(--cadre-carte); }
+:root[data-theme="croquis"] :is(.convs, .champs, .resume, .docs-liste, .doc-tuile, .carte-options, .echeances li, .cl-liste, .dialogue, .accueil-theme, .accueil-modele, .accueil-atouts li, .accueil-recap li, .accueil-apercu-conv, .apparence, .md-rendu, .fil-contenu, .resultats-recherche, .tuile-fiche, .rapport):not(#_) { border-image-source: var(--cadre-carte); }
 :root[data-theme="croquis"] :is(.convs, .champs, .resume, .docs-liste, .carte-options, .dialogue) { border-image-width: 12px; }
 :root[data-theme="croquis"] :is(input:not([type="checkbox"], [type="radio"], [type="color"], [type="file"]), select, textarea):focus { border-image-source: var(--cadre-actif); outline: 2px solid var(--accent-fond); outline-offset: 2px; }
-:root[data-theme="croquis"] :is(.accueil-theme.actif, .accueil-modele.coche, .apparence:has(input:checked), .doc-tuile:hover, .secondaire:hover:not(:disabled)):not(#_) { border-image-source: var(--cadre-actif); }
+:root[data-theme="croquis"] :is(.accueil-theme.actif, .accueil-modele.coche, .apparence:has(input:checked), .doc-tuile:hover, .tuile-fiche:hover, .tuile-fiche.choisie, .secondaire:hover:not(:disabled)):not(#_) { border-image-source: var(--cadre-actif); }
+/* Tuile choisie : le cadre d'accent suffit (pas d'ombre sous un cadre dessiné) ; le rapport ouvert garde son cadre, sans double trait autour du texte. */
+:root[data-theme="croquis"] .tuile-fiche.choisie { box-shadow: none; }
+:root[data-theme="croquis"] .rapport .md-rendu { border-image: none; border: 0; }
 :root[data-theme="croquis"] button.danger { border-image-source: var(--cadre-danger); }
 :root[data-theme="croquis"] .primaire { border-radius: var(--contour); }
 [data-theme="croquis"] :is(.etat, .filtre, .suggestion, .marque, .pastille-compte, .noeud .compteur) { border-radius: var(--contour-pilule); }
