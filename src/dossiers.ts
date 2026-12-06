@@ -1709,8 +1709,9 @@ function afficherFiche(d: Dossier, convs: LigneConversation[]): void {
   const sectionRapports = sectionRepliable("rapports", `Rapports (${d.rapports?.length ?? 0})`, false, (corps, titre) => {
     corpsRapports = corps;
     titreRapports = titre;
-    // Peut être appelé pendant sectionRepliable (section ouverte) : dessinerRapports n'existe pas encore.
-    queueMicrotask(dessinerRapports);
+    // Appelé pendant sectionRepliable si la section est ouverte : dessinerRapports n'est pas encore
+    // initialisée (ni même lisible : la lire lèverait l'erreur), d'où la fonction fléchée.
+    queueMicrotask(() => dessinerRapports());
   });
   const dessinerRapports = () => {
     sectionRapports.hidden = !d.rapports?.length && !assistantDispo;
