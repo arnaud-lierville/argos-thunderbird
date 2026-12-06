@@ -1,6 +1,17 @@
 import { defineConfig } from "vite";
 import { resolve } from "node:path";
-import { readFileSync } from "node:fs";
+import { readFileSync, writeFileSync } from "node:fs";
+
+/**
+ * Version de développement (npm run build, npm run watch) : un **autre module** pour Thunderbird
+ * (identifiant `argos-dev@arnaud.local`, sans adresse de mise à jour, icône rouge), avec son propre
+ * stockage. Charger ou retirer cette version ne touche jamais la version installée ni sa base
+ * (retirer un module temporaire qui porte l'identifiant d'Argos le désinstalle et efface sa base :
+ * vécu le 03/12 et le 06/12/2026). Seuls `npm run xpi` et `npm run publier` (ARGOS_PUBLICATION=1)
+ * gardent le manifest tel qu'il est dans public/.
+ */
+export const ID_DEVELOPPEMENT = "argos-dev@arnaud.local";
+const publication = process.env.ARGOS_PUBLICATION === "1";
 
 // Build principal : script d'arrière-plan + pages (popup, onglet « Mes dossiers »).
 // Le script du bandeau est construit à part (vite.banner.config.ts) car un script
@@ -8,6 +19,20 @@ import { readFileSync } from "node:fs";
 export default defineConfig({
   base: "./",
   plugins: [
+    {
+      name: "manifest-developpement",
+      writeBundle(options) {
+        if (publication) return;
+        const fichier = resolve(options.dir ?? "dist", "manifest.json");
+        const m = JSON.parse(readFileSync(resolve(__dirname, "public/manifest.json"), "utf8"));
+        m.name = "Argos (développement)";
+        m.browser_specific_settings.gecko.id = ID_DEVELOPPEMENT;
+        delete m.browser_specific_settings.gecko.update_url;
+        m.icons = { "32": "icons/argos-dev.svg", "64": "icons/argos-dev.svg" };
+        if (m.message_display_action) m.message_display_action.default_icon = "icons/argos-dev.svg";
+        writeFileSync(fichier, JSON.stringify(m, null, 2));
+      },
+    },
     {
       // Licence d'Argos et licences des composants inclus : jointes à l'extension (la licence des
       // polices, OFL, exige que son texte accompagne les fichiers).

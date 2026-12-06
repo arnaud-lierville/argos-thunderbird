@@ -60,7 +60,7 @@
     prendreFicheDemandee: P.get("vue"),
     infosMiseAJour: { version: "1.0.0", derniere: null, enAttente: null, instantanes: [] },
     listerRegles: [], listerSuggestionsEcartees: [],
-    etatModeBase: { dev: false, choixAttendu: false, base: "reelle", sauvegardeAProposer: false, retour: null, illisible: null, testExiste: false },
+    etatModeBase: { dev: false, illisible: null },
     statistiques: { dossiers: { actif: 12, veille: 3, clos: 5, archive: 2 }, conversations: { a_traiter: 7, en_attente: 4, pour_info: 9, fait: 31 }, conversationsSuivies: 48,
       taches: { aFaire: 6, enRetard: 2, faites: 14 }, rendezVous: 5, contacts: 212,
       domaines: domaines.map((d, i) => ({ domaine: d, dossiers: 6 - i, aTraiter: 3 - i, enAttente: i + 1, taches: 2 * i })),

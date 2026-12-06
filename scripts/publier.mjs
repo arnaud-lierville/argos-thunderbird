@@ -83,7 +83,13 @@ if (plusHaute && comparer(version, plusHaute) < 0) {
   process.exit(1);
 }
 
-execSync("npm run build", { stdio: "inherit" });
+execSync("npm run build:publication", { stdio: "inherit" });
+// Garde-fou : jamais un .xpi avec l'identifiant de développement (autre module, autre base).
+const construit = JSON.parse(readFileSync("dist/manifest.json", "utf8"));
+if (construit.browser_specific_settings?.gecko?.id !== id || !construit.browser_specific_settings?.gecko?.update_url) {
+  console.error(`dist/manifest.json n'est pas celui de la publication (id ${construit.browser_specific_settings?.gecko?.id}). Rien n'est publié.`);
+  process.exit(1);
+}
 const xpi = `argos-${version}.xpi`;
 rmSync(xpi, { force: true });
 execSync(`cd dist && zip -qr ../${xpi} .`, { stdio: "inherit" });
