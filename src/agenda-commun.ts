@@ -4,8 +4,12 @@
 /** Un événement (ou une occurrence d'un événement répété) dans la période lue. */
 export interface EvenementAgenda {
   agendaId: string;
-  /** UID iCal + début : unique par occurrence. */
+  /** UID iCal + début (d'origine pour une occurrence) : unique par occurrence. */
   cle: string;
+  /** UID iCal : le même pour toutes les occurrences d'une série. */
+  uid: string;
+  /** Occurrence d'un événement qui se répète. */
+  serie?: boolean;
   /** Journée entière : « AAAA-MM-JJ » ; sinon date ISO (UTC). */
   debut: string;
   fin: string;

@@ -107,6 +107,10 @@ export type Requete =
   | { type: "supprimerAgenda"; id: string }
   /** Événements des agendas visibles, de `depuis` (AAAA-MM-JJ) sur `jours` jours ; `forcer` : relire Google. */
   | { type: "vueAgenda"; depuis: string; jours: number; forcer?: boolean }
+  /** Rattacher un rendez-vous (clé d'occurrence) à un dossier, lui seul ou toute sa série. */
+  | { type: "rattacherRendezVous"; dossierId: string; cle: string; serie: boolean }
+  | { type: "retirerRendezVous"; dossierId: string; uid: string; cle?: string }
+  | { type: "rendezVousDuDossier"; dossierId: string }
   /** Toast « Annuler » : défait l'action dont la réponse portait ce jeton (une fois, quelques minutes). */
   | { type: "annuler"; jeton: string }
   /** Retire ces mails de leur conversation ; ils n'y reviennent pas. */
@@ -588,6 +592,29 @@ export interface AgendaAffiche {
 export interface VueAgenda {
   agendas: AgendaAffiche[];
   evenements: EvenementAgenda[];
+  /** Clé d'un événement → dossiers où il est rattaché (lui seul ou sa série). */
+  liens: Record<string, LienRendezVous[]>;
+  /** Clé d'un événement rattaché nulle part → dossiers proposés (2 au plus). */
+  suggestions: Record<string, SuggestionAffichee[]>;
+}
+
+export interface LienRendezVous {
+  dossierId: string;
+  nom: string;
+  domaine: Domaine;
+  /** Rattaché par sa série (sinon cette occurrence seule). */
+  serie: boolean;
+}
+
+/** Un rendez-vous dans la fiche d'un dossier. */
+export interface RendezVousDuDossier {
+  evenement: EvenementAgenda;
+  /** Rattaché par sa série ; `occurrences` : combien l'agenda en donne. */
+  serie: boolean;
+  occurrences?: number;
+  agenda?: { nom: string; couleur: string };
+  /** L'agenda ne le donne plus : copie gardée au rattachement. */
+  copie: boolean;
 }
 
 /** Réponse de changerEtat, deplacer, detacher : de quoi annuler, et la conversation concernée. */

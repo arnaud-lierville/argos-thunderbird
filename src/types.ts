@@ -78,8 +78,27 @@ export interface Dossier {
   champsMasques?: string[];
   /** Adresses retirées de la liste des protagonistes de ce dossier (minuscules). */
   adressesRetirees?: string[];
+  /** Rendez-vous des agendas Google rattachés à ce dossier (lecture seule : rien n'est écrit chez Google). */
+  rendezVous?: RendezVousLie[];
   creeLe: string;
   modifieLe: string;
+}
+
+/**
+ * Un rendez-vous d'agenda rattaché à un dossier : une occurrence (`cle`) ou toute la série (`cle` absent).
+ * Le titre et les dates sont une copie, pour l'afficher encore quand l'agenda ne le donne plus
+ * (période passée, agenda retiré, autre ordinateur).
+ */
+export interface RendezVousLie {
+  uid: string;
+  cle?: string;
+  titre: string;
+  debut: string;
+  fin: string;
+  journee: boolean;
+  lieu?: string;
+  agendaNom: string;
+  ajouteLe: string;
 }
 
 /** Une conversation = un fil de mails, repéré par ses Message-ID. */

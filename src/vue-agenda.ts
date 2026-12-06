@@ -2,8 +2,9 @@
 // carte « Agendas » des Options. Le contenu des événements vient de tiers (invitations) :
 // toujours affiché en texte, jamais en HTML.
 
-import { ORIGINE_GOOGLE_AGENDA, joursCouverts, type EvenementAgenda } from "./agenda-commun";
-import { envoyer, type AgendaAffiche, type VueAgenda } from "./messages";
+import { ORIGINE_GOOGLE_AGENDA, jourDe, joursCouverts, type EvenementAgenda } from "./agenda-commun";
+import { envoyer, type AgendaAffiche, type LienRendezVous, type RendezVousDuDossier, type SuggestionAffichee, type VueAgenda } from "./messages";
+import { marqueDomaine } from "./icones-domaines";
 import { PALETTE } from "./modeles";
 import { marquerCroquis } from "./croquis";
 
@@ -70,7 +71,121 @@ function detailEvenement(e: EvenementAgenda, avecQuand: boolean): HTMLElement[] 
   return lignes;
 }
 
-function ligneEvenement(e: EvenementAgenda, jour: string, agenda: AgendaAffiche | undefined): HTMLLIElement {
+// --- Rendez-vous ↔ dossiers -------------------------------------------------
+
+/** Ce que l'onglet fournit : choisir un dossier, ouvrir sa fiche, annoncer (toast). */
+export interface ActionsRendezVous {
+  choisirDossier(description: string, apres: (dossierId: string) => void): void;
+  ouvrirDossier(dossierId: string): void;
+  annoncer(message: string): void;
+}
+let actionsRdv: ActionsRendezVous | null = null;
+export function definirActionsRendezVous(a: ActionsRendezVous): void {
+  actionsRdv = a;
+}
+
+/** Rattachements et suggestions de l'affichage en cours ; `apres` : redessiner après un changement. */
+interface ContexteRdv {
+  liens: Record<string, LienRendezVous[]>;
+  suggestions: Record<string, SuggestionAffichee[]>;
+  apres: () => void;
+}
+let courant: ContexteRdv | null = null;
+
+/** Marque d'un événement rattaché (icône du domaine) ou à classer (pointillés). */
+function marquerRdv(b: HTMLElement, e: EvenementAgenda, ctx: ContexteRdv | null, cible: HTMLElement = b): void {
+  const liens = ctx?.liens[e.cle];
+  if (liens?.length) {
+    b.classList.add("lie");
+    cible.prepend(marqueDomaine(liens[0].domaine, 12));
+    b.title += `\nDossier : ${liens.map((l) => l.nom).join(", ")}`;
+    return;
+  }
+  const s = ctx?.suggestions[e.cle];
+  if (s?.length) {
+    b.classList.add("suggere");
+    b.title += `\nClasser dans ${s[0].nom} ?`;
+  }
+}
+
+const dateCourte = (e: EvenementAgenda) =>
+  e.journee
+    ? dateDe(e.debut).toLocaleDateString("fr-FR", { weekday: "short", day: "numeric", month: "short", year: "numeric" })
+    : new Date(e.debut).toLocaleString("fr-FR", { weekday: "short", day: "numeric", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit" });
+
+/** Bloc « Dossiers » du détail : rattachements (× pour retirer), suggestions, « Rattacher à un dossier… ». */
+function blocDossiers(e: EvenementAgenda, ctx: ContexteRdv, fermer?: () => void): HTMLElement {
+  const bloc = el("div", "evt-dossiers");
+  bloc.append(el("h3", "", "Dossiers"));
+  const liens = ctx.liens[e.cle] ?? [];
+  const fini = (message: string) => {
+    fermer?.();
+    actionsRdv?.annoncer(message);
+    ctx.apres();
+  };
+  for (const l of liens) {
+    const ligne = el("div", "evt-lien");
+    const ouvrir = el("button", "lien", l.nom);
+    ouvrir.type = "button";
+    ouvrir.title = "Ouvrir la fiche du dossier";
+    ouvrir.prepend(marqueDomaine(l.domaine, 12));
+    ouvrir.addEventListener("click", () => {
+      fermer?.();
+      actionsRdv?.ouvrirDossier(l.dossierId);
+    });
+    const retirer = el("button", "retirer", "×");
+    retirer.type = "button";
+    retirer.title = l.serie ? "Retirer la série de ce dossier" : "Retirer ce rendez-vous du dossier";
+    retirer.setAttribute("aria-label", retirer.title);
+    retirer.addEventListener("click", async () => {
+      await envoyer({ type: "retirerRendezVous", dossierId: l.dossierId, uid: e.uid, ...(l.serie ? {} : { cle: e.cle }) });
+      fini(`Retiré de « ${l.nom} ».`);
+    });
+    ligne.append(ouvrir, el("span", "aide", l.serie ? "toute la série" : "ce rendez-vous"), retirer);
+    bloc.append(ligne);
+  }
+  // Une série : ce rendez-vous seulement (par défaut) ou toute la série.
+  let serie = false;
+  if (e.serie) {
+    const portee = el("div", "evt-portee");
+    const nom = `portee-${Math.random().toString(36).slice(2)}`;
+    for (const [valeur, libelle] of [[false, "Ce rendez-vous"], [true, "Toute la série"]] as const) {
+      const lab = el("label", "case");
+      const r = el("input");
+      r.type = "radio";
+      r.name = nom;
+      r.checked = valeur === serie;
+      r.addEventListener("change", () => (serie = valeur));
+      lab.append(r, ` ${libelle}`);
+      portee.append(lab);
+    }
+    bloc.append(portee);
+  }
+  const rattacher = async (dossierId: string, nom: string) => {
+    await envoyer({ type: "rattacherRendezVous", dossierId, cle: e.cle, serie });
+    fini(nom ? `Rattaché à « ${nom} ».` : "Rendez-vous rattaché.");
+  };
+  const actions = el("div", "boutons");
+  for (const s of ctx.suggestions[e.cle] ?? []) {
+    const b = el("button", s.force === "sure" ? "secondaire petit sure" : "secondaire petit", `Classer dans ${s.nom}`);
+    b.type = "button";
+    b.title = s.raison;
+    b.prepend(marqueDomaine(s.domaine, 12));
+    b.addEventListener("click", () => void rattacher(s.dossierId, s.nom));
+    actions.append(b);
+  }
+  const autre = el("button", "lien", liens.length ? "Rattacher aussi à…" : "Rattacher à un dossier…");
+  autre.type = "button";
+  autre.addEventListener("click", () => {
+    fermer?.();
+    actionsRdv?.choisirDossier(`« ${e.titre} » — ${dateCourte(e)}`, (id) => void rattacher(id, ""));
+  });
+  actions.append(autre);
+  bloc.append(actions);
+  return bloc;
+}
+
+function ligneEvenement(e: EvenementAgenda, jour: string, agenda: AgendaAffiche | undefined, ctx: ContexteRdv | null): HTMLLIElement {
   const li = el("li", "evenement");
   const b = el("button", "evt-ligne");
   b.type = "button";
@@ -78,10 +193,17 @@ function ligneEvenement(e: EvenementAgenda, jour: string, agenda: AgendaAffiche 
   const pastille = el("span", "evt-pastille");
   if (agenda) pastille.style.background = agenda.couleur;
   b.append(el("span", "evt-heure", horaire(e, jour)), pastille, el("span", "evt-titre", e.titre));
+  const liens = ctx?.liens[e.cle];
+  if (liens?.length) {
+    const d = el("span", "evt-agenda evt-dossier", liens.map((l) => l.nom).join(", "));
+    d.prepend(marqueDomaine(liens[0].domaine, 12));
+    b.append(d);
+  } else if (ctx?.suggestions[e.cle]?.length) b.append(el("span", "evt-agenda evt-suggestion", `${ctx.suggestions[e.cle][0].nom} ?`));
   if (agenda) b.append(el("span", "evt-agenda", agenda.nom));
   const detail = el("div", "evt-detail");
   detail.hidden = true;
   detail.append(...detailEvenement(e, !e.journee));
+  if (ctx && actionsRdv) detail.append(blocDossiers(e, ctx));
   b.addEventListener("click", () => {
     detail.hidden = !detail.hidden;
     b.setAttribute("aria-expanded", String(!detail.hidden));
@@ -92,7 +214,7 @@ function ligneEvenement(e: EvenementAgenda, jour: string, agenda: AgendaAffiche 
 }
 
 /** Les jours de `jours` avec leurs événements (un événement de plusieurs jours sous chacun). */
-function listeParJour(vue: VueAgenda, jours: string[], videParJour: boolean): HTMLElement {
+function listeParJour(vue: VueAgenda, jours: string[], videParJour: boolean, ctx: ContexteRdv | null): HTMLElement {
   const parId = new Map(vue.agendas.map((a) => [a.id, a]));
   const parJour = new Map<string, EvenementAgenda[]>(jours.map((j) => [j, []]));
   for (const e of vue.evenements) for (const j of joursCouverts(e)) parJour.get(j)?.push(e);
@@ -106,7 +228,7 @@ function listeParJour(vue: VueAgenda, jours: string[], videParJour: boolean): HT
       // Journées entières d'abord, puis par heure.
       evts.sort((a, b) => Number(b.journee) - Number(a.journee) || a.debut.localeCompare(b.debut));
       const ul = el("ul", "evenements");
-      ul.append(...evts.map((e) => ligneEvenement(e, jour, parId.get(e.agendaId))));
+      ul.append(...evts.map((e) => ligneEvenement(e, jour, parId.get(e.agendaId), ctx)));
       section.append(ul);
     }
     bloc.append(section);
@@ -128,7 +250,7 @@ function erreursAgendas(vue: VueAgenda): HTMLElement[] {
 }
 
 /** Bloc d'Aujourd'hui : aujourd'hui et demain. Rempli après coup (la lecture peut prendre du temps). */
-export function blocAgendaAujourdhui(ouvrirAgenda: () => void): HTMLElement {
+export function blocAgendaAujourdhui(ouvrirAgenda: () => void, redessiner: () => void): HTMLElement {
   const bloc = el("section", "agenda-aujourdhui");
   const titre = el("h2", "", "Agenda — aujourd'hui et demain");
   const voir = el("button", "lien", "Voir l'agenda");
@@ -137,7 +259,10 @@ export function blocAgendaAujourdhui(ouvrirAgenda: () => void): HTMLElement {
   titre.append(" ", voir);
   bloc.append(titre, el("p", "vide", "Lecture des agendas…"));
   void envoyer<VueAgenda>({ type: "vueAgenda", depuis: jourLocal(0), jours: 2 })
-    .then((vue) => bloc.replaceChildren(titre, ...erreursAgendas(vue), listeParJour(filtrer(vue), [jourLocal(0), jourLocal(1)], true)))
+    .then((vue) => {
+      const ctx = { liens: vue.liens, suggestions: vue.suggestions, apres: redessiner };
+      bloc.replaceChildren(titre, ...erreursAgendas(vue), listeParJour(filtrer(vue), [jourLocal(0), jourLocal(1)], true, ctx));
+    })
     .catch((e) => {
       console.error("Argos : agenda", e);
       bloc.replaceChildren(titre, el("p", "conv-erreur", "Agendas illisibles : voir la console."));
@@ -241,10 +366,10 @@ function parJour(evenements: EvenementAgenda[], jours: string[]): Map<string, Ev
 }
 
 /** Fenêtre de détail d'un événement (texte seul). */
-function ouvrirDetail(e: EvenementAgenda, agenda: AgendaAffiche | undefined): void {
+export function ouvrirDetail(e: EvenementAgenda, agenda: { nom: string; couleur: string } | undefined, ctx: ContexteRdv | null = null): void {
   const dlg = el("dialog", "dialogue evt-dialogue");
   const titre = el("h2", "", e.titre);
-  if (agenda) {
+  if (agenda?.couleur) {
     const p = el("span", "evt-pastille");
     p.style.background = agenda.couleur;
     titre.prepend(p);
@@ -255,7 +380,7 @@ function ouvrirDetail(e: EvenementAgenda, agenda: AgendaAffiche | undefined): vo
   const pied = el("div", "boutons");
   pied.append(fermer);
   const agendaLigne = agenda ? [el("p", "aide", `Agenda « ${agenda.nom} » · lecture seule`)] : [];
-  dlg.append(titre, ...agendaLigne, ...detailEvenement(e, true), pied);
+  dlg.append(titre, ...agendaLigne, ...detailEvenement(e, true), ...(ctx && actionsRdv ? [blocDossiers(e, ctx, () => dlg.close())] : []), pied);
   dlg.addEventListener("close", () => dlg.remove());
   // Clic sur le fond : fermer.
   dlg.addEventListener("click", (ev) => {
@@ -273,7 +398,9 @@ function puce(e: EvenementAgenda, agenda: AgendaAffiche | undefined, texte: stri
   if (agenda) b.style.setProperty("--c", agenda.couleur);
   b.textContent = texte;
   b.title = `${e.titre}${e.lieu ? ` — ${e.lieu}` : ""}`;
-  b.addEventListener("click", () => ouvrirDetail(e, agenda));
+  const ctx = courant;
+  marquerRdv(b, e, ctx);
+  b.addEventListener("click", () => ouvrirDetail(e, agenda, ctx));
   return b;
 }
 
@@ -423,7 +550,9 @@ function grilleHeures(vue: VueAgenda, liste: string[], allerAuJour: (j: string) 
       b.title = `${heure(x.e.debut)} – ${heure(x.e.fin)} ${x.e.titre}${x.e.lieu ? ` — ${x.e.lieu}` : ""}`;
       b.append(el("strong", "", x.e.titre), el("span", "", `${heure(x.e.debut)} – ${heure(x.e.fin)}`));
       if (x.e.lieu) b.append(el("span", "evt-lieu", x.e.lieu));
-      b.addEventListener("click", () => ouvrirDetail(x.e, agenda));
+      const ctx = courant;
+      marquerRdv(b, x.e, ctx, b.querySelector("strong")!);
+      b.addEventListener("click", () => ouvrirDetail(x.e, agenda, ctx));
       col.append(b);
     }
     if (j === aujourdhui) {
@@ -567,6 +696,7 @@ export async function afficherVueAgenda(
   }
   const tout = vue;
   vue = filtrer(vue);
+  courant = { liens: vue.liens, suggestions: vue.suggestions, apres: actions.redessiner };
 
   const jours = Array.from({ length: per.jours }, (_, i) => jourLocal(i, dateDe(per.debut)));
   let corps: HTMLElement;
@@ -575,7 +705,7 @@ export async function afficherVueAgenda(
     const visibles = avecWeekend() ? jours : jours.filter((j) => !estWeekend(j));
     corps = grilleHeures(vue, visibles, allerAuJour);
   } else if (mode === "jour") corps = grilleHeures(vue, jours, allerAuJour);
-  else corps = listeParJour(vue, jours, false);
+  else corps = listeParJour(vue, jours, false, courant);
 
   const horsGarde =
     per.debut < jourLocal(-GARDE_AVANT) || jourLocal(per.jours - 1, dateDe(per.debut)) > jourLocal(GARDE_APRES)
@@ -681,4 +811,86 @@ export function installerOptionsAgendas(changes: (agendas: AgendaAffiche[]) => v
     }
   });
   void charger();
+}
+
+/**
+ * Section « Rendez-vous » de la fiche d'un dossier : à venir, puis passés (repliés).
+ * `champsDate` : champs date du domaine, pour y reporter la date d'un rendez-vous (PPCR…).
+ */
+export function remplirRendezVousFiche(
+  dossierId: string,
+  corps: HTMLElement,
+  titre: HTMLElement,
+  options: { champsDate: { id: string; label: string }[]; reporter: (champId: string, jour: string) => void; ouvrirAgenda: () => void },
+): void {
+  const charger = async () => {
+    corps.replaceChildren(el("p", "vide", "Lecture des rendez-vous…"));
+    const liste = await envoyer<RendezVousDuDossier[]>({ type: "rendezVousDuDossier", dossierId });
+    titre.textContent = `Rendez-vous (${new Set(liste.map((r) => `${r.evenement.uid}|${r.serie ? "" : r.evenement.cle}`)).size})`;
+    if (!liste.length) {
+      const p = el("p", "vide", "Aucun rendez-vous. Dans la vue ");
+      const b = el("button", "lien", "Agenda");
+      b.type = "button";
+      b.addEventListener("click", options.ouvrirAgenda);
+      p.append(b, ", cliquez sur un événement puis « Rattacher à un dossier… ».");
+      corps.replaceChildren(p);
+      return;
+    }
+    const maintenant = new Date().toISOString();
+    const passe = (e: EvenementAgenda) => (e.journee ? e.fin <= jourLocal(0) : e.fin <= maintenant);
+    const ligne = (r: RendezVousDuDossier) => {
+      const e = r.evenement;
+      const li = el("li", "rdv-ligne");
+      const b = el("button", "evt-ligne");
+      b.type = "button";
+      const pastille = el("span", "evt-pastille");
+      if (r.agenda?.couleur) pastille.style.background = r.agenda.couleur;
+      b.append(el("span", "evt-heure rdv-quand", dateCourte(e)), pastille, el("span", "evt-titre", e.titre));
+      if (e.lieu) b.append(el("span", "evt-agenda", e.lieu));
+      b.addEventListener("click", () => ouvrirDetail(e, r.agenda));
+      li.append(b);
+      if (r.serie) li.append(el("span", "badge-rdv", r.occurrences ? `série · ${r.occurrences} dans l'agenda` : "série"));
+      if (r.copie) {
+        const c = el("span", "badge-rdv", "copie");
+        c.title = "L'agenda ne donne plus ce rendez-vous (période passée ou agenda retiré) : copie gardée au rattachement.";
+        li.append(c);
+      }
+      for (const champ of options.champsDate) {
+        const rep = el("button", "lien petit", `→ ${champ.label}`);
+        rep.type = "button";
+        rep.title = `Reporter la date de ce rendez-vous dans le champ « ${champ.label} »`;
+        rep.addEventListener("click", () => options.reporter(champ.id, jourDe(e)));
+        li.append(rep);
+      }
+      const retirer = el("button", "retirer", "×");
+      retirer.type = "button";
+      retirer.title = r.serie ? "Retirer la série du dossier" : "Retirer ce rendez-vous du dossier";
+      retirer.setAttribute("aria-label", retirer.title);
+      retirer.addEventListener("click", async () => {
+        await envoyer({ type: "retirerRendezVous", dossierId, uid: e.uid, ...(r.serie ? {} : { cle: e.cle }) });
+        actionsRdv?.annoncer("Rendez-vous retiré du dossier.");
+        await charger();
+      });
+      li.append(retirer);
+      return li;
+    };
+    const aVenir = liste.filter((r) => !passe(r.evenement));
+    const passes = liste.filter((r) => passe(r.evenement)).reverse();
+    const ulVenir = el("ul", "evenements rdv-liste");
+    ulVenir.append(...aVenir.map(ligne));
+    const blocs: HTMLElement[] = [el("h3", "", `À venir (${aVenir.length})`), aVenir.length ? ulVenir : el("p", "vide", "Rien à venir.")];
+    if (passes.length) {
+      const d = el("details", "rdv-passes");
+      d.append(el("summary", "", `Passés (${passes.length})`));
+      const ul = el("ul", "evenements rdv-liste");
+      ul.append(...passes.map(ligne));
+      d.append(ul);
+      blocs.push(d);
+    }
+    corps.replaceChildren(...blocs);
+  };
+  void charger().catch((e) => {
+    console.error("Argos : rendez-vous du dossier", e);
+    corps.replaceChildren(el("p", "conv-erreur", "Rendez-vous illisibles : voir la console."));
+  });
 }

@@ -729,3 +729,21 @@ div.accueil-modele { cursor: default; }
 .evt-detail p { margin: 2px 0; }
 .evt-description { margin-top: 6px; white-space: pre-wrap; overflow-wrap: anywhere; color: var(--gris); }
 .agenda-aujourdhui h2 .lien { font-size: 13px; font-weight: normal; }
+
+/* Rendez-vous rattachés aux dossiers */
+.evt-puce.suggere, .evt-bloc.suggere { outline: 1px dashed var(--c, var(--gris)); outline-offset: -1px; }
+.evt-puce .marque-domaine, .evt-bloc .marque-domaine, .evt-puce svg, .evt-bloc strong svg { vertical-align: -2px; margin-right: 3px; }
+.evt-dossier { display: inline-flex; align-items: center; gap: 4px; color: var(--texte); }
+.evt-suggestion { font-style: italic; }
+.evt-dossiers { margin-top: 12px; padding-top: 8px; border-top: 1px solid var(--ligne); }
+.evt-dossiers h3 { margin: 0 0 6px; font-size: 14px; }
+.evt-lien { display: flex; align-items: center; gap: 8px; }
+.evt-lien .lien { display: inline-flex; align-items: center; gap: 4px; }
+.evt-portee { display: flex; gap: 14px; margin: 6px 0; }
+.evt-dossiers .boutons { align-items: center; margin-top: 6px; }
+.evt-dossiers .secondaire.sure { border-color: var(--accent); }
+.rdv-ligne { display: flex; align-items: center; gap: 6px; }
+.rdv-ligne .evt-ligne { flex: 1; min-width: 0; }
+.rdv-quand { width: 15em; }
+.badge-rdv { flex: none; padding: 0 6px; border-radius: var(--rayon-pilule); background: var(--surface-2); color: var(--gris); font-size: 12px; }
+.rdv-passes summary { margin: 10px 0 4px; color: var(--gris); cursor: pointer; }

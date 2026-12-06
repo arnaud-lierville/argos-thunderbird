@@ -49,7 +49,7 @@ export function lireAgenda(ics: string, agendaId: string, debut: Date, fin: Date
   const tFin = ICAL.Time.fromJSDate(fin, true);
   const res: EvenementAgenda[] = [];
 
-  const ajouter = (e: ICAL.Event, d: ICAL.Time, f: ICAL.Time) => {
+  const ajouter = (e: ICAL.Event, d: ICAL.Time, f: ICAL.Time, occurrence?: ICAL.Time) => {
     // Dans la période : se termine après son début et commence avant sa fin.
     if (f.compare(tDebut) <= 0 || d.compare(tFin) >= 0) return;
     const statut = e.component.getFirstPropertyValue("status");
@@ -59,7 +59,10 @@ export function lireAgenda(ics: string, agendaId: string, debut: Date, fin: Date
     const organisateur = personne(e.component.getFirstProperty("organizer"));
     res.push({
       agendaId,
-      cle: `${e.uid}|${enChaine(d)}`,
+      // Une occurrence déplacée garde sa clé : c'est sa date d'origine (RECURRENCE-ID).
+      cle: `${e.uid}|${enChaine(occurrence ?? d)}`,
+      uid: e.uid,
+      ...(occurrence ? { serie: true } : {}),
       debut: enChaine(d),
       fin: enChaine(f),
       journee: d.isDate,
@@ -81,7 +84,7 @@ export function lireAgenda(ics: string, agendaId: string, debut: Date, fin: Date
     let n: ICAL.Time | null;
     for (let i = 0; i < MAX_ITERATIONS && (n = it.next()) && n.compare(tFin) < 0; i++) {
       const o = e.getOccurrenceDetails(n);
-      ajouter(o.item, o.startDate, o.endDate);
+      ajouter(o.item, o.startDate, o.endDate, o.recurrenceId);
     }
   }
   return res.sort((a, b) => a.debut.localeCompare(b.debut));

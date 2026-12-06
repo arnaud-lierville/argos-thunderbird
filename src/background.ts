@@ -45,6 +45,7 @@ import type {
   ActionAnnulable,
   AgendaAffiche,
   VueAgenda,
+  RendezVousDuDossier,
   BilanDetachement,
   ResultatAnnulation,
   Detachement,
@@ -80,7 +81,7 @@ import {
   REGLES_INTEGREES,
   TYPES_CHAMP,
 } from "./types";
-import type { Apparence, ChampPropre, ConditionsRegle, Contact, Conversation, Domaine, Dossier, Etablissement, EtatDossier, Rattachement, Regle, RegleIntegree } from "./types";
+import type { Apparence, ChampPropre, ConditionsRegle, Contact, Conversation, Domaine, Dossier, Etablissement, EtatDossier, Rattachement, Regle, RegleIntegree, RendezVousLie } from "./types";
 import {
   bilanRegle,
   elaguer,
@@ -2948,6 +2949,15 @@ async function traiter(req: Requete, sender: { tab?: { id: number } }): Promise<
     case "vueAgenda":
       return vueAgenda(req.depuis, req.jours, !!req.forcer);
 
+    case "rattacherRendezVous":
+      return rattacherRendezVous(req.dossierId, req.cle, req.serie);
+
+    case "retirerRendezVous":
+      return retirerRendezVous(req.dossierId, req.uid, req.cle);
+
+    case "rendezVousDuDossier":
+      return rendezVousDuDossier(req.dossierId);
+
     case "annuler": {
       const a = annulations.get(req.jeton);
       annulations.delete(req.jeton);
@@ -3375,7 +3385,9 @@ function rafraichirAgendas(forcer: boolean): Promise<void> {
     for (const a of agendas) {
       const c = cache[a.id];
       const age = c?.lu ? Date.now() - new Date(c.lu).getTime() : Infinity;
-      if (!forcer && age < FRAICHEUR_AGENDA_MS && !c?.erreur) continue;
+      // Copie d'avant la 1.2 (sans UID) : relue pour pouvoir rattacher les rendez-vous.
+      const ancienne = !!c?.evenements.some((e) => !e.uid);
+      if (!forcer && age < FRAICHEUR_AGENDA_MS && !c?.erreur && !ancienne) continue;
       try {
         cache[a.id] = { lu: new Date().toISOString(), evenements: await telechargerAgenda(a.url, a.id) };
       } catch (e) {
@@ -3405,7 +3417,172 @@ async function vueAgenda(depuis: string, jours: number, forcer: boolean): Promis
       e.journee ? e.fin > depuis && e.debut < finJour : new Date(e.fin) > debut && new Date(e.debut) < fin,
     )
     .sort((a, b) => a.debut.localeCompare(b.debut));
-  return { agendas: agendas.map((a) => agendaAffiche(a, cache)), evenements };
+  const { liens, suggestions } = await liensEtSuggestions(evenements);
+  return { agendas: agendas.map((a) => agendaAffiche(a, cache)), evenements, liens, suggestions };
+}
+
+// --- Rendez-vous rattachés aux dossiers (Dossier.rendezVous) ------------------
+
+/** Dossiers non archivés qui ont des rendez-vous, avec leur domaine. */
+async function dossiersAvecRendezVous(): Promise<{ d: Dossier; domaine: Domaine }[]> {
+  const domaines = new Map((await getAll("domaines")).map((x) => [x.id, x]));
+  return (await getAll("dossiers"))
+    .filter((d) => d.etat !== "archive" && d.rendezVous?.length && domaines.has(d.domaineId))
+    .map((d) => ({ d, domaine: domaines.get(d.domaineId)! }));
+}
+
+/** Le rendez-vous rattaché désigne-t-il cet événement ? (Série : toutes ses occurrences.) */
+const designe = (r: RendezVousLie, e: EvenementAgenda) => r.uid === e.uid && (!r.cle || r.cle === e.cle);
+
+/** Pour la vue : où chaque événement est rattaché, et, s'il ne l'est nulle part, où le classer. */
+async function liensEtSuggestions(
+  evenements: EvenementAgenda[],
+): Promise<{ liens: VueAgenda["liens"]; suggestions: VueAgenda["suggestions"] }> {
+  const liens: VueAgenda["liens"] = {};
+  const avec = await dossiersAvecRendezVous();
+  for (const e of evenements) {
+    for (const { d, domaine } of avec) {
+      const r = d.rendezVous!.find((x) => designe(x, e));
+      if (r) (liens[e.cle] ??= []).push({ dossierId: d.id, nom: d.nom, domaine, serie: !r.cle });
+    }
+  }
+  const suggestions: VueAgenda["suggestions"] = {};
+  const libres = evenements.filter((e) => !liens[e.cle]);
+  if (!libres.length) return { liens, suggestions };
+  const outils = await outilsSuggestionRendezVous();
+  for (const e of libres) {
+    const s = await outils.suggerer(e);
+    if (s.length) suggestions[e.cle] = s;
+  }
+  return { liens, suggestions };
+}
+
+/**
+ * Dossiers proposés pour un rendez-vous : invités et organisateur (comme les correspondants d'un
+ * mail : établissement, rôle, personne), puis le nom d'un établissement d'un dossier dans le titre
+ * ou le lieu, puis le nom d'un dossier dans le titre. Deux au plus, jamais le dossier Général.
+ */
+async function outilsSuggestionRendezVous(): Promise<{ suggerer: (e: EvenementAgenda) => Promise<SuggestionAffichee[]> }> {
+  const convs = new Map((await getAll("conversations")).map((c) => [c.id, c]));
+  const ctx = await contexteSuggestions(convs);
+  const { reglesIntegrees: integrees } = await lireReglages();
+  const moi = await adressesUtilisateur();
+  const ecartees = await lireSuggestionsEcartees();
+  const ecarteesSources = new Set(ecartees.filter((x) => x.source).map((x) => `${x.source}>${x.dossierId}`));
+  const ouverts = (await getAll("dossiers")).filter((d) => ctx.domaineDeDossier.has(d.id));
+  // Noms assez longs pour ne pas se trouver par hasard dans un titre.
+  const nomsDossiers = ouverts.map((d) => ({ id: d.id, nom: normaliser(d.nom).trim() })).filter((x) => x.nom.length >= 5);
+  const nomsEtabs = [...ctx.parUai.entries()]
+    .map(([uai, ids]) => ({ uai, ids, nom: normaliser(ctx.etablissements.get(uai) ?? "").trim() }))
+    .filter((x) => x.nom.length >= 6);
+  const cache = new Map<string, SuggestionAffichee[]>();
+  return {
+    suggerer: async (e) => {
+      // Les occurrences d'une série se ressemblent : un seul calcul par UID.
+      const deja = cache.get(e.uid);
+      if (deja) return deja;
+      const correspondants = new Map<string, number>();
+      for (const brut of [...(e.invites ?? []), ...(e.organisateur ? [e.organisateur] : [])]) {
+        const a = analyserAdresse(brut);
+        if (!a || moi.has(a.email) || NE_PAS_REPONDRE.test(a.email) || ctx.contacts.get(a.email)?.ignore) continue;
+        correspondants.set(a.email, 2);
+      }
+      const res = suggerer(correspondants, ctx, new Set(), ecarteesSources, integrees);
+      const texte = normaliser(`${e.titre} ${e.lieu ?? ""}`);
+      const titre = normaliser(e.titre);
+      const deja2 = (id: string) => res.some((r) => r.dossierId === id);
+      for (const x of nomsEtabs) {
+        if (!texte.includes(x.nom)) continue;
+        const nom = ctx.etablissements.get(x.uai) ?? x.uai;
+        for (const id of x.ids) if (!deja2(id)) res.push({ dossierId: id, raison: `${nom} dans le rendez-vous`, force: "sure", source: { cle: `uai:${x.uai}`, nom } });
+      }
+      for (const x of nomsDossiers) {
+        if (titre.includes(x.nom) && !deja2(x.id)) res.push({ dossierId: x.id, raison: "nom du dossier dans le titre", force: "probable", source: { cle: `titre:${x.id}`, nom: "titre" } });
+      }
+      const generaux = new Set([...ctx.domaines.values()].map((d) => d.dossierGeneralId));
+      const s = await afficherSuggestions(
+        res.filter((r) => !generaux.has(r.dossierId)).sort((a, b) => Number(b.force === "sure") - Number(a.force === "sure")).slice(0, 2),
+      );
+      cache.set(e.uid, s);
+      return s;
+    },
+  };
+}
+
+/** Tous les événements gardés en copie (agendas visibles ou non). */
+async function evenementsEnCopie(): Promise<{ e: EvenementAgenda; agenda?: AgendaReglage }[]> {
+  const agendas = new Map((await lireAgendasReglage()).map((a) => [a.id, a]));
+  return Object.entries(await lireCacheAgendas()).flatMap(([id, c]) => c.evenements.map((e) => ({ e, agenda: agendas.get(id) })));
+}
+
+async function rattacherRendezVous(dossierId: string, cle: string, serie: boolean): Promise<void> {
+  const d = await get("dossiers", dossierId);
+  if (!d) throw new Error("Dossier introuvable.");
+  const trouve = (await evenementsEnCopie()).find((x) => x.e.cle === cle);
+  if (!trouve) throw new Error("Rendez-vous introuvable : relisez l'agenda.");
+  const { e, agenda } = trouve;
+  const liste = d.rendezVous ?? [];
+  // Déjà là (lui-même ou par sa série) : rien à faire ; la série remplace ses occurrences.
+  if (liste.some((r) => designe(r, e) && (!r.cle || !serie))) return;
+  d.rendezVous = [
+    ...liste.filter((r) => !(serie && r.uid === e.uid)),
+    {
+      uid: e.uid,
+      ...(serie ? {} : { cle: e.cle }),
+      titre: e.titre,
+      debut: e.debut,
+      fin: e.fin,
+      journee: e.journee,
+      ...(e.lieu ? { lieu: e.lieu } : {}),
+      agendaNom: agenda?.nom ?? "",
+      ajouteLe: new Date().toISOString(),
+    },
+  ];
+  d.modifieLe = new Date().toISOString();
+  await put("dossiers", d);
+}
+
+async function retirerRendezVous(dossierId: string, uid: string, cle?: string): Promise<void> {
+  const d = await get("dossiers", dossierId);
+  if (!d?.rendezVous) return;
+  d.rendezVous = d.rendezVous.filter((r) => !(r.uid === uid && (r.cle ?? "") === (cle ?? "")));
+  if (!d.rendezVous.length) delete d.rendezVous;
+  d.modifieLe = new Date().toISOString();
+  await put("dossiers", d);
+}
+
+/**
+ * Rendez-vous d'un dossier, d'après l'agenda quand il les donne encore, sinon la copie gardée.
+ * Une série : sa prochaine occurrence et la dernière passée (pas toutes les semaines).
+ */
+async function rendezVousDuDossier(dossierId: string): Promise<RendezVousDuDossier[]> {
+  const d = await get("dossiers", dossierId);
+  if (!d?.rendezVous?.length) return [];
+  await rafraichirAgendas(false).catch(() => {});
+  const copies = await evenementsEnCopie();
+  const maintenant = new Date().toISOString();
+  const passe = (e: EvenementAgenda) => (e.journee ? `${e.fin}T00:00` <= maintenant.slice(0, 10) + "T00:00" : e.fin <= maintenant);
+  const res: RendezVousDuDossier[] = [];
+  for (const r of d.rendezVous) {
+    const trouves = copies.filter((x) => designe(r, x.e));
+    const avecAgenda = (x: (typeof copies)[number]) => (x.agenda ? { agenda: { nom: x.agenda.nom, couleur: x.agenda.couleur } } : {});
+    if (!trouves.length) {
+      const e: EvenementAgenda = { agendaId: "", cle: r.cle ?? r.uid, uid: r.uid, debut: r.debut, fin: r.fin, journee: r.journee, titre: r.titre, ...(r.lieu ? { lieu: r.lieu } : {}) };
+      res.push({ evenement: e, serie: !r.cle, copie: true, agenda: r.agendaNom ? { nom: r.agendaNom, couleur: "" } : undefined });
+      continue;
+    }
+    if (r.cle) {
+      res.push({ evenement: trouves[0].e, serie: false, copie: false, ...avecAgenda(trouves[0]) });
+      continue;
+    }
+    const tries = trouves.sort((a, b) => a.e.debut.localeCompare(b.e.debut));
+    const prochaine = tries.find((x) => !passe(x.e));
+    const derniere = [...tries].reverse().find((x) => passe(x.e));
+    for (const x of [derniere, prochaine]) {
+      if (x) res.push({ evenement: x.e, serie: true, occurrences: tries.length, copie: false, ...avecAgenda(x) });
+    }
+  }
+  return res.sort((a, b) => a.evenement.debut.localeCompare(b.evenement.debut));
 }
 
 async function ajouterAgenda(nom: string, url: string, couleur: string): Promise<AgendaAffiche> {
