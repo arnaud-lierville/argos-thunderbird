@@ -57,14 +57,15 @@ async function copier(texte: string): Promise<boolean> {
 export function installerOptionsRetours(annoncer: (message: string) => void): void {
   const zone = document.getElementById("zone-retours");
   if (!zone) return;
-  const texte = el("textarea", "diagnostic");
-  texte.readOnly = true;
-  texte.rows = 5;
+  // Bloc de texte, pas une zone de saisie (elle invitait à taper).
+  const texte = el("pre", "diagnostic");
   texte.setAttribute("aria-label", "Diagnostic à joindre");
-  void diagnostic().then((d) => (texte.value = d));
+  texte.textContent = "…";
+  let diag = "";
+  void diagnostic().then((d) => (texte.textContent = diag = d));
 
   const ouvrir = (modele: "bug" | "idee") => async () => {
-    await envoyer({ type: "ouvrirDansNavigateur", url: lienTicket(modele, texte.value || (await diagnostic())) });
+    await envoyer({ type: "ouvrirDansNavigateur", url: lienTicket(modele, diag || (await diagnostic())) });
   };
   const bug = el("button", "secondaire", "Signaler un problème sur GitHub");
   bug.type = "button";
@@ -75,14 +76,21 @@ export function installerOptionsRetours(annoncer: (message: string) => void): vo
   idee.title = bug.title;
   idee.addEventListener("click", () => void ouvrir("idee")());
 
-  const copierDiag = el("button", "secondaire", "Copier le diagnostic");
-  copierDiag.type = "button";
-  copierDiag.addEventListener("click", async () => {
-    if (await copier(texte.value)) annoncer("Diagnostic copié : collez-le dans votre mail.");
-    else {
-      texte.focus();
-      texte.select();
-      annoncer("Copie impossible : le texte est sélectionné, copiez-le (Ctrl+C / Cmd+C).");
+  // Par mail : fenêtre de rédaction de Thunderbird pré-remplie (compose.beginNew, sans permission
+  // « compose ») ; c'est l'utilisateur qui envoie. Sinon : lien mailto vers le client mail du système.
+  const ecrire = el("button", "secondaire", "Écrire un mail…");
+  ecrire.type = "button";
+  ecrire.title = "Ouvre un mail pré-rempli dans Thunderbird (destinataire, objet, diagnostic) : vous complétez et envoyez";
+  ecrire.addEventListener("click", async () => {
+    const d = diag || (await diagnostic());
+    const objet = "[Argos] ";
+    const corps = `Bonjour,\n\nCe que j'ai fait :\n\nCe que j'attendais :\n\nCe qui s'est passé :\n\n\n-- Diagnostic (Argos) --\n${d}\n`;
+    try {
+      await messenger.compose.beginNew({ to: [CONTACT], subject: objet, plainTextBody: corps, isPlainText: true });
+    } catch (e) {
+      console.warn("Argos : fenêtre de rédaction non ouverte, repli sur mailto", e);
+      const url = `mailto:${CONTACT}?subject=${encodeURIComponent(objet)}&body=${encodeURIComponent(corps)}`;
+      await envoyer({ type: "ouvrirDansNavigateur", url });
     }
   });
   const adresse = el("button", "lien", CONTACT);
@@ -95,7 +103,7 @@ export function installerOptionsRetours(annoncer: (message: string) => void): vo
   const github = el("div", "boutons");
   github.append(bug, idee);
   const mail = el("p");
-  mail.append(document.createTextNode("Sans compte GitHub : écrivez à "), adresse, document.createTextNode(", en joignant le diagnostic. "), copierDiag);
+  mail.append(document.createTextNode("Sans compte GitHub : "), ecrire, document.createTextNode(" à "), adresse, document.createTextNode(" (le diagnostic est déjà dans le mail)."));
   zone.replaceChildren(
     el("p", "", "Décrivez ce que vous avez fait, ce que vous attendiez et ce qui s'est passé (une capture d'écran aide beaucoup). Le diagnostic ci-dessous aide à reproduire : il ne contient ni mails, ni noms, ni adresses. Rien n'est envoyé sans vous."),
     texte,
