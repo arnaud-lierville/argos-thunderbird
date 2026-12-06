@@ -753,3 +753,25 @@ div.accueil-modele { cursor: default; }
 .rdv-supprimes { margin: 6px 0 0; padding-left: 18px; }
 .rdv-supprimes li { margin: 2px 0; }
 .rdv-supprimes s { color: var(--gris); }
+
+/* Tâches (src/vue-taches.ts) */
+.ajout-tache { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-bottom: 8px; }
+.ajout-tache input:first-child { flex: 1; min-width: 16em; }
+.taches { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 2px; }
+.tache { display: flex; align-items: center; gap: 8px; padding: 2px 0; }
+.tache .tache-texte { flex: 1; min-width: 8em; border-color: transparent; background: transparent; }
+.tache .tache-texte:hover, .tache .tache-texte:focus { border-color: var(--bord); background: var(--surface); }
+.tache.faite .tache-texte, .tache-puce.faite button { text-decoration: line-through; color: var(--gris); }
+.tache .tache-date { width: auto; }
+.tache-libelle { flex: 1; min-width: 0; }
+.tache-quand { flex: none; color: var(--gris); font-size: 12px; }
+.tache-quand.retard { color: var(--danger); font-weight: 600; }
+.case-tache { margin: 0; accent-color: var(--accent); cursor: pointer; }
+.taches-faites summary { margin: 8px 0 4px; color: var(--gris); cursor: pointer; }
+.icone-seule { display: inline-flex; align-items: center; justify-content: center; width: 26px; height: var(--h-petit); padding: 0; border: 0; border-radius: var(--rayon); background: none; color: var(--gris); cursor: pointer; }
+.icone-seule:hover { background: var(--accent-fond); color: var(--accent); }
+/* Dans le calendrier : case et texte, à la couleur du domaine */
+.tache-puce { display: flex; align-items: center; gap: 4px; min-width: 0; margin: 1px 0; padding: 0 4px; border-radius: var(--rayon); background: color-mix(in srgb, var(--c, var(--gris)) 8%, var(--surface)); font-size: 12px; }
+.agenda-bande .tache-puce { margin: 0 2px; }
+.tache-puce button { flex: 1; min-width: 0; padding: 1px 0; border: 0; background: none; color: var(--texte); font: inherit; text-align: left; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; cursor: pointer; }
+.tache-puce .case-tache { width: 12px; height: 12px; }

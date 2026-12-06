@@ -80,8 +80,25 @@ export interface Dossier {
   adressesRetirees?: string[];
   /** Rendez-vous des agendas Google rattachés à ce dossier (lecture seule : rien n'est écrit chez Google). */
   rendezVous?: RendezVousLie[];
+  /** Tâches du dossier (gardées dans Argos). */
+  taches?: Tache[];
   creeLe: string;
   modifieLe: string;
+}
+
+/** Une tâche d'un dossier : un texte, une échéance facultative, faite ou non. */
+export interface Tache {
+  id: string;
+  texte: string;
+  /** AAAA-MM-JJ */
+  echeance?: string;
+  /** Date (ISO) où elle a été cochée ; absente : à faire. */
+  faiteLe?: string;
+  creeLe: string;
+  /** Créée depuis un mail (bandeau) : de quoi le rouvrir. */
+  mail?: { headerMessageId: string; sujet: string };
+  /** Créée depuis un rendez-vous rattaché (« Préparer… »). */
+  rendezVous?: { uid: string; cle?: string; titre: string };
 }
 
 /**

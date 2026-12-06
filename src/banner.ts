@@ -106,6 +106,11 @@ async function afficher(): Promise<void> {
       ),
     );
   }
+  // Une tâche dans un dossier de ce mail (avec un lien vers lui).
+  const mail = info.mail;
+  if (mail && info.rattachements.some((r) => r.dossier)) {
+    actions.append(bouton("Tâche…", "Créer une tâche dans un dossier de ce mail", () => proposerTache(bandeau, actions, info, mail)));
+  }
   actions.append(
     bouton(
       info.rattachements.length ? "+ Autre dossier" : info.suggestions?.length ? "Autre…" : "+ Rattacher",
@@ -182,6 +187,58 @@ async function proposerDetachement(bandeau: HTMLElement, actions: HTMLElement, h
   }
   actions.style.display = "none"; // (hidden ne gagne pas contre le style en ligne)
   bandeau.append(bloc);
+}
+
+/** « Tâche… » : petit formulaire dans le bandeau (texte, échéance, dossier). */
+function proposerTache(bandeau: HTMLElement, actions: HTMLElement, info: InfoRattachement, mail: { headerMessageId: string; sujet: string }): void {
+  const bloc = document.createElement("form");
+  bloc.style.cssText = `flex-basis:100%;display:flex;align-items:center;gap:6px;flex-wrap:wrap;padding:8px 10px;border:1px solid ${P.bord};border-radius:${P.rayon};background:#fff`;
+  const champ = `padding:3px 6px;border:1px solid ${P.bord};border-radius:${P.rayon};font:inherit;color:${P.texte};background:#fff`;
+  const texteTache = document.createElement("input");
+  texteTache.value = mail.sujet ? `Répondre : ${mail.sujet}` : "";
+  texteTache.placeholder = "Tâche";
+  texteTache.setAttribute("aria-label", "Texte de la tâche");
+  texteTache.style.cssText = `${champ};flex:1;min-width:16em`;
+  const echeance = document.createElement("input");
+  echeance.type = "date";
+  echeance.title = "Échéance (facultative)";
+  echeance.setAttribute("aria-label", "Échéance");
+  echeance.style.cssText = champ;
+  const dossier = document.createElement("select");
+  dossier.setAttribute("aria-label", "Dossier");
+  dossier.style.cssText = champ;
+  for (const r of info.rattachements) {
+    if (!r.dossier) continue;
+    const general = r.domaine?.dossierGeneralId === r.dossierId;
+    dossier.append(new Option(general ? (r.domaine?.nom ?? "") : `${r.domaine?.nom ?? ""} › ${r.dossier.nom}`, r.dossier.id));
+  }
+  if (dossier.options.length < 2) dossier.style.display = "none";
+  const fermer = () => {
+    bloc.remove();
+    actions.style.display = "flex";
+  };
+  // Bouton d'envoi : Entrée dans le texte crée la tâche.
+  const creer = bouton("Créer", "Créer la tâche", () => undefined);
+  creer.type = "submit";
+  bloc.addEventListener("submit", async (ev) => {
+    ev.preventDefault();
+    if (!texteTache.value.trim()) return texteTache.focus();
+    creer.disabled = true;
+    await envoyer({
+      type: "ajouterTache",
+      dossierId: dossier.value,
+      texte: texteTache.value,
+      ...(echeance.value ? { echeance: echeance.value } : {}),
+      mail,
+    });
+    fermer();
+    annoncer(`Tâche ajoutée à « ${dossier.selectedOptions[0]?.text ?? ""} ».`);
+  });
+  bloc.append(texte("Tâche :", "font-weight:600"), texteTache, echeance, dossier, creer, bouton("Annuler", "Ne rien créer", fermer));
+  actions.style.display = "none";
+  bandeau.append(bloc);
+  texteTache.focus();
+  texteTache.select();
 }
 
 /**

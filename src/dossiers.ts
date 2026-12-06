@@ -38,6 +38,7 @@ import {
   type AgendaAffiche,
 } from "./messages";
 import { toast } from "./toast";
+import { definirActionsTaches, listeTachesAujourdhui, remplirTachesFiche } from "./vue-taches";
 import { afficherVueAgenda, blocAgendaAujourdhui, definirActionsRendezVous, encartRendezVousSupprimes, remplirRendezVousFiche } from "./vue-agenda";
 import journalArgos from "../CHANGELOG.md?raw";
 import { notesDepuis, versionLisible } from "./nouveautes";
@@ -1210,9 +1211,10 @@ function afficherArbre(): void {
   if (n) acl.append(el("span", "compteur", String(n)));
   acl.addEventListener("click", () => choisir(A_CLASSER));
   items.push(acl);
-  if (agendas.length) {
+  // Agenda : avec des agendas Google, ou des tâches à échéance à placer dans le calendrier.
+  if (agendas.length || donnees.dossiers.some((d) => d.taches?.some((t) => t.echeance && !t.faiteLe))) {
     const ag = el("button", selection === AGENDA ? "noeud actif" : "noeud", "Agenda");
-    ag.title = "Vos agendas Google, en lecture seule";
+    ag.title = agendas.length ? "Vos agendas Google (lecture seule) et vos tâches" : "Vos tâches à échéance";
     ag.addEventListener("click", () => choisir(AGENDA));
     items.push(ag);
   }
@@ -1410,6 +1412,12 @@ async function dessinerContenu(): Promise<void> {
       ...(vue.classeesParRegle.length ? [encartRegles(vue.classeesParRegle)] : []),
       ...barreComptes(() => void afficherContenu().catch(erreur)),
       ...(agendas.some((a) => !a.masque) ? [blocAgendaAujourdhui(() => choisir(AGENDA), () => void afficherContenu().catch(erreur))] : []),
+      ...(vue.taches.length
+        ? [
+            el("h2", "", `Tâches — aujourd'hui ou en retard (${vue.taches.length})`),
+            listeTachesAujourdhui(vue.taches, () => void relireDomaines().then(afficherContenu).catch(erreur)),
+          ]
+        : []),
       el("h2", "", `À traiter (${aTraiter.length})`),
       listeConversations(aTraiter, { dossier: true, vide: filtreCompte() ? "Rien à traiter sur ce compte." : "Rien à traiter." }),
       el("h2", "", `Échéances — dans les ${vue.delaiEcheanceJours} jours ou dépassées (${vue.echeances.length})`),
@@ -1696,6 +1704,13 @@ function afficherFiche(d: Dossier, convs: LigneConversation[]): void {
         enregistrerBientot(`${d.id}:notes`, d.id, { notes: notes.lire() });
       });
     }),
+    sectionRepliable("taches", `Tâches (${(d.taches ?? []).filter((t) => !t.faiteLe).length})`, true, (corps, titre) =>
+      remplirTachesFiche(d.id, domaineDuGeneral(d.id) ? (dom?.nom ?? d.nom) : d.nom, d.taches ?? [], corps, titre, (liste) => {
+        // d est l'objet de `donnees` : la liste reste à jour pour l'arbre et le calendrier.
+        if (liste.length) d.taches = liste;
+        else delete d.taches;
+      }),
+    ),
     sectionRepliable("conversations", `Conversations (${convs.length})`, true, (corps, titre) => {
       conversationsFiche = { dossierId: d.id, convs, titre, corps, signature: signatureConversations(convs) };
       remplirConversationsFiche();
@@ -5519,6 +5534,17 @@ messenger.runtime.onMessage.addListener((m: Avis) => {
 
 installerInfobulles();
 installerApparence();
+definirActionsTaches({
+  ouvrirDossier: (id) => choisir(id),
+  ouvrirMail: (headerMessageId) =>
+    void envoyer<boolean>({ type: "ouvrirMail", headerMessageId })
+      .then((ok) => {
+        if (!ok) toast({ message: "Mail introuvable (supprimé, ou compte retiré ?)." });
+      })
+      .catch(erreur),
+  annoncer: (message) => toast({ message, icone: "coche" }),
+  erreur,
+});
 definirActionsRendezVous({
   choisirDossier: choisirDossierPour,
   ouvrirDossier: (id) => choisir(id),

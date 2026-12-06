@@ -17,6 +17,7 @@ import type {
   Rattachement,
   Role,
   RegleIntegree,
+  Tache,
 } from "./types";
 
 /**
@@ -113,6 +114,13 @@ export type Requete =
   | { type: "rendezVousDuDossier"; dossierId: string }
   /** Encart d'Aujourd'hui : garder ces rendez-vous supprimés de l'agenda dans leur dossier, sans plus les signaler. */
   | { type: "garderRendezVousSupprimes"; rdv: { dossierId: string; uid: string; cle?: string }[] }
+  /** Tâches d'un dossier. */
+  | { type: "ajouterTache"; dossierId: string; texte: string; echeance?: string; mail?: Tache["mail"]; rendezVous?: Tache["rendezVous"] }
+  /** `echeance: ""` retire l'échéance. */
+  | { type: "modifierTache"; dossierId: string; tacheId: string; texte?: string; echeance?: string; faite?: boolean }
+  | { type: "supprimerTache"; dossierId: string; tacheId: string }
+  /** Toutes les tâches des dossiers ouverts (export .ics). */
+  | { type: "toutesLesTaches" }
   /** Toast « Annuler » : défait l'action dont la réponse portait ce jeton (une fois, quelques minutes). */
   | { type: "annuler"; jeton: string }
   /** Retire ces mails de leur conversation ; ils n'y reviennent pas. */
@@ -178,6 +186,8 @@ export interface InfoRattachement {
   suggestions?: SuggestionAffichee[];
   /** Mail suivi qui n'ouvre pas sa conversation : il peut en être détaché (bandeau). */
   detachable?: { headerMessageId: string };
+  /** Le mail affiché (bandeau : « Tâche… »). */
+  mail?: { headerMessageId: string; sujet: string };
 }
 
 /** Ce que « Détacher ce mail… » retirerait de la conversation (confirmation). */
@@ -412,6 +422,16 @@ export interface VueAujourdhui {
   reglesEnPause: { id: string; nom: string; corrections: number; le: string }[];
   /** Rendez-vous de dossiers supprimés de l'agenda (à venir ou des 7 derniers jours), pas encore vus. */
   rendezVousSupprimes: RendezVousSupprime[];
+  /** Tâches à faire dont l'échéance est aujourd'hui ou passée. */
+  taches: TacheAffichee[];
+}
+
+/** Une tâche avec son dossier (Aujourd'hui, calendrier, export). */
+export interface TacheAffichee {
+  tache: Tache;
+  dossierId: string;
+  dossier: string;
+  domaine: Domaine;
 }
 
 /** Un compte de Thunderbird vu par Argos. */
@@ -600,6 +620,8 @@ export interface VueAgenda {
   liens: Record<string, LienRendezVous[]>;
   /** Clé d'un événement rattaché nulle part → dossiers proposés (2 au plus). */
   suggestions: Record<string, SuggestionAffichee[]>;
+  /** Tâches (faites ou non) dont l'échéance tombe dans la période. */
+  taches: TacheAffichee[];
 }
 
 export interface LienRendezVous {
