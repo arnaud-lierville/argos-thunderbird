@@ -223,7 +223,7 @@ export function ouvrirRapport(dossierId: string, nom: string, surRapport: (r: Ra
   const avecNotes = el("input");
   avecNotes.type = "checkbox";
   const caseNotes = el("label", "case");
-  caseNotes.append(avecNotes, "Inclure les notes du dossier (sans les anciens rapports)");
+  caseNotes.append(avecNotes, "Inclure les notes du dossier");
   const infos = el("p", "aide");
   const apercu = el("pre", "diagnostic rapport-apercu");
   const resultat = el("div", "md-rendu rapport-resultat");
