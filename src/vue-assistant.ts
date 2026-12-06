@@ -315,6 +315,19 @@ export function ouvrirRapport(dossierId: string, nom: string, surRapport: (r: Ra
   void preparer();
 }
 
+/** Détail d'un rapport, pour l'infobulle : modèle, temps de réponse, ce qui a été envoyé. */
+function infosRapport(r: RapportIA): string {
+  const l = [`Modèle : ${r.modele}`];
+  if (r.dureeMs !== undefined) {
+    const s = Math.round(r.dureeMs / 1000);
+    l.push(`Temps de réponse : ${s < 60 ? `${s} s` : `${Math.floor(s / 60)} min ${String(s % 60).padStart(2, "0")} s`}`);
+  }
+  const avec = [r.mails ? "texte des mails" : "", r.notes ? "notes" : ""].filter(Boolean);
+  l.push(`Envoyé : ${r.caracteres !== undefined ? `${nombre(r.caracteres)} caractères, ` : ""}${avec.length ? `avec ${avec.join(" et ")}` : "sans mails ni notes"}`);
+  if (r.jetons) l.push(`Jetons : ${nombre(r.jetons.envoyes)} envoyés, ${nombre(r.jetons.recus)} reçus`);
+  return l.join("\n");
+}
+
 const DATE_RAPPORT: Intl.DateTimeFormatOptions = { day: "numeric", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit" };
 
 /**
@@ -343,11 +356,14 @@ export function remplirRapports(
     const bloc = el("details", "rapport");
     bloc.open = i === 0;
     const resume = el("summary");
-    const envoye = [r.mails ? "avec le texte des mails" : "", r.notes ? "avec les notes" : ""].filter(Boolean).join(", ");
-    resume.append(
-      el("strong", "", new Date(r.le).toLocaleString("fr-FR", DATE_RAPPORT)),
-      el("span", "aide", ` · ${r.modele}${envoye ? ` · ${envoye}` : ""}`),
-    );
+    // Horodatage, puis une puce « i » : le détail au survol (ou au focus clavier).
+    const info = el("span", "rapport-info");
+    info.tabIndex = 0;
+    info.append(icone("info", 14));
+    const detail = infosRapport(r);
+    info.title = detail;
+    info.setAttribute("aria-label", detail.replace(/\n/g, ". "));
+    resume.append(el("strong", "", new Date(r.le).toLocaleString("fr-FR", DATE_RAPPORT)), info);
     const texte = el("div", "md-rendu");
     texte.textContent = r.texte;
     void import("./rendu-markdown").then(({ rendreMarkdown }) => (texte.innerHTML = rendreMarkdown(r.texte))).catch(() => {});

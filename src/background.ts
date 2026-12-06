@@ -4085,13 +4085,18 @@ async function envoyerAssistant(jeton: string): Promise<ReponseAssistant> {
     await put("reglages", { cle: CLE_JOURNAL_ASSISTANT, valeur: j.slice(0, JOURNAL_ASSISTANT_MAX) });
   };
   try {
-    const texte = await completer(a.cle, a.modele, p.messages);
+    const debut = Date.now();
+    const { texte, jetons } = await completer(a.cle, a.modele, p.messages);
+    const dureeMs = Date.now() - debut;
     await noter({ ok: true });
     // Rapport d'activité : enregistré tout de suite dans le dossier (section « Rapports »).
     if (p.rapport) {
       const d = await get("dossiers", p.rapport.dossierId);
       if (d) {
-        const rapport: RapportIA = { id: newId(), le: new Date().toISOString(), modele: a.modele, mails: p.rapport.mails, notes: p.rapport.notes, texte };
+        const rapport: RapportIA = {
+          id: newId(), le: new Date().toISOString(), modele: a.modele, mails: p.rapport.mails, notes: p.rapport.notes, texte,
+          dureeMs, caracteres, ...(jetons ? { jetons } : {}),
+        };
         d.rapports = [rapport, ...(d.rapports ?? [])];
         await put("dossiers", d);
         return { texte, modele: a.modele, rapport };

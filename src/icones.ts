@@ -11,6 +11,10 @@ const SVG = "http://www.w3.org/2000/svg";
 /** Chaque icône : une liste d'éléments [balise, attributs], dans une grille 24 × 24. */
 const TRACES = {
   plus: [["path", { d: "M5 12h14M12 5v14" }]],
+  info: [
+    ["circle", { cx: "12", cy: "12", r: "10" }],
+    ["path", { d: "M12 16v-4M12 8h.01" }],
+  ],
   x: [["path", { d: "M18 6 6 18M6 6l12 12" }]],
   copie: [
     ["rect", { x: "8", y: "8", width: "14", height: "14", rx: "2" }],

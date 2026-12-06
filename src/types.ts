@@ -99,6 +99,10 @@ export interface RapportIA {
   notes: boolean;
   /** Markdown. */
   texte: string;
+  /** Temps de réponse d'Albert (ms), taille envoyée, jetons comptés par Albert (absents avant le 06/12/2026 au soir). */
+  dureeMs?: number;
+  caracteres?: number;
+  jetons?: { envoyes: number; recus: number };
 }
 
 /** Une tâche d'un dossier : un texte, une échéance facultative, faite ou non. */

@@ -61,9 +61,16 @@ export async function modelesAlbert(cle: string): Promise<ModeleAssistant[]> {
     .map((m) => ({ id: m.id, ...(m.max_context_length ? { contexte: m.max_context_length } : {}) }));
 }
 
-export async function completer(cle: string, modele: string, messages: MessageAssistant[]): Promise<string> {
+export interface Completion {
+  texte: string;
+  /** Jetons comptés par Albert, s'il les donne. */
+  jetons?: { envoyes: number; recus: number };
+}
+
+export async function completer(cle: string, modele: string, messages: MessageAssistant[]): Promise<Completion> {
   const r = (await appeler("/v1/chat/completions", cle, { model: modele, messages, temperature: 0.2, stream: false })) as {
     choices?: { message?: { content?: string | null } }[];
+    usage?: { prompt_tokens?: number; completion_tokens?: number };
   };
   // Certains modèles entourent tout de même leur réponse d'un bloc « ```markdown … ``` » : on le retire.
   const texte = r.choices?.[0]?.message?.content
@@ -71,5 +78,11 @@ export async function completer(cle: string, modele: string, messages: MessageAs
     .replace(/^```[a-z]*[ \t]*\r?\n([\s\S]*?)\r?\n?```$/i, "$1")
     .trim();
   if (!texte) throw new Error("Albert n'a rien répondu.");
-  return texte;
+  const u = r.usage;
+  return {
+    texte,
+    ...(u && typeof u.prompt_tokens === "number" && typeof u.completion_tokens === "number"
+      ? { jetons: { envoyes: u.prompt_tokens, recus: u.completion_tokens } }
+      : {}),
+  };
 }

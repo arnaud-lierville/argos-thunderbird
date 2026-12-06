@@ -854,3 +854,5 @@ div.accueil-modele { cursor: default; }
 .rapport .md-rendu { margin-top: 6px; border: 0; padding: 4px 0; }
 .rapport-outils { display: flex; justify-content: flex-end; gap: 6px; margin-top: 4px; }
 .rapports-entete .secondaire svg, .ligne-titre .secondaire svg { margin-right: 5px; vertical-align: -2px; }
+.rapport-info { display: inline-flex; vertical-align: -2px; margin-left: 6px; color: var(--gris); border-radius: 50%; cursor: help; }
+.rapport-info:hover, .rapport-info:focus-visible { color: var(--accent); }
