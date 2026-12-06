@@ -120,6 +120,11 @@ export type Requete =
   | { type: "modifierTache"; dossierId: string; tacheId: string; texte?: string; echeance?: string; faite?: boolean }
   | { type: "supprimerTache"; dossierId: string; tacheId: string }
   | { type: "tachesDuDossier"; dossierId: string }
+  /** Options → Stockage : ce qu'Argos occupe ; ménage (avec confirmation côté page). */
+  | { type: "etatStockage" }
+  | { type: "menageStockage"; action: "cacheAgendas" | "anciennesCopies" | "ecartes" }
+  /** Vue « Statistiques ». */
+  | { type: "statistiques" }
   /** Toutes les tâches des dossiers ouverts (export .ics). */
   | { type: "toutesLesTaches" }
   /** Toast « Annuler » : défait l'action dont la réponse portait ce jeton (une fois, quelques minutes). */
@@ -701,4 +706,46 @@ export type Avis =
 /** Envoie une requête au script d'arrière-plan. */
 export function envoyer<T = unknown>(req: Requete): Promise<T> {
   return messenger.runtime.sendMessage(req);
+}
+
+/** Options → Stockage. Tailles en octets, approchées (données en JSON). */
+export interface EtatStockage {
+  stores: { nom: string; libelle: string; nombre: number; taille: number }[];
+  /** Réglages les plus lourds (journaux, copie des agendas…). */
+  reglages: { cle: string; libelle: string; taille: number }[];
+  copies: { id: string; le: string; raison: string; versionArgos: string; taille: number }[];
+  etablissementsMajLe: string | null;
+  derniereSauvegarde: string | null;
+  schema: number;
+  installeLe: string | null;
+  /** Ce que le ménage peut retirer. */
+  menage: { cacheAgendas: number; anciennesCopies: number; ecartes: number };
+}
+
+/** Vue « Statistiques » (tout est calculé sur cet ordinateur). */
+export interface Statistiques {
+  dossiers: Record<"actif" | "veille" | "clos" | "archive", number>;
+  /** Rattachements des dossiers non archivés, par état. */
+  conversations: Record<EtatRattachement, number>;
+  conversationsSuivies: number;
+  taches: { aFaire: number; enRetard: number; faites: number };
+  rendezVous: number;
+  contacts: number;
+  domaines: { domaine: Domaine; dossiers: number; aTraiter: number; enAttente: number; taches: number }[];
+  /** 12 dernières semaines, de la plus ancienne à la plus récente (lundi). */
+  semaines: { lundi: string; classees: number; faites: number; tachesFaites: number }[];
+  classement: {
+    aLaMain: number;
+    parRegle: number;
+    corrections: number;
+    suggestions: StatSuggestion[];
+    regles: { total: number; actives: number; automatiques: number; enPause: number };
+  };
+  delais: {
+    /** Jours entre « En attente » et la réponse reçue (suivi automatique), en moyenne. */
+    reponseMoyenne: number | null;
+    reponseMediane: number | null;
+    echantillon: number;
+    attentes: { conversationId: string; sujet: string; dossierId: string; dossier: string; domaine: Domaine; depuis: string }[];
+  };
 }

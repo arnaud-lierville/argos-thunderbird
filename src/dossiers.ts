@@ -38,6 +38,7 @@ import {
   type AgendaAffiche,
 } from "./messages";
 import { toast } from "./toast";
+import { afficherStatistiques } from "./vue-statistiques";
 import { definirActionsTaches, listeTachesAujourdhui, remplirTachesFiche } from "./vue-taches";
 import { afficherVueAgenda, blocAgendaAujourdhui, definirActionsRendezVous, encartRendezVousSupprimes, remplirRendezVousFiche } from "./vue-agenda";
 import journalArgos from "../CHANGELOG.md?raw";
@@ -111,6 +112,8 @@ const ETAB = "etab:";
 const NOUVEAUTES = "nouveautes";
 /** Agendas Google (lecture seule) : la vue (son état est dans vue-agenda.ts), la liste des agendas. */
 const AGENDA = "agenda";
+/** Vue « Statistiques » (ouverte depuis Options → Stockage). */
+const STATISTIQUES = "statistiques";
 let agendas: AgendaAffiche[] = [];
 let etablissements: Etablissement[] = [];
 let etablissementsMajLe: string | null = null;
@@ -1331,6 +1334,7 @@ async function dessinerContenu(): Promise<void> {
       premiersPas: () => revoirPremiersPas(),
       nouveautes: () => choisir(NOUVEAUTES),
       agendasChanges: (liste) => (agendas = liste),
+      statistiques: () => choisir(STATISTIQUES),
       donneesChangees: async () => {
         [donnees, contacts, comptes] = await Promise.all([
           envoyer<DomainesEtDossiers>({ type: "listerDomainesEtDossiers" }),
@@ -1348,6 +1352,10 @@ async function dessinerContenu(): Promise<void> {
   }
   if (selection === ETABLISSEMENTS) {
     afficherEtablissements();
+    return;
+  }
+  if (selection === STATISTIQUES) {
+    await afficherStatistiques(contenu, { ouvrirDossier: (id) => choisir(id), estAJour: () => monTour === tour });
     return;
   }
   if (selection === AGENDA) {
@@ -2972,6 +2980,7 @@ function libelleSelection(id: string): string {
   if (id === ETABLISSEMENTS) return "Établissements";
   if (id === NOUVEAUTES) return "Quoi de neuf";
   if (id === AGENDA) return "Agenda";
+  if (id === STATISTIQUES) return "Statistiques";
   if (id.startsWith(DOMAINE)) return donnees.domaines.find((d) => DOMAINE + d.id === id)?.nom ?? "Domaine";
   if (id.startsWith(CONTACT)) {
     const c = contacts.find((x) => x.email === id.slice(CONTACT.length));

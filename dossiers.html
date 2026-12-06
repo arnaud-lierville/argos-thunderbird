@@ -31,7 +31,7 @@
         <li data-groupe="annuaire"><span class="sommaire-groupe">Annuaire</span>
           <ul><li><a href="#t-annuaire">Diffusion large</a></li></ul></li>
         <li data-groupe="donnees"><span class="sommaire-groupe">Données</span>
-          <ul><li><a href="#t-sauvegarde">Sauvegarde</a></li><li><a href="#t-maj">Version et mises à jour</a></li></ul></li>
+          <ul><li><a href="#t-sauvegarde">Sauvegarde</a></li><li><a href="#t-stockage">Stockage</a></li><li><a href="#t-maj">Version et mises à jour</a></li></ul></li>
       </ul>
     </nav>
     <main class="page-options">
@@ -175,6 +175,11 @@
             <span>jours sans sauvegarde (0 : jamais)</span>
             <span id="statut-rappel" class="statut" aria-live="polite"></span>
           </div>
+        </section>
+        <section class="carte-options large" aria-labelledby="t-stockage" data-icone="archive">
+          <h3 id="t-stockage">Stockage</h3>
+          <p>Ce qu'Argos garde dans Thunderbird, sur cet ordinateur, et un peu de ménage. <button type="button" class="lien" id="voir-statistiques">Voir les statistiques</button></p>
+          <div id="zone-stockage"></div>
         </section>
         <section class="carte-options large" aria-labelledby="t-maj" data-icone="actualiser">
           <h3 id="t-maj">Version et mises à jour</h3>
