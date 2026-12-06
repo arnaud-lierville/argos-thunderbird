@@ -182,6 +182,20 @@ Plus tard (demandé le 29/11/2026) : **synchroniser les données Argos entre deu
 - `storage.sync` n'est pas synchronisé par Thunderbird : à écarter.
 Dans tous les cas il faut une **fusion** (les deux machines modifient), pas un remplacement : horodater chaque objet (`modifieLe`) et garder le plus récent, gérer les suppressions. Les mails sont repérés par `Message-ID`, donc les conversations se retrouvent d'une machine à l'autre.
 
+Plus tard : **Albert, étapes suivantes** (plan du 06/12/2026 ; 1 et 2, socle et rapport d'un dossier, faits en 1.5). Toujours à la demande, avec aperçu de ce qui part, domaines exclus respectés, l'IA propose et l'utilisateur valide :
+- 3. **rapport général** : une période, tous les domaines ou certains (comptes des Statistiques + résumé par dossier ; les chiffres restent ceux d'Argos) ;
+- 4. **extraction de données d'un mail** (« Extraire… » dans le bandeau ou le fil) : dates, établissement, personnes et rôles, téléphone de la signature → champs du dossier, chaque proposition à cocher ;
+- 5. **classement des mails** : « Demander à Albert » dans « À classer » sur un fil sans suggestion sûre ; nouvelle source de suggestion (`albert:`), mesurée par le journal d'apprentissage ;
+- 6. **classement des rendez-vous** : même principe (titre, lieu, invités).
+À vérifier par l'utilisateur : conditions d'Albert (hébergement, conservation, données personnelles ; rien trouvé de public), avis éventuel du délégué à la protection des données de l'académie.
+
+Plus tard : **points en suspens** (06/12/2026) :
+- raccourci Ctrl+T / Cmd+T dans l'infobulle d'« Actualiser » (proposé, sans réponse) ;
+- icône en double dans Options : « Un problème, une idée ? » et « Assistant (Albert) » ont toutes deux `etincelles` ;
+- carnet d'adresses Thunderbird (écrire l'annuaire d'Argos, permission `addressBooks`) ;
+- versions : la 1.4 n'existe qu'en RC ; décider entre une 1.4.0 finale et une 1.5.0 finale qui inclut tout ;
+- nouveautés 1.4 et 1.5 (statistiques, retours, Albert, tuiles) pas encore essayées sous Windows.
+
 **1.3 : tâches** (décidé le 06/12/2026, fait sur `v1.3-taches`, voir Concepts) : tâches gardées dans Argos (pas Google Tasks : il faudrait un identifiant Google ; Thunderbird n'ouvre pas ses tâches aux extensions). Section « Tâches » de la fiche (texte, échéance facultative, faite), dans Aujourd'hui (du jour et en retard) et dans le calendrier ; « Créer une tâche » depuis le bandeau (lien vers le mail) et « Préparer… » depuis un rendez-vous rattaché (échéance la veille). Export vers Google Agenda, **copies sans synchronisation** : (1) bouton « Ajouter à Google Agenda » = page de création pré-remplie ouverte dans le navigateur (`windows.openDefaultBrowser`, l'utilisateur enregistre chez Google ; à documenter dans « Vos données » : le titre part chez Google à son clic) ; (2) fichier `.ics` téléchargé (tâches en VEVENT d'une journée, agenda dédié conseillé). Écriture par l'API Google écartée.
 
 Albert : avancé en 1.5 (décidé le 06/12/2026), par étapes, voir **Assistant (Albert)** dans Concepts.
