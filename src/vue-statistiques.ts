@@ -2,6 +2,7 @@
 // (background.ts, section « Stockage et statistiques »). Graphiques : barres HTML, une teinte
 // (l'accent du thème), un graphique par mesure, infobulle par barre, chiffres en tableau.
 
+import { messageErreur } from "./retours";
 import { envoyer, type EtatStockage, type Statistiques } from "./messages";
 import { marqueDomaine } from "./icones-domaines";
 import { SORTES_SUGGESTION } from "./apprentissage";
@@ -126,7 +127,7 @@ export function installerOptionsStockage(actions: { statistiques: () => void; co
     .then(dessiner)
     .catch((e) => {
       console.error("Argos : stockage", e);
-      zone.replaceChildren(el("p", "conv-erreur", "Calcul impossible : voir la console."));
+      zone.replaceChildren(messageErreur("Calcul impossible.", e));
     });
 }
 

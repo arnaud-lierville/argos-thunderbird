@@ -40,6 +40,7 @@ import {
 import { toast } from "./toast";
 import { afficherStatistiques } from "./vue-statistiques";
 import { verifierModeBase } from "./mode-base-page";
+import { messageErreur } from "./retours";
 import { definirActionsTaches, listeTachesAujourdhui, remplirTachesFiche } from "./vue-taches";
 import { afficherVueAgenda, blocAgendaAujourdhui, definirActionsRendezVous, encartRendezVousSupprimes, remplirRendezVousFiche } from "./vue-agenda";
 import journalArgos from "../CHANGELOG.md?raw";
@@ -400,14 +401,14 @@ function afficherNouveautes(infos: InfosMiseAJour, rendreMarkdown: (texte: strin
     page.append(detail);
   }
 
-  const retour = el("p", "aide nouveautes-retours");
-  const versRetours = el("button", "lien", "Un problème, une idée ?");
+  // Dernière carte : un problème, une idée ?
+  const retour = el("section", "nouveautes-retours");
+  const versRetours = el("button", "secondaire", "Le dire");
   versRetours.type = "button";
-  versRetours.addEventListener("click", () => {
-    choisir(OPTIONS);
-    requestAnimationFrame(() => document.getElementById("t-retours")?.scrollIntoView({ block: "start" }));
-  });
-  retour.append(versRetours, document.createTextNode(" Dites-le : Options → Un problème, une idée ?"));
+  versRetours.addEventListener("click", ouvrirRetours);
+  const texteRetour = el("div");
+  texteRetour.append(el("strong", "", "Un problème, une idée ?"), el("span", "aide", " Dites-le en deux clics, sur GitHub ou par mail."));
+  retour.append(icone("etincelles", 18), texteRetour, versRetours);
   page.append(retour);
   const parti = el("button", "primaire", "C'est parti !");
   parti.addEventListener("click", () => choisir("aujourdhui"));
@@ -557,7 +558,7 @@ async function remplirContenu(headerMessageId: string, zone: HTMLElement): Promi
   try {
     c = await envoyer<ContenuMail | null>({ type: "contenuDuMail", headerMessageId });
   } catch (e) {
-    zone.replaceChildren(el("p", "conv-erreur", "Impossible de lire ce mail : voir la console."));
+    zone.replaceChildren(messageErreur("Impossible de lire ce mail.", e));
     console.error(e);
     return;
   }
@@ -610,7 +611,7 @@ async function afficherFil(l: LigneConversation, fil: HTMLElement): Promise<void
   try {
     res = await envoyer<FilConversation>({ type: "filDeConversation", conversationId: l.conversation.id });
   } catch (e) {
-    fil.replaceChildren(el("p", "conv-erreur", "Impossible de lire le fil : voir la console."));
+    fil.replaceChildren(messageErreur("Impossible de lire le fil.", e));
     console.error(e);
     return;
   }
@@ -1306,6 +1307,11 @@ function afficherArbre(): void {
   const ajout = el("button", "noeud ajout", "+ Nouveau domaine");
   ajout.addEventListener("click", () => ouvrirDomaine());
   items.push(ajout);
+  // Toujours à portée : signaler un problème, proposer une idée (carte d'Options).
+  const retours = el("button", "noeud retours-arbre", "Un problème, une idée ?");
+  retours.type = "button";
+  retours.addEventListener("click", ouvrirRetours);
+  items.push(retours);
   arbre.replaceChildren(...items);
   poserCroquis(arbre);
 }
@@ -1821,7 +1827,7 @@ function remplirLiens(dossierId: string, corps: HTMLElement, titre: HTMLElement)
       afficherLiens(liens, corps);
     })
     .catch((e) => {
-      corps.replaceChildren(el("p", "conv-erreur", "Impossible de lire les liens : voir la console."));
+      corps.replaceChildren(messageErreur("Impossible de lire les liens.", e));
       console.error(e);
     });
 }
@@ -2064,7 +2070,7 @@ function remplirDocuments(dossierId: string, corps: HTMLElement, titre: HTMLElem
       afficherDocuments(docs, corps);
     })
     .catch((e) => {
-      corps.replaceChildren(el("p", "conv-erreur", "Impossible de lire les pièces jointes : voir la console."));
+      corps.replaceChildren(messageErreur("Impossible de lire les pièces jointes.", e));
       console.error(e);
     });
 }
@@ -2268,7 +2274,7 @@ async function monterCarte(
     carte.afficher(points);
     return carte;
   } catch (e) {
-    zone.replaceChildren(el("p", "conv-erreur", "Carte indisponible : voir la console."));
+    zone.replaceChildren(messageErreur("Carte indisponible.", e));
     console.error(e);
     return null;
   }
@@ -2649,7 +2655,7 @@ function remplirInterlocuteurs(d: Dossier, bloc: HTMLElement, titre: HTMLElement
       bloc.replaceChildren(...elements);
     })
     .catch((e) => {
-      bloc.replaceChildren(el("p", "conv-erreur", "Impossible de lire les adresses : voir la console."));
+      bloc.replaceChildren(messageErreur("Impossible de lire les adresses.", e));
       console.error(e);
     });
 }
@@ -3018,8 +3024,14 @@ function aller(id: string): void {
   }).catch(erreur);
 }
 
+/** Options, carte « Un problème, une idée ? ». */
+function ouvrirRetours(): void {
+  choisir(OPTIONS);
+  requestAnimationFrame(() => document.getElementById("t-retours")?.scrollIntoView({ block: "start" }));
+}
+
 function erreur(e: unknown): void {
-  contenu.textContent = "Erreur : voir la console de débogage.";
+  contenu.replaceChildren(messageErreur("Une erreur s'est produite.", e));
   console.error(e);
 }
 

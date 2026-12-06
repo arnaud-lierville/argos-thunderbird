@@ -18,6 +18,7 @@ import { exporterIcs, puceTache } from "./vue-taches";
 import { marqueDomaine } from "./icones-domaines";
 import { PALETTE } from "./modeles";
 import { marquerCroquis } from "./croquis";
+import { messageErreur } from "./retours";
 
 function el<K extends keyof HTMLElementTagNameMap>(tag: K, cls = "", txt = ""): HTMLElementTagNameMap[K] {
   const e = document.createElement(tag);
@@ -303,7 +304,7 @@ export function blocAgendaAujourdhui(ouvrirAgenda: () => void, redessiner: () =>
     })
     .catch((e) => {
       console.error("Argos : agenda", e);
-      bloc.replaceChildren(titre, el("p", "conv-erreur", "Agendas illisibles : voir la console."));
+      bloc.replaceChildren(titre, messageErreur("Agendas illisibles.", e));
     });
   return bloc;
 }
@@ -993,7 +994,7 @@ export function remplirRendezVousFiche(
   };
   void charger().catch((e) => {
     console.error("Argos : rendez-vous du dossier", e);
-    corps.replaceChildren(el("p", "conv-erreur", "Rendez-vous illisibles : voir la console."));
+    corps.replaceChildren(messageErreur("Rendez-vous illisibles.", e));
   });
 }
 

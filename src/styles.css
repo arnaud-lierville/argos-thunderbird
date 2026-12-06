@@ -824,3 +824,10 @@ div.accueil-modele { cursor: default; }
 .retours-lignes { display: flex; flex-direction: column; gap: 6px; margin: 8px 0; }
 .retours-ligne { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
 .retours-titre { flex: 1; min-width: 14em; }
+.arbre .retours-arbre, .noeud.retours-arbre { margin-top: 18px; color: var(--gris); font-size: 12px; }
+.noeud.retours-arbre:hover { color: var(--accent-fort); }
+.nouveautes-retours { display: flex; align-items: center; gap: 12px; margin: 16px 0; padding: 12px 16px; border: 1px solid var(--ligne); border-radius: var(--rayon-grand); background: var(--surface); }
+.nouveautes-retours > div { flex: 1; }
+.nouveautes-retours > svg { color: var(--accent); flex: none; }
+.signaler { max-width: 600px; }
+.signaler .diagnostic { max-height: 14em; overflow: auto; }
