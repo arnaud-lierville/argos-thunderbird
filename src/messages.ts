@@ -3,6 +3,7 @@
 
 import type { EvenementAgenda } from "./agenda-commun";
 import type { BilanRegle, PropositionDeRegle, StatSuggestion } from "./apprentissage";
+import type { ChoixDev, EtatModeBase } from "./mode-base";
 import type {
   Apparence,
   EtatDossier,
@@ -120,6 +121,13 @@ export type Requete =
   | { type: "modifierTache"; dossierId: string; tacheId: string; texte?: string; echeance?: string; faite?: boolean }
   | { type: "supprimerTache"; dossierId: string; tacheId: string }
   | { type: "tachesDuDossier"; dossierId: string }
+  /** Mode développement et base utilisée (src/mode-base.ts) : sans attendre les données. */
+  | { type: "etatModeBase" }
+  | { type: "choisirBaseDev"; choix: ChoixDev }
+  | { type: "effacerBaseIllisible" }
+  | { type: "sauvegardeProposeeVue" }
+  /** Retour à la version installée : continuer, ou revenir à la copie d'avant le mode développement. */
+  | { type: "finirRetourDev"; restaurer: boolean }
   /** Options → Stockage : ce qu'Argos occupe ; ménage (avec confirmation côté page). */
   | { type: "etatStockage" }
   | { type: "menageStockage"; action: "cacheAgendas" | "anciennesCopies" | "ecartes" }
@@ -474,7 +482,7 @@ export interface ResultatsRecherche {
 /** Une règle, pourquoi elle est en pause s'il y a lieu, et son bilan (90 derniers jours). */
 export type RegleAffichee = Regle & { pause?: string; bilan?: BilanRegle; inutilisee?: boolean };
 
-export type { BilanRegle, StatSuggestion, PropositionDeRegle };
+export type { BilanRegle, StatSuggestion, PropositionDeRegle, ChoixDev, EtatModeBase };
 
 /** Famille d'un document, pour l'icône et le filtre. */
 export type GenreDocument = "pdf" | "image" | "texte" | "tableur" | "presentation" | "archive" | "autre";

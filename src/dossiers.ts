@@ -39,6 +39,7 @@ import {
 } from "./messages";
 import { toast } from "./toast";
 import { afficherStatistiques } from "./vue-statistiques";
+import { verifierModeBase } from "./mode-base-page";
 import { definirActionsTaches, listeTachesAujourdhui, remplirTachesFiche } from "./vue-taches";
 import { afficherVueAgenda, blocAgendaAujourdhui, definirActionsRendezVous, encartRendezVousSupprimes, remplirRendezVousFiche } from "./vue-agenda";
 import journalArgos from "../CHANGELOG.md?raw";
@@ -5576,7 +5577,8 @@ definirActionsRendezVous({
 });
 installerCroquis(arbre, contenu);
 definirOuvertureLiens((url) => void envoyer({ type: "ouvrirDansNavigateur", url }).catch(erreur));
-const premierChargement = charger();
+// Mode développement (choix de la base), retour à la version installée, base illisible : avant les données.
+const premierChargement = verifierModeBase().then(charger);
 premierChargement
   .then(afficherFicheDemandee)
   .then(ouvrirRegleDemandee)

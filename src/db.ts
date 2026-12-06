@@ -3,8 +3,70 @@
 
 import type { Contact, Conversation, Domaine, Dossier, Etablissement, Rattachement } from "./types";
 
-const DB_NAME = "argos";
+/** Base réelle (la seule que la version installée ouvre) et base de test (mode développement). */
+export const BASE_REELLE = "argos";
+export const BASE_TEST = "argos-dev";
 const DB_VERSION = 5;
+/** Base ouverte : choisie au démarrage (mode-base.ts), avant tout accès. */
+let nomBase = BASE_REELLE;
+
+/** Choisit la base avant la première ouverture (mode développement). */
+export function utiliserBase(nom: string): void {
+  if (dbPromise) throw new Error("Base déjà ouverte : choisir la base avant tout accès");
+  nomBase = nom;
+}
+
+export function baseUtilisee(): string {
+  return nomBase;
+}
+
+/** Ouvre la base choisie ; rejette (ex. VersionError) si elle ne peut pas l'être. */
+export async function verifierOuverture(): Promise<void> {
+  await open();
+}
+
+/** Supprime une base entière (base de test à vider, ou base illisible après confirmation). */
+export function supprimerBase(nom: string): Promise<void> {
+  if (nom === nomBase) dbPromise = null;
+  return new Promise((resolve, reject) => {
+    const req = indexedDB.deleteDatabase(nom);
+    req.onsuccess = () => resolve();
+    req.onerror = () => reject(req.error);
+    req.onblocked = () => reject(new Error("Base encore ouverte"));
+  });
+}
+
+/**
+ * Lit les données d'une autre base **sans la modifier** : ouverture sans numéro de version
+ * (pas de mise à niveau de structure), stores absents ignorés. null si elle n'existe pas.
+ */
+export function lireAutreBase(nom: string): Promise<Donnees | null> {
+  return new Promise((resolve, reject) => {
+    let creee = false;
+    const req = indexedDB.open(nom);
+    req.onupgradeneeded = () => {
+      // Elle n'existait pas : on annule la création.
+      creee = true;
+      req.transaction?.abort();
+    };
+    req.onerror = () => (creee ? resolve(null) : reject(req.error));
+    req.onsuccess = async () => {
+      const db = req.result;
+      try {
+        const presents = STORES.filter((s) => db.objectStoreNames.contains(s));
+        const tx = db.transaction(presents);
+        const res = await Promise.all(presents.map((s) => wrap(tx.objectStore(s).getAll())));
+        const d = Object.fromEntries(STORES.map((s) => [s, []])) as unknown as Donnees;
+        presents.forEach((s, i) => ((d as Record<string, unknown[]>)[s] = res[i]));
+        resolve(d);
+      } catch (e) {
+        reject(e);
+      } finally {
+        db.close();
+      }
+    };
+  });
+}
 
 /** Réglages et marques internes (clé → valeur). */
 export interface Reglage {
@@ -29,7 +91,7 @@ let dbPromise: Promise<IDBDatabase> | null = null;
 function open(): Promise<IDBDatabase> {
   if (dbPromise) return dbPromise;
   dbPromise = new Promise((resolve, reject) => {
-    const req = indexedDB.open(DB_NAME, DB_VERSION);
+    const req = indexedDB.open(nomBase, DB_VERSION);
     req.onupgradeneeded = (ev) => {
       const db = req.result;
       const avant = ev.oldVersion;
@@ -52,7 +114,15 @@ function open(): Promise<IDBDatabase> {
       // Version 5 (30/11/2026) : copies automatiques des données (avant une mise à jour, une migration…).
       if (avant < 5) db.createObjectStore("instantanes", { keyPath: "id" });
     };
-    req.onsuccess = () => resolve(req.result);
+    req.onsuccess = () => {
+      const db = req.result;
+      // Une autre ouverture demande une version plus récente (ou une suppression) : on cède.
+      db.onversionchange = () => {
+        db.close();
+        dbPromise = null;
+      };
+      resolve(db);
+    };
     req.onerror = () => reject(req.error);
   });
   return dbPromise;

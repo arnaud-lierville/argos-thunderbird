@@ -17,6 +17,7 @@ import {
   type Instantane,
   type StoreName,
 } from "./db";
+import { choixRecu, changerDeBase, effacerBaseReelle, etatMode, noterCopieAvantDev, oublierPassageDev, preparerBase } from "./mode-base";
 import type {
   Avis,
   ContenuMail,
@@ -118,7 +119,19 @@ const MENU_RATTACHER = "argos-rattacher";
  * Données prêtes : migrées au format actuel puis complétées (domaines initiaux, dossiers Général).
  * Les requêtes des pages et le suivi des mails attendent cette promesse.
  */
-const donneesPretes: Promise<void> = migrerSiBesoin()
+const modePret: Promise<void> = preparerBase(ouvrirOngletPourChoix, versionArgos(), SCHEMA_DONNEES).then(async ({ entreeDev }) => {
+  if (!entreeDev) return;
+  // Entrée en mode développement sur la base réelle : copie au format où sont les données (avant migration).
+  const marque = await reglage(CLE_SCHEMA);
+  const id = await prendreInstantane(`avant le mode développement (version ${versionArgos()})`, typeof marque === "number" ? marque : 1);
+  await noterCopieAvantDev(id);
+});
+
+const donneesPretes: Promise<void> = modePret
+  .then(() => {
+    if (etatMode.illisible) throw new Error(`Base illisible : ${etatMode.illisible}`);
+  })
+  .then(migrerSiBesoin)
   .then(preparerDonnees)
   .then(reconnaitreEtablissements)
   .catch((e) => console.error("Argos : préparation des données", e));
@@ -2987,6 +3000,13 @@ async function traiter(req: Requete, sender: { tab?: { id: number } }): Promise<
     case "supprimerTache":
       return supprimerTache(req.dossierId, req.tacheId);
 
+    case "finirRetourDev": {
+      const copie = etatMode.retour?.copieId;
+      const bilan = req.restaurer && copie ? await restaurerInstantane(copie) : null;
+      await oublierPassageDev();
+      return bilan;
+    }
+
     case "etatStockage":
       return etatStockage();
 
@@ -4210,16 +4230,17 @@ async function reglage(cle: string): Promise<unknown> {
 }
 
 /** Copie complète des données, gardée dans la base (les 5 dernières). */
-async function prendreInstantane(raison: string): Promise<void> {
+async function prendreInstantane(raison: string, schema = SCHEMA_DONNEES): Promise<string> {
   const i: Instantane = {
     id: newId(),
     le: new Date().toISOString(),
     raison,
     versionArgos: versionArgos(),
-    schema: SCHEMA_DONNEES,
+    schema,
     donnees: await toutLire(),
   };
   await ajouterInstantane(i);
+  return i.id;
 }
 
 /**
@@ -4591,6 +4612,46 @@ async function ouvrirOnglet(): Promise<void> {
   else await messenger.tabs.create({ url: messenger.runtime.getURL("dossiers.html") });
 }
 
-messenger.runtime.onMessage.addListener((req: Requete, sender: { tab?: { id: number } }) =>
-  donneesPretes.then(() => traiter(req, sender)),
-);
+messenger.runtime.onMessage.addListener((req: Requete, sender: { tab?: { id: number } }) => {
+  // Mode et choix de la base : sans attendre les données (elles attendent ce choix).
+  const modeBase = traiterModeBase(req);
+  if (modeBase) return modeBase;
+  return donneesPretes.then(() => traiter(req, sender));
+});
+
+/** Onglet ouvert pour demander la base (mode développement, l'espace n'existe pas encore). */
+async function ouvrirOngletPourChoix(): Promise<void> {
+  await messenger.tabs.create({ url: messenger.runtime.getURL("dossiers.html") });
+}
+
+function traiterModeBase(req: Requete): Promise<unknown> | null {
+  switch (req.type) {
+    case "etatModeBase":
+      return Promise.resolve({ ...etatMode });
+    case "choisirBaseDev":
+      if (!etatMode.dev) return Promise.reject(new Error("Pas en mode développement."));
+      if (etatMode.choixAttendu) {
+        choixRecu(req.choix);
+        return Promise.resolve(null);
+      }
+      // Changement pendant le mode développement : la base est déjà ouverte, on recharge le module.
+      return changerDeBase(req.choix).then(() => {
+        setTimeout(() => messenger.runtime.reload(), 300);
+        return null;
+      });
+    case "effacerBaseIllisible":
+      if (!etatMode.illisible) return Promise.reject(new Error("La base n'est pas illisible."));
+      return effacerBaseReelle().then(() => {
+        setTimeout(() => messenger.runtime.reload(), 300);
+        return null;
+      });
+    case "sauvegardeProposeeVue":
+      // Après la préparation de la base (le drapeau est posé à l'entrée en mode développement).
+      return modePret.then(() => {
+        etatMode.sauvegardeAProposer = false;
+        return null;
+      });
+    default:
+      return null;
+  }
+}

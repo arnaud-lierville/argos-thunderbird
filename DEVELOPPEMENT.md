@@ -19,6 +19,17 @@ npm run typecheck
 
 Erreurs de l'arrière-plan : bouton « Examiner » ; erreurs d'une page : sa propre console.
 
+### Mode développement et base utilisée (depuis la 1.4)
+
+Une version chargée en débogage demande, au premier lancement, **quelle base utiliser** : la base réelle (celle de la version installée : copie automatique d'abord, sauvegarde téléchargée si la case est cochée), ou une **base de test** à part (recopiée depuis la base réelle, vide, ou celle de la dernière fois), que la version installée n'ouvre jamais. Un bandeau rappelle le mode et la base ; « Changer de base… » recharge le module. De retour à la version installée, Argos signale le passage et propose de garder les données ou de revenir à la copie d'avant.
+
+Ce dialogue n'empêche pas l'effacement au retrait du module : **avant de déboguer dans un profil qui a de vraies données**, passer à `true` dans Paramètres → Général → Éditeur de configuration :
+
+- `extensions.webextensions.keepStorageOnUninstall`
+- `extensions.webextensions.keepUuidOnUninstall`
+
+Tant que ce passage n'a pas été vérifié de bout en bout dans un profil de test (installer le `.xpi`, créer des données, régler, charger la version de développement, la retirer, redémarrer, retrouver les données), la règle ci-dessus reste : **pas dans le profil habituel**.
+
 ## Captures et site de présentation
 
 ```

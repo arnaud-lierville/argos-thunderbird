@@ -814,3 +814,15 @@ div.accueil-modele { cursor: default; }
 .stats-attentes .lien { display: inline-flex; align-items: center; gap: 4px; }
 .graphe-semaines figcaption { min-height: 2.8em; }
 .graphe-axe span:last-child { text-align: right; overflow: hidden; }
+
+/* Mode développement (src/mode-base-page.ts) */
+.bandeau-dev { display: flex; align-items: center; gap: 10px; padding: 6px 20px; background: var(--attention-fond); color: var(--texte); border-bottom: 2px solid var(--attention); font-size: 13px; }
+.bandeau-dev.reelle { background: var(--danger-fond); border-bottom-color: var(--danger); }
+.bandeau-dev .lien { margin-left: auto; }
+.choix-base { max-width: 560px; }
+.choix-base-options { display: flex; flex-direction: column; gap: 8px; margin: 12px 0; }
+.choix-base-option { display: flex; gap: 10px; align-items: flex-start; padding: 8px 10px; border: 1px solid var(--ligne); border-radius: var(--rayon); cursor: pointer; }
+.choix-base-option:has(input:checked) { border-color: var(--accent); background: var(--accent-fond); }
+.choix-base-option > span { display: flex; flex-direction: column; gap: 2px; }
+.choix-base-sauvegarde { display: block; margin-bottom: 8px; }
+.base-illisible { margin: 40px; }
