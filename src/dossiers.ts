@@ -1409,11 +1409,11 @@ async function dessinerContenu(): Promise<void> {
       ...(vue.rappelSauvegarde ? [rappelSauvegarde(vue.rappelSauvegarde.derniere)] : []),
       infoAClasser(),
       ...vue.reglesEnPause.map(encartPause),
-      ...(vue.rendezVousSupprimes.length ? [encartRendezVousSupprimes(vue.rendezVousSupprimes, () => void afficherContenu().catch(erreur))] : []),
+      ...(vue.rendezVousSupprimes?.length ? [encartRendezVousSupprimes(vue.rendezVousSupprimes, () => void afficherContenu().catch(erreur))] : []),
       ...(vue.classeesParRegle.length ? [encartRegles(vue.classeesParRegle)] : []),
       ...barreComptes(() => void afficherContenu().catch(erreur)),
       ...(agendas.some((a) => !a.masque) ? [blocAgendaAujourdhui(() => choisir(AGENDA), () => void afficherContenu().catch(erreur))] : []),
-      ...(vue.taches.length
+      ...(vue.taches?.length
         ? [
             el("h2", "", `Tâches — aujourd'hui ou en retard (${vue.taches.length})`),
             listeTachesAujourdhui(vue.taches, () => void relireDomaines().then(afficherContenu).catch(erreur)),
@@ -3014,7 +3014,7 @@ async function charger(): Promise<void> {
   ]);
   definirEtablissements(liste);
   majListePersonnes();
-  agendas = await envoyer<AgendaAffiche[]>({ type: "listerAgendas" }).catch(() => []);
+  agendas = (await envoyer<AgendaAffiche[] | null>({ type: "listerAgendas" }).catch(() => null)) ?? [];
   // Installation neuve (aucun domaine) : l'accueil à la place de la vue Aujourd'hui.
   if (!donnees.domaines.length && selection === "aujourdhui") selection = ACCUEIL;
   afficherArbre();

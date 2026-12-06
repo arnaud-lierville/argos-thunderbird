@@ -8,6 +8,8 @@ Rubriques : **Ajouté**, **Modifié**, **Corrigé**, **Retiré**, **Données** (
 
 ## [Non publié]
 
+## [1.3.0-rc.1] — 2026-12-06 (manifest 1.2.99.1)
+
 ### En bref
 - [caseCochee] **Tâches** : une liste de choses à faire dans chaque dossier, avec une échéance si besoin.
 - [horloge] **Dans Aujourd'hui** : les tâches du jour et celles en retard, à cocher sur place.

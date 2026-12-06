@@ -4,7 +4,7 @@
 (() => {
   const P = new URLSearchParams(location.search);
   localStorage.setItem("argos.apparence", P.get("theme") || "native");
-  localStorage.setItem("argos.sectionsFiche", JSON.stringify({ notes: true, conversations: true, documents: true }));
+  localStorage.setItem("argos.sectionsFiche", JSON.stringify({ notes: true, taches: true, conversations: true, documents: true }));
   const j = (n) => new Date(Date.now() + n * 864e5).toISOString();
   const jour = (n) => j(n).slice(0, 10);
   const domaines = [
@@ -23,6 +23,11 @@
     d("labo-o", "labo", "Labo Orléans Nord"),
     d("rdv", "ppcr", "Rendez-vous de carrière — 1er échelon", { date: jour(1) }),
   ];
+  const taches = [
+    { id: "t1", texte: "Envoyer le compte rendu de visite", echeance: jour(0), creeLe: j(-3) },
+    { id: "t2", texte: "Préparer : conseil pédagogique", echeance: jour(3), creeLe: j(-1) },
+    { id: "t3", texte: "Relire la progression de 5e", creeLe: j(-5), faiteLe: j(-1) },
+  ];
   const conv = (id, sujet, qui, n) => ({ id, sujet, messageIds: [id], participants: qui, dernierMail: j(-n), comptes: [] });
   const ligne = (id, dossierId, etat, c, n = 0) => {
     const dossier = dossiers.find((x) => x.id === dossierId);
@@ -40,7 +45,8 @@
     lireReglages: { apparence: P.get("theme") || "native", delaiRelanceJours: 7, delaiEcheanceJours: 7, seuilDiffusion: 15, joursAClasser: 14, debutAClasser: "", rappelSauvegardeJours: 14, derniereSauvegarde: j(-1), reglesIntegrees: { uai: true, role: true, personne: true, compte: true, diffusion: true } },
     vueAujourdhui: { aTraiter: [ligne("r1", "hugo", "a_traiter", c1), ligne("r2", "hugo", "a_traiter", c2, 1), ligne("r3", "labo-v", "a_traiter", c3, 2)], relances: [ligne("r4", "curie", "en_attente", c4, 9)], delaiJours: 7,
       echeances: [{ dossier: dossiers[7], domaine: domaines[2], champ: "Date du rendez-vous", date: jour(1), jours: 1 }, { dossier: dossiers[3], domaine: domaines[0], champ: "Prochaine visite", date: jour(2), jours: 2 }, { dossier: dossiers[4], domaine: domaines[0], champ: "Prochaine visite", date: jour(6), jours: 6 }],
-      delaiEcheanceJours: 7, classeesParRegle: [], reglesEnPause: [] },
+      delaiEcheanceJours: 7, classeesParRegle: [], reglesEnPause: [], rendezVousSupprimes: [],
+      taches: [{ tache: taches[0], dossierId: "hugo", dossier: "Collège Victor Hugo", domaine: domaines[0] }] },
     aClasser: { jours: 14, debut: "", debutEffectif: "", seuilDiffusion: 15, apprentissage: { propositions: [], promotions: [] }, groupes: [
       { cle: "k1", sujet: "Inscription au stage « Enseigner l'algorithmique »", mails: [mail("k1", "Formation continue <dafpen@ex.fr>", "Inscription", 0)], dernier: j(0), diffusion: false, ecarte: false, suggestions: [{ dossierId: "g2", raison: "règle « Formations »", force: "sure", source: { cle: "regle:a", nom: "Formations" } }] },
       { cle: "k2", sujet: "Question sur la progression de 4e", mails: [mail("k2", "Claire Martin <c.martin@ex.fr>", "Question", 0), mail("k2b", "Moi <moi@ac-orleans-tours.fr>", "Re: Question", 0, true)], dernier: j(0), diffusion: false, ecarte: false, suggestions: [{ dossierId: "hugo", raison: "Claire Martin y figure (6 mails)", force: "sure", source: { cle: "personne:c", nom: "Claire Martin" } }, { dossierId: "curie", raison: "Claire Martin y figure (2 mails)", force: "probable", source: { cle: "personne:c", nom: "Claire Martin" } }] },
@@ -54,6 +60,9 @@
     prendreFicheDemandee: P.get("vue"),
     infosMiseAJour: { version: "1.0.0", derniere: null, enAttente: null, instantanes: [] },
     listerRegles: [], listerSuggestionsEcartees: [],
+    // Agendas et tâches (1.2, 1.3) : pas d'agenda Google dans les captures, quelques tâches fictives.
+    listerAgendas: [], rendezVousDuDossier: [], tachesDuDossier: taches,
+    toutesLesTaches: taches.map((t) => ({ tache: t, dossierId: "hugo", dossier: "Collège Victor Hugo", domaine: domaines[0] })),
   };
   window.messenger = {
     runtime: { sendMessage: async (r) => structuredClone(R[r.type] ?? null), onMessage: { addListener() {} }, getManifest: () => ({ version: "1.0.0" }) },
