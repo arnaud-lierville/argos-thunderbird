@@ -15,7 +15,9 @@ import {
   toutRemplacer,
   type Donnees,
   type Instantane,
+  type StoreName,
 } from "./db";
+import { effacerBaseIllisible, estDeveloppement, etatMode, preparerBase } from "./mode-base";
 import type {
   Avis,
   ContenuMail,
@@ -48,6 +50,8 @@ import type {
   RendezVousDuDossier,
   RendezVousSupprime,
   TacheAffichee,
+  EtatStockage,
+  Statistiques,
   StatutRendezVous,
   BilanDetachement,
   ResultatAnnulation,
@@ -84,7 +88,7 @@ import {
   REGLES_INTEGREES,
   TYPES_CHAMP,
 } from "./types";
-import type { Apparence, ChampPropre, ConditionsRegle, Contact, Conversation, Domaine, Dossier, Etablissement, EtatDossier, Rattachement, Regle, RegleIntegree, RendezVousLie, Tache } from "./types";
+import type { Apparence, ChampPropre, ConditionsRegle, Contact, Conversation, Domaine, Dossier, Etablissement, EtatDossier, EtatRattachement, Rattachement, Regle, RegleIntegree, RendezVousLie, Tache } from "./types";
 import {
   bilanRegle,
   elaguer,
@@ -115,7 +119,13 @@ const MENU_RATTACHER = "argos-rattacher";
  * Données prêtes : migrées au format actuel puis complétées (domaines initiaux, dossiers Général).
  * Les requêtes des pages et le suivi des mails attendent cette promesse.
  */
-const donneesPretes: Promise<void> = migrerSiBesoin()
+const modePret: Promise<void> = preparerBase();
+
+const donneesPretes: Promise<void> = modePret
+  .then(() => {
+    if (etatMode.illisible) throw new Error(`Base illisible : ${etatMode.illisible}`);
+  })
+  .then(migrerSiBesoin)
   .then(preparerDonnees)
   .then(reconnaitreEtablissements)
   .catch((e) => console.error("Argos : préparation des données", e));
@@ -134,8 +144,9 @@ async function creerEspace(): Promise<void> {
   try {
     if (await notreEspace()) return; // déjà créé pendant cette session
     await messenger.spaces.create(SPACE_NAME, messenger.runtime.getURL("dossiers.html"), {
-      title: "Dossiers",
-      defaultIcons: "icons/argos.svg",
+      // Version de développement (autre module) : icône rouge, pour ne pas la confondre.
+      title: estDeveloppement() ? "Dossiers (développement)" : "Dossiers",
+      defaultIcons: estDeveloppement() ? "icons/argos-dev.svg" : "icons/argos.svg",
     });
   } catch (e) {
     console.error("Argos : impossible de créer l'espace « Dossiers »", e);
@@ -2984,6 +2995,15 @@ async function traiter(req: Requete, sender: { tab?: { id: number } }): Promise<
     case "supprimerTache":
       return supprimerTache(req.dossierId, req.tacheId);
 
+    case "etatStockage":
+      return etatStockage();
+
+    case "menageStockage":
+      return menageStockage(req.action);
+
+    case "statistiques":
+      return statistiques();
+
     case "toutesLesTaches":
       return tachesDesDossiers();
 
@@ -3770,6 +3790,191 @@ async function supprimerTache(dossierId: string, tacheId: string): Promise<void>
 }
 
 // ---------------------------------------------------------------------------
+// Stockage et statistiques (Options → Stockage, vue « Statistiques ») : lecture seule, sauf le ménage
+// ---------------------------------------------------------------------------
+
+const LIBELLES_STORES: Record<StoreName, string> = {
+  domaines: "Domaines",
+  dossiers: "Dossiers (notes, tâches, rendez-vous)",
+  conversations: "Conversations",
+  rattachements: "Rattachements",
+  reglages: "Réglages et journaux",
+  contacts: "Annuaire (personnes)",
+  etablissements: "Établissements (liste téléchargée)",
+  instantanes: "Copies automatiques",
+};
+
+const LIBELLES_REGLAGES: Record<string, string> = {
+  [CLE_CACHE_AGENDAS]: "Copie des agendas Google",
+  [CLE_JOURNAL_CLASSEMENT]: "Journal des classements (90 jours)",
+  [CLE_JOURNAL_REGLES]: "Journal des règles (7 jours)",
+  [CLE_ECARTES]: "Mails écartés d'« À classer »",
+  [CLE_SUGGESTIONS_ECARTEES]: "Suggestions refusées",
+  [CLE_DETACHES_A_CLASSER]: "Mails détachés à classer",
+  [CLE_REGLES]: "Règles de classement",
+  [CLE_AGENDAS]: "Agendas (adresses)",
+  [CLE_COMPTES]: "Comptes",
+};
+
+const tailleJson = (v: unknown) => new TextEncoder().encode(JSON.stringify(v) ?? "").length;
+
+async function etatStockage(): Promise<EtatStockage> {
+  const noms: StoreName[] = ["domaines", "dossiers", "conversations", "rattachements", "contacts", "etablissements", "reglages", "instantanes"];
+  const contenus = await Promise.all(noms.map((n) => getAll(n) as Promise<unknown[]>));
+  const reglages = contenus[noms.indexOf("reglages")] as { cle: string; valeur: unknown }[];
+  const copies = (contenus[noms.indexOf("instantanes")] as Instantane[]).sort((a, b) => b.le.localeCompare(a.le));
+  const tailleReglage = (cle: string) => tailleJson(reglages.find((r) => r.cle === cle)?.valeur ?? null);
+  const valeur = (cle: string) => reglages.find((r) => r.cle === cle)?.valeur;
+  const tailleCopies = copies.map((c) => tailleJson(c));
+  const suggestionsFil = (await lireSuggestionsEcartees()).filter((x) => x.fil);
+  return {
+    stores: noms.map((n, i) => ({ nom: n, libelle: LIBELLES_STORES[n], nombre: contenus[i].length, taille: tailleJson(contenus[i]) })),
+    reglages: reglages
+      .map((r) => ({ cle: r.cle, libelle: LIBELLES_REGLAGES[r.cle] ?? r.cle, taille: tailleJson(r.valeur) }))
+      .sort((a, b) => b.taille - a.taille)
+      .slice(0, 6),
+    copies: copies.map((c, i) => ({ id: c.id, le: c.le, raison: c.raison, versionArgos: c.versionArgos, taille: tailleCopies[i] })),
+    etablissementsMajLe: typeof valeur("etablissementsMajLe") === "string" ? (valeur("etablissementsMajLe") as string) : null,
+    derniereSauvegarde: typeof valeur("derniereSauvegarde") === "string" ? (valeur("derniereSauvegarde") as string) : null,
+    schema: SCHEMA_DONNEES,
+    installeLe: typeof valeur("initialise") === "string" ? (valeur("initialise") as string) : null,
+    menage: {
+      cacheAgendas: tailleReglage(CLE_CACHE_AGENDAS),
+      anciennesCopies: tailleCopies.slice(1).reduce((a, b) => a + b, 0),
+      ecartes: Object.keys(await lireEcartes()).length + suggestionsFil.length,
+    },
+  };
+}
+
+async function menageStockage(action: "cacheAgendas" | "anciennesCopies" | "ecartes"): Promise<EtatStockage> {
+  if (action === "cacheAgendas") {
+    // Relue chez Google à la prochaine ouverture d'une vue qui en a besoin.
+    await put("reglages", { cle: CLE_CACHE_AGENDAS, valeur: {} });
+  } else if (action === "anciennesCopies") {
+    const copies = (await getAll("instantanes")).sort((a, b) => b.le.localeCompare(a.le));
+    for (const c of copies.slice(1)) await remove("instantanes", c.id);
+  } else {
+    // Les mails écartés et les « pas pour ce fil » ; les choix « ne plus proposer ce dossier d'après … » restent.
+    await put("reglages", { cle: CLE_ECARTES, valeur: {} });
+    await put("reglages", { cle: CLE_SUGGESTIONS_ECARTEES, valeur: (await lireSuggestionsEcartees()).filter((x) => !x.fil) });
+  }
+  return etatStockage();
+}
+
+/** Lundi (AAAA-MM-JJ, local) de la semaine d'une date. */
+function lundiDe(d: Date): string {
+  const l = new Date(d.getFullYear(), d.getMonth(), d.getDate() - ((d.getDay() + 6) % 7));
+  return jourLocalIso(l);
+}
+
+async function statistiques(): Promise<Statistiques> {
+  const domaines = await getAll("domaines");
+  const generaux = new Set(domaines.map((d) => d.dossierGeneralId));
+  const dossiers = await getAll("dossiers");
+  const parId = new Map(dossiers.map((d) => [d.id, d]));
+  const archives = new Set(dossiers.filter((d) => d.etat === "archive").map((d) => d.id));
+  const rattachements = (await getAll("rattachements")).filter((r) => !archives.has(r.dossierId));
+  const conversations = new Map((await getAll("conversations")).map((c) => [c.id, c]));
+  const aujourdhui = jourLocalIso();
+
+  const parEtat = { actif: 0, veille: 0, clos: 0, archive: 0 };
+  for (const d of dossiers) if (!generaux.has(d.id)) parEtat[d.etat]++;
+  const convs = { a_traiter: 0, en_attente: 0, pour_info: 0, fait: 0 } as Record<EtatRattachement, number>;
+  for (const r of rattachements) convs[r.etat]++;
+  const taches = { aFaire: 0, enRetard: 0, faites: 0 };
+  let rendezVous = 0;
+  for (const d of dossiers) {
+    if (d.etat === "archive") continue;
+    rendezVous += d.rendezVous?.length ?? 0;
+    for (const t of d.taches ?? []) {
+      if (t.faiteLe) taches.faites++;
+      else {
+        taches.aFaire++;
+        if (t.echeance && t.echeance < aujourdhui) taches.enRetard++;
+      }
+    }
+  }
+
+  const parDomaine = domaines
+    .sort((a, b) => a.ordre - b.ordre)
+    .map((domaine) => {
+      const ds = dossiers.filter((d) => d.domaineId === domaine.id && d.etat !== "archive");
+      const ids = new Set(ds.map((d) => d.id));
+      const rs = rattachements.filter((r) => ids.has(r.dossierId));
+      return {
+        domaine,
+        dossiers: ds.filter((d) => !generaux.has(d.id)).length,
+        aTraiter: rs.filter((r) => r.etat === "a_traiter").length,
+        enAttente: rs.filter((r) => r.etat === "en_attente").length,
+        taches: ds.reduce((n, d) => n + (d.taches ?? []).filter((t) => !t.faiteLe).length, 0),
+      };
+    });
+
+  // 12 semaines : classements (journal, 90 jours), passages à Fait (état actuel seulement), tâches faites.
+  const journal = await lireJournal();
+  const lundis = Array.from({ length: 12 }, (_, i) => lundiDe(new Date(Date.now() - (11 - i) * 7 * JOUR_MS)));
+  const semaines = lundis.map((lundi) => ({ lundi, classees: 0, faites: 0, tachesFaites: 0 }));
+  const semaine = (iso: string) => semaines.find((s) => s.lundi === lundiDe(new Date(iso)));
+  for (const e of journal) if (e.type === "classement") semaine(e.le) && semaine(e.le)!.classees++;
+  for (const r of rattachements) if (r.etat === "fait") semaine(r.etatDepuis) && semaine(r.etatDepuis)!.faites++;
+  for (const d of dossiers) for (const t of d.taches ?? []) if (t.faiteLe) semaine(t.faiteLe) && semaine(t.faiteLe)!.tachesFaites++;
+
+  const regles = await lireRegles();
+  const classements = journal.filter((e) => e.type === "classement");
+
+  // Délais de réponse : « En attente » remplacé par le suivi automatique à l'arrivée d'une réponse.
+  const delais: number[] = [];
+  for (const r of rattachements) {
+    for (const c of r.suiviAuto ?? []) {
+      if (c.etat !== "en_attente") continue;
+      const jours = (new Date(c.depuis).getTime() - new Date(c.etatDepuis).getTime()) / JOUR_MS;
+      if (jours >= 0 && jours < 365) delais.push(jours);
+    }
+  }
+  delais.sort((a, b) => a - b);
+  const domaineDe = new Map(domaines.map((d) => [d.id, d]));
+  const attentes = rattachements
+    .filter((r) => r.etat === "en_attente")
+    .sort((a, b) => a.etatDepuis.localeCompare(b.etatDepuis))
+    .slice(0, 5)
+    .flatMap((r) => {
+      const d = parId.get(r.dossierId);
+      const dom = d ? domaineDe.get(d.domaineId) : undefined;
+      if (!d || !dom) return [];
+      return [{ conversationId: r.conversationId, sujet: conversations.get(r.conversationId)?.sujet ?? "", dossierId: d.id, dossier: generaux.has(d.id) ? dom.nom : d.nom, domaine: dom, depuis: r.etatDepuis }];
+    });
+
+  return {
+    dossiers: parEtat,
+    conversations: convs,
+    conversationsSuivies: new Set(rattachements.map((r) => r.conversationId)).size,
+    taches,
+    rendezVous,
+    contacts: (await getAll("contacts")).filter((c) => !c.ignore).length,
+    domaines: parDomaine,
+    semaines,
+    classement: {
+      aLaMain: classements.filter((e) => !e.par).length,
+      parRegle: classements.filter((e) => e.par).length,
+      corrections: classements.filter((e) => e.corrige).length,
+      suggestions: statsSuggestions(journal),
+      regles: {
+        total: regles.length,
+        actives: regles.filter((r) => r.active).length,
+        automatiques: regles.filter((r) => r.active && r.action === "classer").length,
+        enPause: regles.filter((r) => !r.active && r.pauseAuto).length,
+      },
+    },
+    delais: {
+      reponseMoyenne: delais.length ? delais.reduce((a, b) => a + b, 0) / delais.length : null,
+      reponseMediane: delais.length ? delais[Math.floor(delais.length / 2)] : null,
+      echantillon: delais.length,
+      attentes,
+    },
+  };
+}
+
+// ---------------------------------------------------------------------------
 // Établissements de l'académie (Annuaire de l'éducation, données publiques)
 //
 // Exception à « aucun envoi vers un service externe » (décidée le 29/11/2026) : on télécharge
@@ -4013,16 +4218,17 @@ async function reglage(cle: string): Promise<unknown> {
 }
 
 /** Copie complète des données, gardée dans la base (les 5 dernières). */
-async function prendreInstantane(raison: string): Promise<void> {
+async function prendreInstantane(raison: string, schema = SCHEMA_DONNEES): Promise<string> {
   const i: Instantane = {
     id: newId(),
     le: new Date().toISOString(),
     raison,
     versionArgos: versionArgos(),
-    schema: SCHEMA_DONNEES,
+    schema,
     donnees: await toutLire(),
   };
   await ajouterInstantane(i);
+  return i.id;
 }
 
 /**
@@ -4394,6 +4600,24 @@ async function ouvrirOnglet(): Promise<void> {
   else await messenger.tabs.create({ url: messenger.runtime.getURL("dossiers.html") });
 }
 
-messenger.runtime.onMessage.addListener((req: Requete, sender: { tab?: { id: number } }) =>
-  donneesPretes.then(() => traiter(req, sender)),
-);
+messenger.runtime.onMessage.addListener((req: Requete, sender: { tab?: { id: number } }) => {
+  // Mode et choix de la base : sans attendre les données (elles attendent ce choix).
+  const modeBase = traiterModeBase(req);
+  if (modeBase) return modeBase;
+  return donneesPretes.then(() => traiter(req, sender));
+});
+
+function traiterModeBase(req: Requete): Promise<unknown> | null {
+  switch (req.type) {
+    case "etatModeBase":
+      return Promise.resolve({ ...etatMode });
+    case "effacerBaseIllisible":
+      if (!etatMode.illisible) return Promise.reject(new Error("La base n'est pas illisible."));
+      return effacerBaseIllisible().then(() => {
+        setTimeout(() => messenger.runtime.reload(), 300);
+        return null;
+      });
+    default:
+      return null;
+  }
+}

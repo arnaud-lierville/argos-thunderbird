@@ -100,6 +100,7 @@ ${capture("aujourdhui", "Aujourd'hui : ce qui est à traiter, les échéances pr
   <article><h2>Classer ce qui arrive</h2><p>« À classer » montre les mails récents qui ne sont dans aucun dossier, avec les dossiers probables. Des règles peuvent les classer d'office ; Argos en propose d'après vos classements et met en pause celles qui se trompent.</p></article>
   <article><h2>Tout le dossier au même endroit</h2><p>Champs propres au domaine (établissement, dates, personnes), notes en Markdown avec formules, interlocuteurs, pièces jointes et liens trouvés dans les mails, rendez-vous de l'agenda.</p></article>
   <article><h2>Les tâches avec</h2><p>Chaque dossier a sa liste de tâches, avec une échéance si besoin : elles remontent dans Aujourd'hui et se placent dans le calendrier. Une tâche peut naître d'un mail ou d'un rendez-vous, et partir vers Google Agenda en un clic.</p></article>
+  <article><h2>Vos chiffres</h2><p>Les statistiques montrent vos dossiers par état, l'activité des douze dernières semaines, la part des suggestions suivies et vos délais de réponse. Calculées sur l'ordinateur, comme tout le reste.</p></article>
   <article><h2>Vos agendas à côté</h2><p>Si vous le souhaitez, vos agendas Google s'affichent en lecture seule, par mois, semaine ou jour, et dans Aujourd'hui. Un rendez-vous se rattache à un dossier ; Argos propose le bon d'après les invités.</p></article>
 </section>
 ${capture("a-classer", "À classer : les mails récents hors dossiers, avec des suggestions")}

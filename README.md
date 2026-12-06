@@ -16,6 +16,7 @@ Les mails ne sont jamais déplacés ni modifiés. Toutes les données restent da
 - **Agenda** : vos agendas Google (adresse iCal secrète ou publique), en lecture seule, par mois, semaine ou jour ; un rendez-vous se rattache à un dossier, qui le montre dans sa fiche.
 - **À classer** : les mails récents hors dossiers, avec des suggestions ; des règles peuvent classer d'office. Argos propose des règles d'après vos classements, les passe en automatique avec votre accord et met en pause celles qui se trompent.
 - **Fiche de dossier** : champs propres au domaine, notes en Markdown avec formules, interlocuteurs, pièces jointes et liens trouvés dans les mails.
+- **Stockage et statistiques** : ce qu'Argos occupe, un peu de ménage, et vos chiffres (états, activité des 12 dernières semaines, classement, délais de réponse), calculés sur l'ordinateur.
 - Annuaire des établissements de l'académie d'Orléans-Tours, carte, recherche, plusieurs comptes, quatre apparences, une icône par domaine si vous le souhaitez.
 
 ## Installer

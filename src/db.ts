@@ -3,8 +3,29 @@
 
 import type { Contact, Conversation, Domaine, Dossier, Etablissement, Rattachement } from "./types";
 
-const DB_NAME = "argos";
+/** Base d'Argos (chaque module, installé ou de développement, a la sienne). */
+export const BASE_REELLE = "argos";
 const DB_VERSION = 5;
+const nomBase = BASE_REELLE;
+
+/** Ouvre la base choisie ; rejette (ex. VersionError) si elle ne peut pas l'être. */
+export async function verifierOuverture(): Promise<void> {
+  await open();
+}
+
+/** Supprime une base entière (base illisible, après confirmation). */
+export function supprimerBase(nom: string): Promise<void> {
+  if (nom === nomBase) {
+    void dbPromise?.then((db) => db.close()).catch(() => {});
+    dbPromise = null;
+  }
+  return new Promise((resolve, reject) => {
+    const req = indexedDB.deleteDatabase(nom);
+    req.onsuccess = () => resolve();
+    req.onerror = () => reject(req.error);
+    req.onblocked = () => reject(new Error("Base encore ouverte"));
+  });
+}
 
 /** Réglages et marques internes (clé → valeur). */
 export interface Reglage {
@@ -29,7 +50,7 @@ let dbPromise: Promise<IDBDatabase> | null = null;
 function open(): Promise<IDBDatabase> {
   if (dbPromise) return dbPromise;
   dbPromise = new Promise((resolve, reject) => {
-    const req = indexedDB.open(DB_NAME, DB_VERSION);
+    const req = indexedDB.open(nomBase, DB_VERSION);
     req.onupgradeneeded = (ev) => {
       const db = req.result;
       const avant = ev.oldVersion;
@@ -52,7 +73,15 @@ function open(): Promise<IDBDatabase> {
       // Version 5 (30/11/2026) : copies automatiques des données (avant une mise à jour, une migration…).
       if (avant < 5) db.createObjectStore("instantanes", { keyPath: "id" });
     };
-    req.onsuccess = () => resolve(req.result);
+    req.onsuccess = () => {
+      const db = req.result;
+      // Une autre ouverture demande une version plus récente (ou une suppression) : on cède.
+      db.onversionchange = () => {
+        db.close();
+        dbPromise = null;
+      };
+      resolve(db);
+    };
     req.onerror = () => reject(req.error);
   });
   return dbPromise;

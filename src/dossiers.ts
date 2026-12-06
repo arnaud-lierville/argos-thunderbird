@@ -38,11 +38,13 @@ import {
   type AgendaAffiche,
 } from "./messages";
 import { toast } from "./toast";
+import { afficherStatistiques } from "./vue-statistiques";
+import { verifierModeBase } from "./mode-base-page";
 import { definirActionsTaches, listeTachesAujourdhui, remplirTachesFiche } from "./vue-taches";
 import { afficherVueAgenda, blocAgendaAujourdhui, definirActionsRendezVous, encartRendezVousSupprimes, remplirRendezVousFiche } from "./vue-agenda";
 import journalArgos from "../CHANGELOG.md?raw";
 import { notesDepuis, versionLisible } from "./nouveautes";
-import { exporter, nomHorodate, telecharger } from "./sauvegarde";
+import { exporter, importerFichier, nomHorodate, telecharger } from "./sauvegarde";
 import { estIcone, icone, type NomIcone } from "./icones";
 import { ICONES_DOMAINES, iconeDomaine, marqueDomaine } from "./icones-domaines";
 import { alerte, confirmer, installerInfobulles } from "./ui";
@@ -111,6 +113,8 @@ const ETAB = "etab:";
 const NOUVEAUTES = "nouveautes";
 /** Agendas Google (lecture seule) : la vue (son état est dans vue-agenda.ts), la liste des agendas. */
 const AGENDA = "agenda";
+/** Vue « Statistiques » (ouverte depuis Options → Stockage). */
+const STATISTIQUES = "statistiques";
 let agendas: AgendaAffiche[] = [];
 let etablissements: Etablissement[] = [];
 let etablissementsMajLe: string | null = null;
@@ -1304,6 +1308,7 @@ async function afficherContenu(): Promise<void> {
   } finally {
     poserCroquis(contenu);
     if (selection === OPTIONS) poserCroquis(arbre); // remplacé par le sommaire : retire les traits
+    document.getElementById("statistiques")?.setAttribute("aria-pressed", String(selection === STATISTIQUES));
   }
 }
 
@@ -1331,6 +1336,7 @@ async function dessinerContenu(): Promise<void> {
       premiersPas: () => revoirPremiersPas(),
       nouveautes: () => choisir(NOUVEAUTES),
       agendasChanges: (liste) => (agendas = liste),
+      statistiques: () => choisir(STATISTIQUES),
       donneesChangees: async () => {
         [donnees, contacts, comptes] = await Promise.all([
           envoyer<DomainesEtDossiers>({ type: "listerDomainesEtDossiers" }),
@@ -1348,6 +1354,10 @@ async function dessinerContenu(): Promise<void> {
   }
   if (selection === ETABLISSEMENTS) {
     afficherEtablissements();
+    return;
+  }
+  if (selection === STATISTIQUES) {
+    await afficherStatistiques(contenu, { ouvrirDossier: (id) => choisir(id), estAJour: () => monTour === tour });
     return;
   }
   if (selection === AGENDA) {
@@ -2972,6 +2982,7 @@ function libelleSelection(id: string): string {
   if (id === ETABLISSEMENTS) return "Établissements";
   if (id === NOUVEAUTES) return "Quoi de neuf";
   if (id === AGENDA) return "Agenda";
+  if (id === STATISTIQUES) return "Statistiques";
   if (id.startsWith(DOMAINE)) return donnees.domaines.find((d) => DOMAINE + d.id === id)?.nom ?? "Domaine";
   if (id.startsWith(CONTACT)) {
     const c = contacts.find((x) => x.email === id.slice(CONTACT.length));
@@ -5028,7 +5039,7 @@ function accueilBienvenue(): HTMLElement[] {
   for (const [fort, suite] of [
     ["Tout reste sur cet ordinateur,", " dans Thunderbird. Rien n'est envoyé ailleurs."],
     ["Vos mails ne sont jamais modifiés :", " Argos les lit, il ne peut ni les déplacer, ni les supprimer, ni en envoyer."],
-    ["Seules données téléchargées :", " l'annuaire public des établissements, le fond de carte et les mises à jour d'Argos."],
+    ["Seules données téléchargées :", " l'annuaire public des établissements, le fond de carte, les mises à jour d'Argos et, si vous en ajoutez, vos agendas Google (lecture seule)."],
     ["Pensez à exporter une sauvegarde", " de temps en temps (Options)."],
   ]) {
     const li = el("li");
@@ -5036,7 +5047,28 @@ function accueilBienvenue(): HTMLElement[] {
     points.append(li);
   }
   securite.append(titreSecurite, points);
-  return [el("h1", "", "Argos suit vos dossiers à partir de vos mails"), liste, securite];
+
+  // Réinstallation, autre ordinateur : reprendre une sauvegarde plutôt que refaire les premiers pas.
+  const reprise = el("p", "accueil-reprise");
+  const importer = el("button", "lien", "Importer une sauvegarde…");
+  importer.type = "button";
+  importer.disabled = ACCUEIL_ESSAI;
+  if (ACCUEIL_ESSAI) importer.title = "Désactivé en mode essai : rien n'est enregistré";
+  const fichier = el("input");
+  fichier.type = "file";
+  fichier.accept = ".json,application/json";
+  fichier.hidden = true;
+  importer.addEventListener("click", () => {
+    fichier.value = "";
+    fichier.click();
+  });
+  fichier.addEventListener("change", async () => {
+    const f = fichier.files?.[0];
+    // Importée : la page repart de zéro (apparence, domaines, Aujourd'hui), sans les premiers pas.
+    if (f && (await importerFichier(f).catch((e) => (erreur(e), false)))) location.reload();
+  });
+  reprise.append(el("strong", "", "Vous avez déjà utilisé Argos ? "), importer, document.createTextNode(" (fichier exporté depuis Options → Sauvegarde) : vos dossiers reviennent et les premiers pas sont passés."), fichier);
+  return [el("h1", "", "Argos suit vos dossiers à partir de vos mails"), reprise, liste, securite];
 }
 
 async function accueilApparence(): Promise<HTMLElement[]> {
@@ -5501,6 +5533,18 @@ if (boutonActualiser) {
   boutonActualiser.addEventListener("click", () => void actualiser(boutonActualiser).catch(erreur));
 }
 
+// Statistiques : un second clic ramène à la vue d'avant.
+const boutonStatistiques = document.getElementById("statistiques") as HTMLButtonElement | null;
+let avantStatistiques = "aujourdhui";
+if (boutonStatistiques) {
+  boutonStatistiques.prepend(icone("statistiques", 14));
+  boutonStatistiques.addEventListener("click", () => {
+    if (selection === STATISTIQUES) return choisir(avantStatistiques === OPTIONS ? "aujourdhui" : avantStatistiques);
+    avantStatistiques = selection;
+    choisir(STATISTIQUES);
+  });
+}
+
 // Options : une vue de cet onglet (le sommaire remplace l'arbre).
 document.getElementById("options")?.addEventListener("click", () => choisir(OPTIONS));
 
@@ -5554,7 +5598,8 @@ definirActionsRendezVous({
 });
 installerCroquis(arbre, contenu);
 definirOuvertureLiens((url) => void envoyer({ type: "ouvrirDansNavigateur", url }).catch(erreur));
-const premierChargement = charger();
+// Mode développement (choix de la base), retour à la version installée, base illisible : avant les données.
+const premierChargement = verifierModeBase().then(charger);
 premierChargement
   .then(afficherFicheDemandee)
   .then(ouvrirRegleDemandee)

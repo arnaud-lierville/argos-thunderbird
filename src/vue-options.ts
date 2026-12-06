@@ -4,6 +4,7 @@
 // l'arbre. options.html (entrée « Options » du gestionnaire des modules) ne fait que renvoyer ici.
 
 import { installerOptionsAgendas } from "./vue-agenda";
+import { installerOptionsStockage } from "./vue-statistiques";
 import { envoyer, type CompteArgos, type BilanImport, type InfosMiseAJour, type Reglages, type VerificationMiseAJour } from "./messages";
 import { exporter, importerFichier, nomHorodate, telecharger } from "./sauvegarde";
 import { alerte, confirmer } from "./ui";
@@ -37,6 +38,8 @@ export interface ActionsOptions {
   premiersPas(): void;
   /** « Quoi de neuf dans cette version ». */
   nouveautes(): void;
+  /** Vue « Statistiques ». */
+  statistiques(): void;
   /** Agendas ajoutés, modifiés ou supprimés (entrée « Agenda » de l'arbre, Aujourd'hui). */
   agendasChanges(agendas: AgendaAffiche[]): void;
   /** Après un import ou une restauration : l'onglet relit ses données. */
@@ -117,6 +120,7 @@ export function afficherOptions(zoneSommaire: HTMLElement, zoneContenu: HTMLElem
   // Site de présentation : l'adresse est celle du manifest (homepage_url).
   document.getElementById("voir-nouveautes")?.addEventListener("click", () => actions.nouveautes());
   installerOptionsAgendas(actions.agendasChanges);
+  installerOptionsStockage({ statistiques: actions.statistiques, confirmer: (m, t) => confirmer(m, { titre: t, ok: "Continuer" }) });
   document.getElementById("site-argos")?.addEventListener("click", () => {
     const url = messenger.runtime.getManifest().homepage_url as string | undefined;
     if (url) void envoyer({ type: "ouvrirDansNavigateur", url });
