@@ -20,7 +20,31 @@
 
 <h1>Nouveautés</h1>
 <p>Les versions « rc » sont des versions de test, diffusées avant la version finale correspondante.</p>
-<div class="journal"><h2>[1.1.0-rc.1] — 2026-12-05 (manifest 1.0.99.1)</h2>
+<div class="journal"><h2>[1.2.0-rc.1] — 2026-12-06 (manifest 1.1.99.1)</h2>
+<h3>En bref</h3>
+<ul>
+<li><strong>Agendas Google</strong> : vos agendas, en lecture seule, dans Aujourd'hui et dans une vue « Agenda » par mois, semaine ou jour.</li>
+<li><strong>Rendez-vous dans les dossiers</strong> : rattachez un événement (ou toute sa série) à un dossier ; Argos propose le bon d'après les invités.</li>
+</ul>
+<h3>Ajouté</h3>
+<ul>
+<li><strong>Agendas Google en lecture seule</strong> (Options → Agendas) : collez l'« adresse secrète au format iCal » d'un agenda (ou l'adresse publique d'un agenda partagé), avec un nom et une couleur. Aujourd'hui montre les événements du jour et du lendemain. La vue « Agenda » de l'arbre les présente par <strong>mois</strong> (par défaut), <strong>semaine</strong>, <strong>jour</strong> ou en <strong>liste</strong> ; samedi et dimanche masqués par défaut (case « Week-end ») ; avec plusieurs agendas, un clic sur le nom de l'un d'eux le masque ou le remontre (dans la vue et dans Aujourd'hui) ; ← → et T (aujourd'hui) au clavier ; un clic sur un événement le détaille (lieu, organisateur, invités, description). Argos ne peut rien modifier dans Google Agenda.</li>
+<li><strong>Rendez-vous rattachés aux dossiers</strong> : dans le détail d'un événement, « Classer dans … » (suggestions d'après les invités et l'organisateur, l'établissement ou le nom du dossier dans le titre ou le lieu) ou « Rattacher à un dossier… » ; pour un événement qui se répète, ce rendez-vous seul ou toute la série. Un événement rattaché porte l'icône de son domaine dans le calendrier, un événement à classer est entouré de pointillés. Nouvelle section <strong>Rendez-vous</strong> dans la fiche (à venir, passés ; « → champ date » reporte la date dans un champ du dossier, utile pour PPCR). Un rendez-vous supprimé ou annulé dans Google Agenda reste dans son dossier, barré, sous « Supprimés de l'agenda », et Aujourd'hui le signale (« Garder dans le dossier » ou « × ») ; Argos distingue ce cas d'un rendez-vous simplement trop ancien (« copie »), d'un agenda retiré ou d'un agenda masqué dans Options.</li>
+</ul>
+<h3>Corrigé</h3>
+<ul>
+<li>« Quoi de neuf » ne s'ouvrait pas toujours après une mise à jour (Thunderbird qui démarre, onglet pas encore prêt) : il s'ouvre maintenant dès que la fenêtre est là, ou à la prochaine ouverture d'Argos.</li>
+</ul>
+<h3>Confidentialité</h3>
+<ul>
+<li>Nouvelle connexion, <strong>seulement si vous ajoutez un agenda</strong> : lecture de l'agenda sur calendar.google.com (au plus toutes les 30 minutes), qui révèle à Google votre adresse IP et l'heure de lecture. Permission facultative « lire calendar.google.com », demandée au premier agenda, rendue à la suppression du dernier. L'adresse secrète reste sur l'ordinateur : ni dans les sauvegardes exportées, ni dans les copies téléchargées ; un import la garde.</li>
+</ul>
+<h3>Données</h3>
+<ul>
+<li>Nouveaux réglages propres à l'ordinateur (hors sauvegardes) : <code>agendas</code> (nom, couleur, adresse) et <code>agendaCache</code> (dernière lecture : 60 jours avant à 180 jours après). Format inchangé (2).</li>
+<li>Rendez-vous rattachés : gardés dans le dossier (titre, dates, lieu, nom de l'agenda), <strong>inclus dans les sauvegardes</strong> comme les notes ; jamais l'adresse de l'agenda.</li>
+</ul>
+<h2>[1.1.0-rc.1] — 2026-12-05 (manifest 1.0.99.1)</h2>
 <p>Version de test de la 1.1 : classer plus vite et plus juste, détacher un mail hors sujet, annuler une action. Format des données inchangé (2).</p>
 <h3>En bref</h3>
 <ul>
