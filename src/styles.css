@@ -747,3 +747,9 @@ div.accueil-modele { cursor: default; }
 .rdv-quand { width: 15em; }
 .badge-rdv { flex: none; padding: 0 6px; border-radius: var(--rayon-pilule); background: var(--surface-2); color: var(--gris); font-size: 12px; }
 .rdv-passes summary { margin: 10px 0 4px; color: var(--gris); cursor: pointer; }
+.rdv-ligne.supprime .evt-titre { text-decoration: line-through; color: var(--gris); }
+.badge-rdv.supprime { background: var(--danger-fond); color: var(--danger); }
+.rdv-titre-supprimes { color: var(--danger); }
+.rdv-supprimes { margin: 6px 0 0; padding-left: 18px; }
+.rdv-supprimes li { margin: 2px 0; }
+.rdv-supprimes s { color: var(--gris); }

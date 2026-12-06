@@ -38,7 +38,7 @@ import {
   type AgendaAffiche,
 } from "./messages";
 import { toast } from "./toast";
-import { afficherVueAgenda, blocAgendaAujourdhui, definirActionsRendezVous, remplirRendezVousFiche } from "./vue-agenda";
+import { afficherVueAgenda, blocAgendaAujourdhui, definirActionsRendezVous, encartRendezVousSupprimes, remplirRendezVousFiche } from "./vue-agenda";
 import journalArgos from "../CHANGELOG.md?raw";
 import { notesDepuis, versionLisible } from "./nouveautes";
 import { exporter, nomHorodate, telecharger } from "./sauvegarde";
@@ -1406,6 +1406,7 @@ async function dessinerContenu(): Promise<void> {
       ...(vue.rappelSauvegarde ? [rappelSauvegarde(vue.rappelSauvegarde.derniere)] : []),
       infoAClasser(),
       ...vue.reglesEnPause.map(encartPause),
+      ...(vue.rendezVousSupprimes.length ? [encartRendezVousSupprimes(vue.rendezVousSupprimes, () => void afficherContenu().catch(erreur))] : []),
       ...(vue.classeesParRegle.length ? [encartRegles(vue.classeesParRegle)] : []),
       ...barreComptes(() => void afficherContenu().catch(erreur)),
       ...(agendas.some((a) => !a.masque) ? [blocAgendaAujourdhui(() => choisir(AGENDA), () => void afficherContenu().catch(erreur))] : []),

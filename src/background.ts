@@ -46,6 +46,8 @@ import type {
   AgendaAffiche,
   VueAgenda,
   RendezVousDuDossier,
+  RendezVousSupprime,
+  StatutRendezVous,
   BilanDetachement,
   ResultatAnnulation,
   Detachement,
@@ -403,6 +405,7 @@ async function vueAujourdhui(): Promise<VueAujourdhui> {
     delaiEcheanceJours: reglages.delaiEcheanceJours,
     rappelSauvegarde: (await rappelSauvegarde(reglages, tous.length)) ?? undefined,
     classeesParRegle: await classeesAujourdhui(),
+    rendezVousSupprimes: await rendezVousSupprimes().catch(() => []),
   };
 }
 
@@ -2958,6 +2961,9 @@ async function traiter(req: Requete, sender: { tab?: { id: number } }): Promise<
     case "rendezVousDuDossier":
       return rendezVousDuDossier(req.dossierId);
 
+    case "garderRendezVousSupprimes":
+      return garderRendezVousSupprimes(req.rdv);
+
     case "annuler": {
       const a = annulations.get(req.jeton);
       annulations.delete(req.jeton);
@@ -3534,6 +3540,7 @@ async function rattacherRendezVous(dossierId: string, cle: string, serie: boolea
       fin: e.fin,
       journee: e.journee,
       ...(e.lieu ? { lieu: e.lieu } : {}),
+      ...(agenda ? { agendaId: agenda.id } : {}),
       agendaNom: agenda?.nom ?? "",
       ajouteLe: new Date().toISOString(),
     },
@@ -3552,6 +3559,56 @@ async function retirerRendezVous(dossierId: string, uid: string, cle?: string): 
 }
 
 /**
+ * Un rendez-vous rattaché que l'agenda ne donne plus : supprimé (ou annulé) chez Google, hors de la
+ * période lue, ou agenda qui n'est plus lu. « Supprimé » seulement si l'agenda a été bien relu depuis
+ * le rattachement et que sa date est dans la période que couvre cette lecture.
+ */
+function statutAbsent(r: RendezVousLie, agendas: AgendaReglage[], cache: CacheAgendas): StatutRendezVous {
+  const a = agendas.find((x) => (r.agendaId ? x.id === r.agendaId : x.nom === r.agendaNom));
+  if (!a || a.masque) return "agenda-absent";
+  const c = cache[a.id];
+  if (!c?.lu || c.lu <= r.ajouteLe) return "hors-periode";
+  const lu = new Date(c.lu).getTime();
+  const debutPeriode = new Date(lu - AGENDA_JOURS_AVANT * JOUR_MS).toISOString();
+  const finPeriode = new Date(lu + AGENDA_JOURS_APRES * JOUR_MS).toISOString();
+  const fin = r.journee ? `${r.fin}T00:00:00.000Z` : r.fin;
+  const debut = r.journee ? `${r.debut}T00:00:00.000Z` : r.debut;
+  return fin > debutPeriode && debut < finPeriode ? "supprime" : "hors-periode";
+}
+
+/** Rendez-vous de dossiers supprimés de l'agenda, pour Aujourd'hui (sans relire Google). */
+async function rendezVousSupprimes(): Promise<RendezVousSupprime[]> {
+  const avec = await dossiersAvecRendezVous();
+  if (!avec.length) return [];
+  const agendas = await lireAgendasReglage();
+  const cache = await lireCacheAgendas();
+  const copies = await evenementsEnCopie();
+  const depuis = new Date(Date.now() - 7 * JOUR_MS).toISOString();
+  const res: RendezVousSupprime[] = [];
+  for (const { d } of avec) {
+    for (const r of d.rendezVous!) {
+      if (r.suppressionVue) continue;
+      const finIso = r.journee ? `${r.fin}T00:00:00.000Z` : r.fin;
+      if (finIso < depuis) continue; // ancien : la fiche suffit
+      if (copies.some((x) => designe(r, x.e))) continue;
+      if (statutAbsent(r, agendas, cache) !== "supprime") continue;
+      res.push({ dossierId: d.id, dossier: d.nom, uid: r.uid, ...(r.cle ? { cle: r.cle } : {}), titre: r.titre, debut: r.debut, journee: r.journee });
+    }
+  }
+  return res.sort((a, b) => a.debut.localeCompare(b.debut));
+}
+
+async function garderRendezVousSupprimes(liste: { dossierId: string; uid: string; cle?: string }[]): Promise<void> {
+  for (const x of liste) {
+    const d = await get("dossiers", x.dossierId);
+    const r = d?.rendezVous?.find((y) => y.uid === x.uid && (y.cle ?? "") === (x.cle ?? ""));
+    if (!d || !r) continue;
+    r.suppressionVue = true;
+    await put("dossiers", d);
+  }
+}
+
+/**
  * Rendez-vous d'un dossier, d'après l'agenda quand il les donne encore, sinon la copie gardée.
  * Une série : sa prochaine occurrence et la dernière passée (pas toutes les semaines).
  */
@@ -3560,6 +3617,8 @@ async function rendezVousDuDossier(dossierId: string): Promise<RendezVousDuDossi
   if (!d?.rendezVous?.length) return [];
   await rafraichirAgendas(false).catch(() => {});
   const copies = await evenementsEnCopie();
+  const agendas = await lireAgendasReglage();
+  const cache = await lireCacheAgendas();
   const maintenant = new Date().toISOString();
   const passe = (e: EvenementAgenda) => (e.journee ? `${e.fin}T00:00` <= maintenant.slice(0, 10) + "T00:00" : e.fin <= maintenant);
   const res: RendezVousDuDossier[] = [];
@@ -3568,18 +3627,19 @@ async function rendezVousDuDossier(dossierId: string): Promise<RendezVousDuDossi
     const avecAgenda = (x: (typeof copies)[number]) => (x.agenda ? { agenda: { nom: x.agenda.nom, couleur: x.agenda.couleur } } : {});
     if (!trouves.length) {
       const e: EvenementAgenda = { agendaId: "", cle: r.cle ?? r.uid, uid: r.uid, debut: r.debut, fin: r.fin, journee: r.journee, titre: r.titre, ...(r.lieu ? { lieu: r.lieu } : {}) };
-      res.push({ evenement: e, serie: !r.cle, copie: true, agenda: r.agendaNom ? { nom: r.agendaNom, couleur: "" } : undefined });
+      const couleur = agendas.find((a) => a.id === r.agendaId)?.couleur ?? "";
+      res.push({ evenement: e, serie: !r.cle, statut: statutAbsent(r, agendas, cache), agenda: r.agendaNom ? { nom: r.agendaNom, couleur } : undefined });
       continue;
     }
     if (r.cle) {
-      res.push({ evenement: trouves[0].e, serie: false, copie: false, ...avecAgenda(trouves[0]) });
+      res.push({ evenement: trouves[0].e, serie: false, statut: "agenda", ...avecAgenda(trouves[0]) });
       continue;
     }
     const tries = trouves.sort((a, b) => a.e.debut.localeCompare(b.e.debut));
     const prochaine = tries.find((x) => !passe(x.e));
     const derniere = [...tries].reverse().find((x) => passe(x.e));
     for (const x of [derniere, prochaine]) {
-      if (x) res.push({ evenement: x.e, serie: true, occurrences: tries.length, copie: false, ...avecAgenda(x) });
+      if (x) res.push({ evenement: x.e, serie: true, occurrences: tries.length, statut: "agenda", ...avecAgenda(x) });
     }
   }
   return res.sort((a, b) => a.evenement.debut.localeCompare(b.evenement.debut));

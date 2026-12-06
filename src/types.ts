@@ -97,8 +97,12 @@ export interface RendezVousLie {
   fin: string;
   journee: boolean;
   lieu?: string;
+  /** Agenda d'où il vient (absent avant le 06/12/2026 : retrouvé par son nom). */
+  agendaId?: string;
   agendaNom: string;
   ajouteLe: string;
+  /** Supprimé de l'agenda, signalé dans Aujourd'hui, et l'encart a été fermé (« Garder »). */
+  suppressionVue?: boolean;
 }
 
 /** Une conversation = un fil de mails, repéré par ses Message-ID. */

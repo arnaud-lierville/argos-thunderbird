@@ -3,7 +3,16 @@
 // toujours affiché en texte, jamais en HTML.
 
 import { ORIGINE_GOOGLE_AGENDA, jourDe, joursCouverts, type EvenementAgenda } from "./agenda-commun";
-import { envoyer, type AgendaAffiche, type LienRendezVous, type RendezVousDuDossier, type SuggestionAffichee, type VueAgenda } from "./messages";
+import {
+  envoyer,
+  type AgendaAffiche,
+  type LienRendezVous,
+  type RendezVousDuDossier,
+  type RendezVousSupprime,
+  type StatutRendezVous,
+  type SuggestionAffichee,
+  type VueAgenda,
+} from "./messages";
 import { marqueDomaine } from "./icones-domaines";
 import { PALETTE } from "./modeles";
 import { marquerCroquis } from "./croquis";
@@ -850,10 +859,17 @@ export function remplirRendezVousFiche(
       b.addEventListener("click", () => ouvrirDetail(e, r.agenda));
       li.append(b);
       if (r.serie) li.append(el("span", "badge-rdv", r.occurrences ? `série · ${r.occurrences} dans l'agenda` : "série"));
-      if (r.copie) {
-        const c = el("span", "badge-rdv", "copie");
-        c.title = "L'agenda ne donne plus ce rendez-vous (période passée ou agenda retiré) : copie gardée au rattachement.";
+      const BADGES: Record<Exclude<StatutRendezVous, "agenda">, [string, string]> = {
+        supprime: ["Supprimé de l'agenda", "Ce rendez-vous n'est plus dans l'agenda Google : supprimé ou annulé. Argos garde sa trace ; « × » le retire du dossier."],
+        "hors-periode": ["copie", `Hors de la période lue (${GARDE_AVANT} jours avant à ${GARDE_APRES} jours après aujourd'hui) : copie gardée au rattachement.`],
+        "agenda-absent": ["agenda retiré", "Son agenda n'est plus lu (retiré ou masqué dans Options → Agendas) : copie gardée au rattachement."],
+      };
+      if (r.statut !== "agenda") {
+        const [texte, aide] = BADGES[r.statut];
+        const c = el("span", r.statut === "supprime" ? "badge-rdv supprime" : "badge-rdv", texte);
+        c.title = aide;
         li.append(c);
+        if (r.statut === "supprime") li.classList.add("supprime");
       }
       for (const champ of options.champsDate) {
         const rep = el("button", "lien petit", `→ ${champ.label}`);
@@ -874,11 +890,18 @@ export function remplirRendezVousFiche(
       li.append(retirer);
       return li;
     };
-    const aVenir = liste.filter((r) => !passe(r.evenement));
-    const passes = liste.filter((r) => passe(r.evenement)).reverse();
+    const supprimes = liste.filter((r) => r.statut === "supprime");
+    const presents = liste.filter((r) => r.statut !== "supprime");
+    const aVenir = presents.filter((r) => !passe(r.evenement));
+    const passes = presents.filter((r) => passe(r.evenement)).reverse();
     const ulVenir = el("ul", "evenements rdv-liste");
     ulVenir.append(...aVenir.map(ligne));
     const blocs: HTMLElement[] = [el("h3", "", `À venir (${aVenir.length})`), aVenir.length ? ulVenir : el("p", "vide", "Rien à venir.")];
+    if (supprimes.length) {
+      const ul = el("ul", "evenements rdv-liste");
+      ul.append(...supprimes.map(ligne));
+      blocs.push(el("h3", "rdv-titre-supprimes", `Supprimés de l'agenda (${supprimes.length})`), ul);
+    }
     if (passes.length) {
       const d = el("details", "rdv-passes");
       d.append(el("summary", "", `Passés (${passes.length})`));
@@ -893,4 +916,45 @@ export function remplirRendezVousFiche(
     console.error("Argos : rendez-vous du dossier", e);
     corps.replaceChildren(el("p", "conv-erreur", "Rendez-vous illisibles : voir la console."));
   });
+}
+
+/** Encart d'Aujourd'hui : rendez-vous de dossiers supprimés de l'agenda Google. */
+export function encartRendezVousSupprimes(liste: RendezVousSupprime[], apres: () => void): HTMLElement {
+  const zone = el("div", "encart-apprentissage alerte encart-rdv");
+  const texte = el("div");
+  const n = liste.length;
+  texte.append(
+    el("strong", "", n === 1 ? "Un rendez-vous d'un dossier a été supprimé de l'agenda." : `${n} rendez-vous de dossiers ont été supprimés de l'agenda.`),
+    el("p", "aide", "Supprimés ou annulés dans Google Agenda. Gardez-les dans leur dossier comme trace, ou retirez-les."),
+  );
+  const ul = el("ul", "rdv-supprimes");
+  for (const r of liste) {
+    const li = el("li");
+    const ouvrir = el("button", "lien", r.dossier);
+    ouvrir.type = "button";
+    ouvrir.title = "Ouvrir la fiche du dossier";
+    ouvrir.addEventListener("click", () => actionsRdv?.ouvrirDossier(r.dossierId));
+    const retirer = el("button", "retirer", "×");
+    retirer.type = "button";
+    retirer.title = "Retirer ce rendez-vous du dossier";
+    retirer.setAttribute("aria-label", retirer.title);
+    retirer.addEventListener("click", async () => {
+      await envoyer({ type: "retirerRendezVous", dossierId: r.dossierId, uid: r.uid, ...(r.cle ? { cle: r.cle } : {}) });
+      actionsRdv?.annoncer(`« ${r.titre} » retiré de « ${r.dossier} ».`);
+      apres();
+    });
+    li.append(el("s", "", r.titre), document.createTextNode(` — ${dateCourte({ debut: r.debut, journee: r.journee } as EvenementAgenda)} — `), ouvrir, retirer);
+    ul.append(li);
+  }
+  texte.append(ul);
+  const garder = el("button", "secondaire petit", n === 1 ? "Garder dans le dossier" : "Les garder dans leurs dossiers");
+  garder.type = "button";
+  garder.addEventListener("click", async () => {
+    await envoyer({ type: "garderRendezVousSupprimes", rdv: liste.map((r) => ({ dossierId: r.dossierId, uid: r.uid, ...(r.cle ? { cle: r.cle } : {}) })) });
+    apres();
+  });
+  const boutons = el("div", "boutons");
+  boutons.append(garder);
+  zone.append(texte, boutons);
+  return zone;
 }

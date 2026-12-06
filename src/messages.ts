@@ -111,6 +111,8 @@ export type Requete =
   | { type: "rattacherRendezVous"; dossierId: string; cle: string; serie: boolean }
   | { type: "retirerRendezVous"; dossierId: string; uid: string; cle?: string }
   | { type: "rendezVousDuDossier"; dossierId: string }
+  /** Encart d'Aujourd'hui : garder ces rendez-vous supprimés de l'agenda dans leur dossier, sans plus les signaler. */
+  | { type: "garderRendezVousSupprimes"; rdv: { dossierId: string; uid: string; cle?: string }[] }
   /** Toast « Annuler » : défait l'action dont la réponse portait ce jeton (une fois, quelques minutes). */
   | { type: "annuler"; jeton: string }
   /** Retire ces mails de leur conversation ; ils n'y reviennent pas. */
@@ -408,6 +410,8 @@ export interface VueAujourdhui {
   classeesParRegle: { conversationId: string; sujet: string; dossierId: string; regle: string }[];
   /** Règles mises en pause par Argos après des corrections (encart pas encore fermé). */
   reglesEnPause: { id: string; nom: string; corrections: number; le: string }[];
+  /** Rendez-vous de dossiers supprimés de l'agenda (à venir ou des 7 derniers jours), pas encore vus. */
+  rendezVousSupprimes: RendezVousSupprime[];
 }
 
 /** Un compte de Thunderbird vu par Argos. */
@@ -613,8 +617,25 @@ export interface RendezVousDuDossier {
   serie: boolean;
   occurrences?: number;
   agenda?: { nom: string; couleur: string };
-  /** L'agenda ne le donne plus : copie gardée au rattachement. */
-  copie: boolean;
+  /**
+   * agenda : lu dans l'agenda ; sinon copie gardée au rattachement, parce qu'il a été supprimé ou annulé
+   * chez Google (supprime), qu'il est hors de la période lue (hors-periode), ou que son agenda n'est
+   * plus lu (agenda-absent : retiré ou masqué dans Options).
+   */
+  statut: StatutRendezVous;
+}
+
+export type StatutRendezVous = "agenda" | "supprime" | "hors-periode" | "agenda-absent";
+
+/** Rendez-vous d'un dossier supprimé de l'agenda : encart d'Aujourd'hui (jusqu'à « Garder » ou « × »). */
+export interface RendezVousSupprime {
+  dossierId: string;
+  dossier: string;
+  uid: string;
+  cle?: string;
+  titre: string;
+  debut: string;
+  journee: boolean;
 }
 
 /** Réponse de changerEtat, deplacer, detacher : de quoi annuler, et la conversation concernée. */
