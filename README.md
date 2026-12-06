@@ -35,7 +35,7 @@ Tout reste dans Thunderbird. Seules connexions, en lecture seule : l'Annuaire de
 
 ## Un problème, une idée ?
 
-Dans Argos : **Options → Un problème, une idée ?** Le diagnostic proposé (versions, système ; jamais de mails ni de noms) aide à reproduire. Avec un compte GitHub : [ouvrir un ticket](https://github.com/arnaud-lierville/argos-thunderbird/issues/new/choose). Sinon, par mail : arnaud.lierville@gmail.com.
+Dans Argos : **Options → Un problème, une idée ?** Le diagnostic proposé (versions, système ; jamais de mails ni de noms) aide à reproduire. Avec un compte GitHub : [ouvrir un ticket](https://github.com/arnaud-lierville/argos-thunderbird/issues/new/choose). Sinon, par mail : argos.feedback@proton.me.
 
 ## Licence
 

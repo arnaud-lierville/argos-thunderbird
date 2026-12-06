@@ -108,7 +108,7 @@ ${capture("dossier", "La fiche d'un dossier : champs, notes, conversations, docu
 ${capture("domaine", "La page d'un domaine : ses dossiers et ce qui reste à traiter")}
 <section class="pour-qui">
   <h2>Un problème, une idée ?</h2>
-  <p>Dans Argos : <strong>Options → Un problème, une idée ?</strong> Avec un compte GitHub, un ticket s'ouvre pré-rempli (<a href="https://github.com/arnaud-lierville/argos-thunderbird/issues">tickets</a>) ; sinon, écrivez à <a href="mailto:arnaud.lierville@gmail.com">arnaud.lierville@gmail.com</a> en joignant le diagnostic proposé par Argos.</p>
+  <p>Dans Argos : <strong>Options → Un problème, une idée ?</strong> Avec un compte GitHub, un ticket s'ouvre pré-rempli (<a href="https://github.com/arnaud-lierville/argos-thunderbird/issues">tickets</a>) ; sinon, écrivez à <a href="mailto:argos.feedback@proton.me">argos.feedback@proton.me</a> en joignant le diagnostic proposé par Argos.</p>
 </section>
 <section class="pour-qui">
   <h2>Pour qui ?</h2>
