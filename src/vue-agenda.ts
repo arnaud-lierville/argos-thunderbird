@@ -723,6 +723,24 @@ export async function afficherVueAgenda(
     });
     we.append(cb, " Week-end");
     barre.append(we);
+    // Week-end masqué : ce qu'il contient ne doit pas passer inaperçu.
+    if (!avecWeekend()) {
+      const v = filtrer(vue);
+      const dans = new Set(Array.from({ length: per.jours }, (_, i) => jourLocal(i, dateDe(per.debut))).filter(estWeekend));
+      const n =
+        v.evenements.filter((e) => joursCouverts(e).some((j) => dans.has(j))).length +
+        v.taches.filter((t) => dans.has(t.tache.echeance ?? "")).length;
+      if (n) {
+        const voir = el("button", "lien agenda-weekend", `${n} élément${n > 1 ? "s" : ""} ${mode === "semaine" ? "ce week-end" : "le week-end"}`);
+        voir.type = "button";
+        voir.title = "Rendez-vous ou tâches le samedi ou le dimanche : afficher le week-end";
+        voir.addEventListener("click", () => {
+          localStorage.setItem(CLE_WEEKEND, "oui");
+          actions.redessiner();
+        });
+        barre.append(voir);
+      }
+    }
   }
   if (vue.agendas.length) barre.append(bouton("Relire", "Relire les agendas chez Google maintenant", () => void afficherVueAgenda(zone, actions, true)));
   barre.append(
