@@ -8,6 +8,8 @@ Rubriques : **Ajouté**, **Modifié**, **Corrigé**, **Retiré**, **Données** (
 
 ## [Non publié]
 
+## [1.2.0-rc.1] — 2026-12-06 (manifest 1.1.99.1)
+
 ### En bref
 - [calendrier] **Agendas Google** : vos agendas, en lecture seule, dans Aujourd'hui et dans une vue « Agenda » par mois, semaine ou jour.
 - [dossier] **Rendez-vous dans les dossiers** : rattachez un événement (ou toute sa série) à un dossier ; Argos propose le bon d'après les invités.
