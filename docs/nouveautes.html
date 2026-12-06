@@ -20,7 +20,28 @@
 
 <h1>Nouveautés</h1>
 <p>Les versions « rc » sont des versions de test, diffusées avant la version finale correspondante.</p>
-<div class="journal"><h2>[1.2.0-rc.1] — 2026-12-06 (manifest 1.1.99.1)</h2>
+<div class="journal"><h2>[1.3.0-rc.1] — 2026-12-06 (manifest 1.2.99.1)</h2>
+<h3>En bref</h3>
+<ul>
+<li><strong>Tâches</strong> : une liste de choses à faire dans chaque dossier, avec une échéance si besoin.</li>
+<li><strong>Dans Aujourd'hui</strong> : les tâches du jour et celles en retard, à cocher sur place.</li>
+<li><strong>Dans le calendrier</strong> : chaque tâche à sa date ; « + tâche » prépare un rendez-vous la veille.</li>
+<li><strong>Vers Google Agenda</strong> : une tâche s'y ajoute en un clic, ou toutes par un fichier .ics.</li>
+</ul>
+<h3>Ajouté</h3>
+<ul>
+<li><strong>Tâches des dossiers</strong> : section « Tâches » de la fiche (après les notes) ; texte, échéance facultative, case « faite » (les faites se replient), modifiables sur place. Aujourd'hui montre les tâches du jour et en retard ; le calendrier les place à leur date (case à cocher, un clic sur le texte ouvre le dossier). Bandeau d'un mail rattaché : « Tâche… » (dans un dossier du mail, avec un lien pour rouvrir le mail). Détail d'un rendez-vous rattaché : « + tâche » crée « Préparer : … » pour la veille. L'entrée « Agenda » de l'arbre apparaît aussi sans agenda Google, dès qu'une tâche a une échéance ; dans la vue, une puce « Tâches » les masque ou les remontre, comme celles des agendas. Week-end masqué : « N éléments ce week-end » signale les rendez-vous et tâches du samedi ou du dimanche, un clic l'affiche.</li>
+<li><strong>Exporter les tâches</strong> (des copies : rien n'est mis à jour ensuite) : bouton « Ajouter à Google Agenda » d'une tâche (page de création de Google, pré-remplie, ouverte dans le navigateur : vous vérifiez et enregistrez chez Google) ; fichier <code>.ics</code> des tâches à échéance d'un dossier (fiche) ou de tous (vue Agenda, « Tâches (.ics) »), à importer dans Google Agenda (de préférence un agenda dédié) ou Thunderbird.</li>
+</ul>
+<h3>Confidentialité</h3>
+<ul>
+<li>« Ajouter à Google Agenda » envoie à Google, <strong>seulement quand vous cliquez</strong>, le texte de la tâche, sa date et le nom du dossier (dans l'adresse de la page ouverte dans votre navigateur, avec le compte Google qui y est connecté). Le fichier <code>.ics</code> ne sort pas de l'ordinateur sans vous. Aucune permission en plus.</li>
+</ul>
+<h3>Données</h3>
+<ul>
+<li>Tâches gardées dans leur dossier (<code>Dossier.taches</code>), <strong>incluses dans les sauvegardes</strong>. Supprimer un dossier supprime ses tâches. Format inchangé (2).</li>
+</ul>
+<h2>[1.2.0-rc.1] — 2026-12-06 (manifest 1.1.99.1)</h2>
 <h3>En bref</h3>
 <ul>
 <li><strong>Agendas Google</strong> : vos agendas, en lecture seule, dans Aujourd'hui et dans une vue « Agenda » par mois, semaine ou jour.</li>
