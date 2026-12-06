@@ -8,10 +8,16 @@ Rubriques : **Ajouté**, **Modifié**, **Corrigé**, **Retiré**, **Données** (
 
 ## [Non publié]
 
+## [1.4.0-rc.1] — 2026-12-06 (manifest 1.3.99.1)
+
+### En bref
+- [statistiques] **Statistiques** : vos dossiers, votre activité des 12 dernières semaines et vos délais de réponse, d'un clic en haut de l'onglet.
+- [archive] **Stockage** : ce qu'Argos occupe dans Thunderbird, et un peu de ménage (Options → Données).
+- [telecharger] **Reprendre une sauvegarde** : dès les premiers pas, après une réinstallation ou sur un autre ordinateur.
+
 ### Ajouté
 - Options → Données → **Stockage** : place occupée par Argos dans Thunderbird, détail par type de données (éléments, taille approchée), réglages les plus lourds, copies automatiques, date du premier lancement, de la dernière sauvegarde et de la liste des établissements. Ménage, chaque fois avec confirmation : vider la copie des agendas Google (relue ensuite), supprimer les copies automatiques sauf la plus récente, oublier les mails écartés et les suggestions refusées « pas pour ce fil ».
 - Vue **Statistiques** (bouton « Statistiques » en haut de l'onglet, entre Actualiser et Options ; un second clic ramène à la vue d'avant ; aussi depuis la carte Stockage) : dossiers et conversations par état, tâches, rendez-vous rattachés, personnes ; tableau par domaine ; activité des 12 dernières semaines (conversations classées, passées à Fait, tâches faites), avec les chiffres en tableau ; classement (à la main / par règle, suggestions suivies, corrections, règles) ; délai de réponse médian et plus longues attentes en cours.
-
 - Premiers pas : « Vous avez déjà utilisé Argos ? Importer une sauvegarde… » dès la première étape (réinstallation, autre ordinateur) ; les premiers pas sont alors passés. Le paragraphe « Vos données » cite aussi les agendas Google.
 - Si la base d'Argos ne peut plus être ouverte (structure modifiée par une version plus récente) : message clair, et moyen de l'effacer pour importer une sauvegarde.
 
