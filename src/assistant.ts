@@ -65,7 +65,11 @@ export async function completer(cle: string, modele: string, messages: MessageAs
   const r = (await appeler("/v1/chat/completions", cle, { model: modele, messages, temperature: 0.2, stream: false })) as {
     choices?: { message?: { content?: string | null } }[];
   };
-  const texte = r.choices?.[0]?.message?.content?.trim();
+  // Certains modèles entourent tout de même leur réponse d'un bloc « ```markdown … ``` » : on le retire.
+  const texte = r.choices?.[0]?.message?.content
+    ?.trim()
+    .replace(/^```[a-z]*[ \t]*\r?\n([\s\S]*?)\r?\n?```$/i, "$1")
+    .trim();
   if (!texte) throw new Error("Albert n'a rien répondu.");
   return texte;
 }

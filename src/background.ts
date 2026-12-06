@@ -3904,6 +3904,7 @@ const CONSIGNE_RAPPORT_DOSSIER = [
   "Rédige en français le rapport d'activité du dossier décrit ci-dessous, en Markdown, sobre et factuel, avec ces parties :",
   "## En bref (3 lignes au plus), ## Chronologie (faits marquants datés, du plus ancien au plus récent), ## En cours (ce qui attend une action ou une réponse), ## Prochaines étapes (suggestions, signalées comme telles).",
   "Appuie-toi uniquement sur les éléments fournis : n'invente ni fait, ni date, ni nom. Si une information manque, dis-le. Pas de formule d'introduction ni de conclusion.",
+  "Réponds directement avec le texte Markdown, sans l'entourer d'un bloc de code (pas de ```).",
 ].join("\n");
 
 function dateFr(iso: string): string {
