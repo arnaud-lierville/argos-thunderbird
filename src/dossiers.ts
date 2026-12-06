@@ -1702,6 +1702,8 @@ function afficherFiche(d: Dossier, convs: LigneConversation[]): void {
       dessinerRapports();
     });
   rapport.addEventListener("click", nouveauRapport);
+  // Grille des tuiles (affichage « tuiles ») : créée plus bas, mise à jour quand une section change.
+  let grille: { element: HTMLElement; maj: () => void } | null = null;
   // Section « Rapports » : visible s'il y en a, ou si l'assistant sert pour ce domaine.
   let assistantDispo = false;
   let corpsRapports: HTMLElement | null = null;
@@ -1715,6 +1717,7 @@ function afficherFiche(d: Dossier, convs: LigneConversation[]): void {
   });
   const dessinerRapports = () => {
     sectionRapports.hidden = !d.rapports?.length && !assistantDispo;
+    grille?.maj();
     const h2 = sectionRapports.querySelector("h2");
     if (h2) h2.textContent = `Rapports (${d.rapports?.length ?? 0})`;
     if (!corpsRapports || !titreRapports) return;
@@ -1758,10 +1761,7 @@ function afficherFiche(d: Dossier, convs: LigneConversation[]): void {
     placeholder: "Notes libres sur le dossier (Markdown et formules LaTeX acceptés)…",
   });
 
-  contenu.replaceChildren(
-    entete,
-    champs,
-    ...(tousChamps.length ? [choixDesChamps(d, tousChamps)] : []),
+  const sections: HTMLElement[] = [
     sectionRepliable("notes", "Notes", false, (corps, titre) => {
       corps.append(notes.element);
       // Repliée, la section montre le début des notes (sans les marques Markdown).
@@ -1772,6 +1772,7 @@ function afficherFiche(d: Dossier, convs: LigneConversation[]): void {
       notes.surChangement(() => {
         majApercu();
         enregistrerBientot(`${d.id}:notes`, d.id, { notes: notes.lire() });
+        grille?.maj();
       });
     }),
     sectionRapports,
@@ -1780,6 +1781,7 @@ function afficherFiche(d: Dossier, convs: LigneConversation[]): void {
         // d est l'objet de `donnees` : la liste reste à jour pour l'arbre et le calendrier.
         if (liste.length) d.taches = liste;
         else delete d.taches;
+        grille?.maj();
       }),
     ),
     sectionRepliable("conversations", `Conversations (${convs.length})`, true, (corps, titre) => {
@@ -1809,6 +1811,67 @@ function afficherFiche(d: Dossier, convs: LigneConversation[]): void {
     sectionRepliable("interlocuteurs", "Interlocuteurs", false, (corps, titre) => remplirInterlocuteurs(d, corps, titre)),
     sectionRepliable("documents", "Documents", false, (corps, titre) => remplirDocuments(d.id, corps, titre)),
     sectionRepliable("liens", "Liens", false, (corps, titre) => remplirLiens(d.id, corps, titre)),
+  ];
+
+  // Affichage en tuiles (par défaut) : un résumé par section, la choisie s'ouvre sous la grille.
+  const tuiles = ficheEnTuiles();
+  const jour = aujourdhuiAAAAMMJJ();
+  const aFaire = () => (d.taches ?? []).filter((t) => !t.faiteLe);
+  const aTraiter = () => convs.filter((c) => c.etat === "a_traiter").length;
+  const pluriel = (n: number, mot: string) => `${n} ${mot}${n > 1 ? "s" : ""}`;
+  grille = tuiles
+    ? grilleTuiles(sections, [
+        { cle: "notes", titre: "Notes", icone: "crayon", resume: () => texteSansMarques(notes.lire()).split("\n").find((l) => l.trim()) ?? "Aucune note" },
+        {
+          cle: "rapports", titre: "Rapports", icone: "etincelles",
+          resume: () => (d.rapports?.length ? `${d.rapports.length} · dernier le ${jourCourt(d.rapports[0].le)}` : "Aucun rapport"),
+        },
+        {
+          cle: "taches", titre: "Tâches", icone: "coche",
+          resume: () => {
+            const l = aFaire();
+            const prochaine = l.map((t) => t.echeance).filter((e): e is string => !!e).sort()[0];
+            return l.length ? `${l.length} à faire${prochaine ? ` · échéance ${jourCourt(prochaine)}` : ""}` : "Rien à faire";
+          },
+          alerte: () => aFaire().some((t) => !!t.echeance && t.echeance <= jour),
+        },
+        {
+          cle: "conversations", titre: "Conversations", icone: "boite",
+          resume: () => {
+            if (!convs.length) return "Aucune conversation";
+            const n = aTraiter();
+            const dernier = convs.map((c) => c.conversation.dernierMail).sort().at(-1);
+            return `${convs.length}${n ? ` · ${n} à traiter` : ""}${dernier ? ` · dernier mail ${jourCourt(dernier)}` : ""}`;
+          },
+          alerte: () => aTraiter() > 0,
+        },
+        {
+          cle: "rendez-vous", titre: "Rendez-vous", icone: "calendrier",
+          resume: () => {
+            const prochain = (d.rendezVous ?? []).map((r) => r.debut).filter((x) => x.slice(0, 10) >= jour).sort()[0];
+            return prochain ? `Prochain : ${jourCourt(prochain)}` : d.rendezVous?.length ? pluriel(d.rendezVous.length, "rendez-vous passé") : "Aucun rendez-vous";
+          },
+        },
+        {
+          cle: "interlocuteurs", titre: "Interlocuteurs", icone: "personnes",
+          resume: () => {
+            const retirees = new Set(d.adressesRetirees ?? []);
+            const n = new Set(convs.flatMap((c) => (c.conversation.contacts ?? []).map((x) => x.email)).filter((e) => !retirees.has(e))).size;
+            return n ? pluriel(n, "personne") : "Les personnes des mails";
+          },
+        },
+        { cle: "documents", titre: "Documents", icone: "trombone", resume: () => "Pièces jointes des mails" },
+        { cle: "liens", titre: "Liens", icone: "lien", resume: () => "Liens cités dans les mails" },
+      ])
+    : null;
+
+  contenu.replaceChildren(
+    entete,
+    champs,
+    ...(tousChamps.length ? [choixDesChamps(d, tousChamps)] : []),
+    basculeAffichageFiche(() => void afficherContenu()),
+    ...(grille ? [grille.element] : []),
+    ...sections,
   );
 }
 
@@ -2039,6 +2102,110 @@ async function actualiser(bouton: HTMLButtonElement): Promise<void> {
 // ---------------------------------------------------------------------------
 
 const CLE_SECTIONS = "argos.sectionsFiche";
+/** Affichage de la fiche : « tuiles » (par défaut) ou « liste » (sections repliables les unes sous les autres). */
+const CLE_AFFICHAGE_FICHE = "argos.ficheAffichage";
+/** En tuiles : la section ouverte (une seule), gardée d'une fiche à l'autre. */
+const CLE_TUILE_FICHE = "argos.ficheTuile";
+
+function ficheEnTuiles(): boolean {
+  return localStorage.getItem(CLE_AFFICHAGE_FICHE) !== "liste";
+}
+
+/** Une tuile de la fiche : résumé d'une section, qui l'ouvre en grand sous la grille. */
+interface TuileFiche {
+  cle: string;
+  titre: string;
+  icone: NomIcone;
+  resume: () => string;
+  /** Quelque chose attend (à traiter, en retard) : tuile marquée. */
+  alerte?: () => boolean;
+}
+
+/**
+ * Grille des tuiles (affichage « tuiles » de la fiche). Les sections restent les mêmes éléments
+ * (`sectionRepliable`) : seule la choisie est montrée, ouverte, sous la grille. `maj` recalcule
+ * les résumés et suit les sections cachées (ex. Rapports sans assistant).
+ */
+function grilleTuiles(sections: HTMLElement[], tuiles: TuileFiche[]): { element: HTMLElement; maj: () => void } {
+  const grille = el("div", "tuiles-fiche");
+  grille.setAttribute("role", "group");
+  grille.setAttribute("aria-label", "Sections du dossier");
+  const parCle = new Map(sections.map((x) => [x.dataset.section ?? "", x as HTMLDetailsElement]));
+  const boutons = new Map<string, { b: HTMLButtonElement; resume: HTMLElement; t: TuileFiche }>();
+  for (const t of tuiles) {
+    if (!parCle.has(t.cle)) continue;
+    const b = el("button", "tuile-fiche");
+    b.type = "button";
+    const tete = el("span", "tuile-titre");
+    tete.append(icone(t.icone, 16), el("span", "", t.titre));
+    const resume = el("span", "tuile-resume");
+    b.append(tete, resume);
+    b.addEventListener("click", () => choisirTuile(localStorage.getItem(CLE_TUILE_FICHE) === t.cle ? null : t.cle));
+    boutons.set(t.cle, { b, resume, t });
+    grille.append(b);
+  }
+  const choisirTuile = (cle: string | null) => {
+    if (cle) localStorage.setItem(CLE_TUILE_FICHE, cle);
+    else localStorage.removeItem(CLE_TUILE_FICHE);
+    for (const [c, sec] of parCle) {
+      const choisie = c === cle;
+      sec.classList.toggle("hors-tuile", !choisie);
+      if (sec.open !== choisie) sec.open = choisie;
+    }
+    maj();
+    if (cle) parCle.get(cle)?.scrollIntoView({ block: "nearest", behavior: "smooth" });
+  };
+  const maj = () => {
+    const choisie = localStorage.getItem(CLE_TUILE_FICHE);
+    for (const [c, { b, resume, t }] of boutons) {
+      b.hidden = !!parCle.get(c)?.hidden;
+      b.classList.toggle("choisie", c === choisie);
+      b.setAttribute("aria-pressed", String(c === choisie));
+      b.classList.toggle("alerte", !!t.alerte?.());
+      resume.textContent = t.resume();
+    }
+  };
+  // Une section repliée par son titre (ou cachée) libère sa tuile.
+  for (const sec of parCle.values()) {
+    sec.classList.toggle("hors-tuile", localStorage.getItem(CLE_TUILE_FICHE) !== sec.dataset.section);
+    sec.addEventListener("argos-tuile", () => {
+      sec.classList.add("hors-tuile");
+      maj();
+    });
+  }
+  maj();
+  return { element: grille, maj };
+}
+
+/** Bascule Tuiles / Liste de la fiche (le choix vaut pour toutes les fiches). */
+function basculeAffichageFiche(redessiner: () => void): HTMLElement {
+  const bascule = el("div", "segments affichage-fiche");
+  bascule.setAttribute("role", "group");
+  bascule.setAttribute("aria-label", "Affichage de la fiche");
+  const actuel = ficheEnTuiles() ? "tuiles" : "liste";
+  for (const [id, libelle, ic] of [["tuiles", "Tuiles", "tuiles"], ["liste", "Liste", "liste"]] as const) {
+    const b = avecIcone(el("button", id === actuel ? "segment actif" : "segment", libelle), ic, 14);
+    b.type = "button";
+    b.setAttribute("aria-pressed", String(id === actuel));
+    b.addEventListener("click", () => {
+      if (id === actuel) return;
+      localStorage.setItem(CLE_AFFICHAGE_FICHE, id);
+      redessiner();
+    });
+    bascule.append(b);
+  }
+  return bascule;
+}
+
+const JOUR_COURT: Intl.DateTimeFormatOptions = { day: "numeric", month: "short" };
+function jourCourt(iso: string): string {
+  const d = new Date(iso.length === 10 ? `${iso}T12:00` : iso);
+  return Number.isNaN(d.getTime()) ? iso : d.toLocaleDateString("fr-FR", JOUR_COURT);
+}
+function aujourdhuiAAAAMMJJ(): string {
+  const t = new Date();
+  return `${t.getFullYear()}-${String(t.getMonth() + 1).padStart(2, "0")}-${String(t.getDate()).padStart(2, "0")}`;
+}
 
 function lireSections(): Record<string, boolean> {
   try {
@@ -2059,6 +2226,7 @@ function sectionRepliable(
   remplir: (corps: HTMLElement, titre: HTMLElement) => void,
 ): HTMLElement {
   const details = el("details", "section-fiche");
+  details.dataset.section = cle;
   const resume = el("summary");
   const h2 = el("h2", "", titre);
   resume.append(h2);
@@ -2072,10 +2240,20 @@ function sectionRepliable(
   };
   // Les notes se remplissent tout de suite (aperçu dans le titre, même repliées).
   if (cle === "notes") remplirUneFois();
-  details.open = lireSections()[cle] ?? ouverteParDefaut;
+  // En tuiles : seule la section choisie est ouverte (et visible) ; l'état de la liste n'est pas touché.
+  const tuiles = ficheEnTuiles();
+  details.open = tuiles ? localStorage.getItem(CLE_TUILE_FICHE) === cle : (lireSections()[cle] ?? ouverteParDefaut);
   if (details.open) remplirUneFois();
   details.addEventListener("toggle", () => {
     if (details.open) remplirUneFois();
+    if (tuiles) {
+      // Repliée par son titre : la tuile n'est plus choisie.
+      if (!details.open && localStorage.getItem(CLE_TUILE_FICHE) === cle) {
+        localStorage.removeItem(CLE_TUILE_FICHE);
+        details.dispatchEvent(new Event("argos-tuile", { bubbles: true }));
+      }
+      return;
+    }
     localStorage.setItem(CLE_SECTIONS, JSON.stringify({ ...lireSections(), [cle]: details.open }));
   });
   return details;

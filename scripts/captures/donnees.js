@@ -4,6 +4,7 @@
 (() => {
   const P = new URLSearchParams(location.search);
   localStorage.setItem("argos.apparence", P.get("theme") || "native");
+  localStorage.setItem("argos.ficheTuile", "conversations");
   localStorage.setItem("argos.sectionsFiche", JSON.stringify({ notes: true, taches: true, conversations: true, documents: true }));
   const j = (n) => new Date(Date.now() + n * 864e5).toISOString();
   const jour = (n) => j(n).slice(0, 10);

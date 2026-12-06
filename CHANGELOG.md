@@ -10,11 +10,15 @@ Rubriques : **Ajouté**, **Modifié**, **Corrigé**, **Retiré**, **Données** (
 
 ### En bref
 - [etincelles] **Rapport d'activité par Albert** : l'IA de l'État rédige le point d'un dossier, à votre demande ; vous voyez avant ce qui part.
+- [tuiles] **Fiche en tuiles** : un résumé par section (tâches, conversations à traiter, rendez-vous…) ; un clic ouvre la section en grand.
 - [fichierTexte] **Section Rapports** : les rapports sont gardés dans la fiche, datés, à relire, copier ou supprimer.
 
 ### Ajouté
 - Options → Données → **Assistant (Albert)** : désactivé par défaut. Clé d'API d'Albert (gardée sur cet ordinateur, hors des sauvegardes), « Tester la connexion » et choix du modèle, domaines exclus (PPCR exclu d'office à la première activation), journal « Ce qui est parti » (date, objet, nombre de caractères ; jamais le texte).
 - Fiche d'un dossier → **Rapport…** (seulement si l'assistant est activé et le domaine non exclu) : aperçu du texte exact envoyé (champs, tâches, rendez-vous, conversations et leurs états ; en option, le texte des mails sans les citations, coupé au-delà de 40 000 caractères, et les notes), puis « Envoyer à Albert », avec le temps écoulé. Le rapport (En bref, Chronologie, En cours, Prochaines étapes) est enregistré dans la nouvelle section **Rapports** de la fiche : datés, du plus récent au plus ancien, à copier ou supprimer ; une puce « i » donne au survol le modèle, le temps de réponse, ce qui a été envoyé et les jetons comptés par Albert ; ils ne sont jamais renvoyés à Albert. Leur texte est trouvé par la recherche.
+
+### Modifié
+- **Fiche d'un dossier en tuiles** (par défaut) : une tuile par section (Notes, Rapports, Tâches, Conversations, Rendez-vous, Interlocuteurs, Documents, Liens) avec son résumé (début des notes, tâches à faire et prochaine échéance, conversations à traiter, prochain rendez-vous…), marquée quand quelque chose attend ; un clic ouvre la section en grand sous la grille, une seule à la fois (retenue d'une fiche à l'autre), un second clic la referme. « Tuiles / Liste » revient à l'affichage d'avant.
 
 ### Données
 - Les dossiers peuvent avoir des rapports (`rapports`), inclus dans les sauvegardes. Pas de conversion : un dossier sans rapport n'a pas ce champ.
