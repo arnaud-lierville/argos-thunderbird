@@ -862,7 +862,8 @@ export function remplirRendezVousFiche(
       const BADGES: Record<Exclude<StatutRendezVous, "agenda">, [string, string]> = {
         supprime: ["Supprimé de l'agenda", "Ce rendez-vous n'est plus dans l'agenda Google : supprimé ou annulé. Argos garde sa trace ; « × » le retire du dossier."],
         "hors-periode": ["copie", `Hors de la période lue (${GARDE_AVANT} jours avant à ${GARDE_APRES} jours après aujourd'hui) : copie gardée au rattachement.`],
-        "agenda-absent": ["agenda retiré", "Son agenda n'est plus lu (retiré ou masqué dans Options → Agendas) : copie gardée au rattachement."],
+        "agenda-absent": ["agenda retiré", "Son agenda a été retiré (Options → Agendas) : copie gardée au rattachement."],
+        "agenda-masque": ["agenda masqué", "Son agenda n'est pas affiché (Options → Agendas, « Affiché ») : copie gardée au rattachement."],
       };
       if (r.statut !== "agenda") {
         const [texte, aide] = BADGES[r.statut];

@@ -620,12 +620,12 @@ export interface RendezVousDuDossier {
   /**
    * agenda : lu dans l'agenda ; sinon copie gardée au rattachement, parce qu'il a été supprimé ou annulé
    * chez Google (supprime), qu'il est hors de la période lue (hors-periode), ou que son agenda n'est
-   * plus lu (agenda-absent : retiré ou masqué dans Options).
+   * plus lu (agenda-absent : retiré ; agenda-masque : « Affiché » décoché dans Options).
    */
   statut: StatutRendezVous;
 }
 
-export type StatutRendezVous = "agenda" | "supprime" | "hors-periode" | "agenda-absent";
+export type StatutRendezVous = "agenda" | "supprime" | "hors-periode" | "agenda-absent" | "agenda-masque";
 
 /** Rendez-vous d'un dossier supprimé de l'agenda : encart d'Aujourd'hui (jusqu'à « Garder » ou « × »). */
 export interface RendezVousSupprime {

@@ -3515,10 +3515,12 @@ async function outilsSuggestionRendezVous(): Promise<{ suggerer: (e: EvenementAg
   };
 }
 
-/** Tous les événements gardés en copie (agendas visibles ou non). */
-async function evenementsEnCopie(): Promise<{ e: EvenementAgenda; agenda?: AgendaReglage }[]> {
+/** Événements gardés en copie ; `affichesSeuls` : sans ceux des agendas masqués (ni des agendas retirés). */
+async function evenementsEnCopie(affichesSeuls = false): Promise<{ e: EvenementAgenda; agenda?: AgendaReglage }[]> {
   const agendas = new Map((await lireAgendasReglage()).map((a) => [a.id, a]));
-  return Object.entries(await lireCacheAgendas()).flatMap(([id, c]) => c.evenements.map((e) => ({ e, agenda: agendas.get(id) })));
+  return Object.entries(await lireCacheAgendas())
+    .filter(([id]) => !affichesSeuls || (agendas.has(id) && !agendas.get(id)!.masque))
+    .flatMap(([id, c]) => c.evenements.map((e) => ({ e, agenda: agendas.get(id) })));
 }
 
 async function rattacherRendezVous(dossierId: string, cle: string, serie: boolean): Promise<void> {
@@ -3565,7 +3567,8 @@ async function retirerRendezVous(dossierId: string, uid: string, cle?: string): 
  */
 function statutAbsent(r: RendezVousLie, agendas: AgendaReglage[], cache: CacheAgendas): StatutRendezVous {
   const a = agendas.find((x) => (r.agendaId ? x.id === r.agendaId : x.nom === r.agendaNom));
-  if (!a || a.masque) return "agenda-absent";
+  if (!a) return "agenda-absent";
+  if (a.masque) return "agenda-masque";
   const c = cache[a.id];
   if (!c?.lu || c.lu <= r.ajouteLe) return "hors-periode";
   const lu = new Date(c.lu).getTime();
@@ -3582,7 +3585,7 @@ async function rendezVousSupprimes(): Promise<RendezVousSupprime[]> {
   if (!avec.length) return [];
   const agendas = await lireAgendasReglage();
   const cache = await lireCacheAgendas();
-  const copies = await evenementsEnCopie();
+  const copies = await evenementsEnCopie(true);
   const depuis = new Date(Date.now() - 7 * JOUR_MS).toISOString();
   const res: RendezVousSupprime[] = [];
   for (const { d } of avec) {
@@ -3616,7 +3619,8 @@ async function rendezVousDuDossier(dossierId: string): Promise<RendezVousDuDossi
   const d = await get("dossiers", dossierId);
   if (!d?.rendezVous?.length) return [];
   await rafraichirAgendas(false).catch(() => {});
-  const copies = await evenementsEnCopie();
+  // Un agenda masqué ne compte pas : ses rendez-vous s'affichent d'après leur copie (« agenda masqué »).
+  const copies = await evenementsEnCopie(true);
   const agendas = await lireAgendasReglage();
   const cache = await lireCacheAgendas();
   const maintenant = new Date().toISOString();
