@@ -41,6 +41,7 @@ import { toast } from "./toast";
 import { afficherStatistiques } from "./vue-statistiques";
 import { verifierModeBase } from "./mode-base-page";
 import { messageErreur } from "./retours";
+import { assistantPour, ouvrirRapport } from "./vue-assistant";
 import { definirActionsTaches, listeTachesAujourdhui, remplirTachesFiche } from "./vue-taches";
 import { afficherVueAgenda, blocAgendaAujourdhui, definirActionsRendezVous, encartRendezVousSupprimes, remplirRendezVousFiche } from "./vue-agenda";
 import journalArgos from "../CHANGELOG.md?raw";
@@ -1689,7 +1690,24 @@ function afficherFiche(d: Dossier, convs: LigneConversation[]): void {
   const ligneTitre = el("div", "ligne-titre");
   const supprimer = el("button", "danger petit", "Supprimer le dossier…");
   supprimer.addEventListener("click", () => void supprimerDossier(d, convs.length).catch(erreur));
-  ligneTitre.append(titreRenommable(d), etats, supprimer, el("span", "statut", ""));
+  // Assistant (Albert) : seulement s'il est activé et que le domaine n'est pas exclu.
+  const rapport = el("button", "secondaire petit", "Rapport…");
+  rapport.prepend(icone("etincelles", 14));
+  rapport.title = "Rapport d'activité rédigé par Albert : vous voyez ce qui part avant l'envoi";
+  rapport.hidden = true;
+  void assistantPour(d.domaineId).then((ok) => (rapport.hidden = !ok));
+  rapport.addEventListener("click", () =>
+    ouvrirRapport(d.id, d.nom, async (texte) => {
+      // Part du texte de l'éditeur (saisie peut-être pas encore enregistrée), qui remplace l'envoi en attente.
+      const avant = notes.lire();
+      const cle = `${d.id}:notes`;
+      clearTimeout(enAttente.get(cle)?.minuteur);
+      enAttente.delete(cle);
+      await enregistrer(d.id, { notes: avant.trim() ? `${avant.trimEnd()}\n\n${texte}` : texte });
+      afficherContenu();
+    }),
+  );
+  ligneTitre.append(titreRenommable(d), etats, rapport, supprimer, el("span", "statut", ""));
   (ligneTitre.lastChild as HTMLElement).id = "statut";
   (ligneTitre.lastChild as HTMLElement).setAttribute("aria-live", "polite");
   entete.append(sur, ligneTitre);
@@ -5058,7 +5076,7 @@ function accueilBienvenue(): HTMLElement[] {
   titreSecurite.id = "accueil-donnees";
   const points = el("ul");
   for (const [fort, suite] of [
-    ["Tout reste sur cet ordinateur,", " dans Thunderbird. Rien n'est envoyé ailleurs."],
+    ["Tout reste sur cet ordinateur,", " dans Thunderbird. Rien n'est envoyé ailleurs (sauf, si vous l'activez un jour, ce que vous demandez à l'assistant Albert)."],
     ["Vos mails ne sont jamais modifiés :", " Argos les lit, il ne peut ni les déplacer, ni les supprimer, ni en envoyer."],
     ["Seules données téléchargées :", " l'annuaire public des établissements, le fond de carte, les mises à jour d'Argos et, si vous en ajoutez, vos agendas Google (lecture seule)."],
     ["Pensez à exporter une sauvegarde", " de temps en temps (Options)."],

@@ -831,3 +831,15 @@ div.accueil-modele { cursor: default; }
 .nouveautes-retours > svg { color: var(--accent); flex: none; }
 .signaler { max-width: 600px; }
 .signaler .diagnostic { max-height: 14em; overflow: auto; }
+
+/* Assistant (Albert) : carte d'Options, fenêtre « Rapport… » */
+.assistant-reglages { display: flex; flex-direction: column; gap: 8px; margin-top: 8px; }
+.assistant-cle input { flex: 1; min-width: 16em; }
+.assistant-exclus { border: 0; padding: 0; margin: 0; }
+.assistant-exclus legend { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+.assistant-journal h4 { margin: 8px 0 4px; font-size: 13px; }
+.assistant-envois { margin: 0 0 4px; padding-left: 18px; font-size: 12px; color: var(--gris); }
+.dialogue.boite.rapport-assistant { width: min(760px, calc(100vw - 32px)); }
+.rapport-apercu { max-height: 40vh; overflow: auto; }
+.rapport-resultat { max-height: 55vh; overflow: auto; }
+.rapport-assistant .primaire svg { vertical-align: -3px; margin-right: 6px; }

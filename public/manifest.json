@@ -27,7 +27,8 @@
     "menus"
   ],
   "optional_host_permissions": [
-    "https://calendar.google.com/*"
+    "https://calendar.google.com/*",
+    "https://albert.api.etalab.gouv.fr/*"
   ],
   "options_ui": {
     "page": "options.html",

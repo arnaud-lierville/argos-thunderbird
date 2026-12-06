@@ -8,6 +8,16 @@ Rubriques : **Ajouté**, **Modifié**, **Corrigé**, **Retiré**, **Données** (
 
 ## [Non publié]
 
+### En bref
+- [etincelles] **Rapport d'activité par Albert** : l'IA de l'État rédige le point d'un dossier, à votre demande ; vous voyez avant ce qui part.
+
+### Ajouté
+- Options → Données → **Assistant (Albert)** : désactivé par défaut. Clé d'API d'Albert (gardée sur cet ordinateur, hors des sauvegardes), « Tester la connexion » et choix du modèle, domaines exclus (PPCR exclu d'office à la première activation), journal « Ce qui est parti » (date, objet, nombre de caractères ; jamais le texte).
+- Fiche d'un dossier → **Rapport…** (seulement si l'assistant est activé et le domaine non exclu) : aperçu du texte exact envoyé (champs, notes, tâches, rendez-vous, conversations et leurs états ; texte des mails sans les citations en option, coupé au-delà de 40 000 caractères), puis « Envoyer à Albert ». Le rapport (En bref, Chronologie, En cours, Prochaines étapes) se copie ou s'ajoute aux notes.
+
+### Confidentialité
+- Nouvelle connexion, **seulement si vous activez l'assistant** et seulement à votre clic : le texte montré dans l'aperçu part vers albert.api.etalab.gouv.fr (Albert, DINUM). Aucune adresse e-mail n'y figure (retirées, y compris dans le texte des mails) ; les noms et les rôles connus, oui. Rien n'est envoyé automatiquement, rien des domaines exclus. Nouvelle permission **facultative** d'accès à albert.api.etalab.gouv.fr, demandée à l'activation et rendue à la désactivation.
+
 ## [1.4.0-rc.2] — 2026-12-06 (manifest 1.3.99.2)
 
 ### En bref
