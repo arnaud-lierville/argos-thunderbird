@@ -13,6 +13,8 @@ interface OptionsDomaineRapide {
   annuler(): void;
   /** Domaine créé : classer dans ce dossier (le premier dossier, sinon « à attribuer plus tard »). */
   classer(dossierId: string): Promise<void>;
+  /** Texte du bouton de création (« Créer et classer » par défaut). */
+  libelle?: string;
 }
 
 const MODELE = "modele:";
@@ -65,7 +67,7 @@ export function afficherDomaineRapide(zone: HTMLElement, opts: OptionsDomaineRap
   const bouton = (classe: string, texte: string) =>
     Object.assign(document.createElement("button"), { type: "button", className: classe, textContent: texte });
   const annuler = bouton("secondaire", "Retour");
-  const creer = bouton("primaire", "Créer et classer");
+  const creer = bouton("primaire", opts.libelle ?? "Créer et classer");
   const actions = document.createElement("div");
   actions.className = "actions";
   actions.append(annuler, creer);

@@ -1443,6 +1443,7 @@ async function dessinerContenu(): Promise<void> {
   if (selection === DOSSIERS_TB) {
     await afficherDossiersTb(contenu, {
       donnees: () => donnees,
+      relire: relireDomaines,
       apres: toutRedessiner,
       ouvrirOptions: () => choisir(OPTIONS),
       estAJour: () => monTour === tour,
@@ -4464,11 +4465,41 @@ function repliAClasser(cle: string): HTMLDetailsElement {
   return d;
 }
 
-/** « À classer » : renvoi vers la vue qui reprend le rangement déjà fait dans Thunderbird. */
-function lienDossiersTb(): HTMLElement {
-  const p = el("p", "aide");
-  const b = el("button", "lien", "Reprendre le rangement de vos dossiers Thunderbird…");
+/** « Plus tard » sur l'encart « Reprendre vos dossiers Thunderbird » d'« À classer ». */
+const CLE_ENCART_DOSSIERS_TB = "argos.encartDossiersTb";
+
+/**
+ * « À classer » : tant qu'aucun dossier Thunderbird n'est associé (et sans « Plus tard »), un encart
+ * en tête ; ensuite, un lien discret.
+ */
+function lienDossiersTb(vue: VueAClasser): HTMLElement {
+  if (!vue.associationsTb && localStorage.getItem(CLE_ENCART_DOSSIERS_TB) !== "plusTard") {
+    const zone = el("div", "encart-dossiers-tb");
+    zone.append(icone("boite", 22));
+    const texte = el("div", "encart-dossiers-tb-texte");
+    texte.append(
+      el("strong", "", "Vous rangez déjà vos mails dans des dossiers Thunderbird ?"),
+      el("span", "", "Argos peut les reprendre : chaque dossier Thunderbird rejoint un dossier d'Argos, puis les mails que vous y rangez suivent."),
+    );
+    const go = el("button", "primaire", "Reprendre vos dossiers");
+    go.type = "button";
+    go.addEventListener("click", () => choisir(DOSSIERS_TB));
+    const plusTard = el("button", "secondaire", "Plus tard");
+    plusTard.type = "button";
+    plusTard.title = "L'encart ne reviendra pas ; le lien reste ici, et dans Options → Dossiers Thunderbird";
+    plusTard.addEventListener("click", () => {
+      localStorage.setItem(CLE_ENCART_DOSSIERS_TB, "plusTard");
+      afficherAClasser();
+    });
+    const boutons = el("div", "encart-dossiers-tb-boutons");
+    boutons.append(go, plusTard);
+    zone.append(texte, boutons);
+    return zone;
+  }
+  const p = el("p", "lien-dossiers-tb");
+  const b = el("button", "lien");
   b.type = "button";
+  b.append(icone("boite", 14), document.createTextNode(" Reprendre des dossiers Thunderbird…"));
   b.title = "Les mails déjà rangés dans vos dossiers Thunderbird rejoignent des dossiers d'Argos, en une fois, puis au fil de l'eau";
   b.addEventListener("click", () => choisir(DOSSIERS_TB));
   p.append(b);
@@ -4495,7 +4526,7 @@ function afficherAClasser(): void {
         "Classer rattache le fil entier ; Écarter le retire de cette liste. Les mails ne sont jamais modifiés.",
     ),
     ligneDebutAClasser(vue),
-    lienDossiersTb(),
+    lienDossiersTb(vue),
     ...barreComptes(() => afficherAClasser()),
   ];
   const avis = el("p", "message", avisAClasser);

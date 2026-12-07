@@ -2266,7 +2266,8 @@ async function calculerAClasser(): Promise<VueAClasser> {
     console.warn("Argos : propositions de règles", e);
     return { propositions: [], promotions: [] };
   });
-  return { groupes, jours, debut, debutEffectif, seuilDiffusion, apprentissage };
+  const associationsTb = (await lireCorrespondancesTb()).length;
+  return { groupes, jours, debut, debutEffectif, seuilDiffusion, apprentissage, associationsTb };
 }
 
 /**
@@ -2469,10 +2470,10 @@ function progressionTb(p: ProgressionTb): void {
   void messenger.runtime.sendMessage({ type: "avis:progressionTb", ...p } satisfies Avis).catch(() => {});
 }
 
-/** Mails d'un dossier Thunderbird depuis une date (sans les indésirables), du plus ancien au plus récent. */
-async function mailsDuDossierTb(folderId: string, depuis: Date): Promise<EnteteRecent[]> {
+/** Mails d'un dossier Thunderbird depuis une date, ou tous (sans les indésirables), du plus ancien au plus récent. */
+async function mailsDuDossierTb(folderId: string, depuis?: Date): Promise<EnteteRecent[]> {
   const res = new Map<string, EnteteRecent>();
-  await pourChaqueMessage<EnteteRecent>(await messenger.messages.query({ folderId, fromDate: depuis }), async (m) => {
+  await pourChaqueMessage<EnteteRecent>(await messenger.messages.query({ folderId, ...(depuis ? { fromDate: depuis } : {}) }), async (m) => {
     if (!m.junk && m.headerMessageId && !res.has(m.headerMessageId)) res.set(m.headerMessageId, m);
   });
   return [...res.values()].sort((a, b) => new Date(a.date).getTime() - new Date(b.date).getTime());
@@ -2527,9 +2528,12 @@ async function contexteTb(): Promise<Omit<ContexteProposition, "correspondance" 
   };
 }
 
+/** « AAAA-MM-JJ » → date locale à 0 h ; vide : pas de limite (« Tout »). */
+const dateDepuisTb = (iso: string) => (iso ? new Date(`${iso}T00:00`) : undefined);
+
 /** Aperçu : pour chaque dossier Thunderbird choisi, ses mails, ses fils et le dossier d'Argos proposé. */
 async function analyserDossiersTb(cles: string[], depuisIso: string): Promise<AnalyseTb> {
-  const depuis = new Date(`${depuisIso}T00:00`);
+  const depuis = dateDepuisTb(depuisIso);
   const { index } = await arborescenceTb();
   const correspondances = new Map((await lireCorrespondancesTb()).map((x) => [cleDossierTb(x.compte, x.chemin), x.dossierId]));
   const { seuilDiffusion, reglesIntegrees: integrees } = await lireReglages();
@@ -2657,7 +2661,7 @@ async function importerDossiersTb(choix: ChoixTb[], depuisIso: string): Promise<
   if (importTbEnCours) throw new Error("Un import est déjà en cours.");
   importTbEnCours = true;
   try {
-    const depuis = new Date(`${depuisIso}T00:00`);
+    const depuis = dateDepuisTb(depuisIso);
     const { index } = await arborescenceTb();
     await prendreInstantane("avant un import depuis les dossiers Thunderbird");
     const debut = new Date().toISOString();

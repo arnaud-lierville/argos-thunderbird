@@ -180,7 +180,7 @@ export type Requete =
   | { type: "aClasser" }
   /** Dossiers de Thunderbird (1.7) : arborescence, aperçu, import, associations gardées (Options). */
   | { type: "arborescenceTb" }
-  /** `depuis` : AAAA-MM-JJ. */
+  /** `depuis` : AAAA-MM-JJ, ou vide pour tous les mails. */
   | { type: "analyserDossiersTb"; cles: string[]; depuis: string }
   | { type: "importerDossiersTb"; choix: import("./dossiers-thunderbird").ChoixTb[]; depuis: string }
   | { type: "listerCorrespondancesTb" }
@@ -619,6 +619,8 @@ export interface VueAClasser {
     propositions: (PropositionDeRegle & { nom: string })[];
     promotions: { regleId: string; nom: string; dossierId: string; acceptee: number }[];
   };
+  /** Dossiers Thunderbird associés (0 : l'encart « Reprendre vos dossiers Thunderbird » s'affiche). */
+  associationsTb: number;
 }
 
 /** Résultat d'un classement : nombre de conversations rattachées, mails en erreur. */

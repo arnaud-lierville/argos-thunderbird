@@ -908,18 +908,124 @@ div.accueil-modele { cursor: default; }
 .separateur-arbre { display: flex; align-items: center; gap: 8px; margin: 6px 0 2px 28px; font-size: 11px; color: var(--gris); }
 .separateur-arbre::after { content: ""; flex: 1; border-top: 1px solid var(--ligne); }
 
-/* Vue « Depuis Thunderbird » (1.7) et carte d'Options « Dossiers Thunderbird » */
-.tb-compte { margin: 8px 0; }
-.tb-compte > summary { font-weight: 600; cursor: pointer; }
-.tb-arbre { list-style: none; margin: 4px 0 0; padding: 0; }
-.tb-noeud { display: flex; align-items: center; gap: 8px; padding: 2px 0 2px calc(var(--prof, 0) * 20px); }
-.tb-associe { color: var(--gris); font-size: 12px; }
-.tb-apercu { margin: 12px 0; }
-.tb-cible { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-top: 6px; }
-.tb-cible select { max-width: 28em; }
-.tb-cible input[type="text"] { min-width: 14em; }
-.tb-raison { font-size: 12px; color: var(--gris); }
-.tb-raison.sure { color: var(--e-fait); }
-.tb-raison.probable { color: var(--attention); }
-.tb-associations { list-style: none; margin: 0 0 8px; padding: 0; display: flex; flex-direction: column; gap: 4px; }
-.tb-associations li.arret .tb-association { color: var(--gris); }
+/* Vue « Depuis vos dossiers Thunderbird » (1.7) : à gauche Thunderbird (neutre), à droite Argos (accent) */
+.tb-tete h1 { margin-bottom: 4px; }
+.tb-tete .aide { max-width: 72ch; }
+.tb-periodes { display: flex; flex-wrap: wrap; align-items: center; gap: 0; margin: 12px 0 16px; }
+.tb-periodes-titre { margin-right: 10px; color: var(--gris); }
+.tb-segment { height: var(--h-petit); padding: 0 12px; border: 1px solid var(--bord); margin-left: -1px; background: var(--surface); color: var(--texte); font-size: 12px; }
+.tb-segment:first-of-type { border-radius: var(--rayon) 0 0 var(--rayon); margin-left: 0; }
+.tb-segment:last-of-type { border-radius: 0 var(--rayon) var(--rayon) 0; }
+.tb-segment.actif { background: var(--accent); border-color: var(--accent); color: var(--sur-accent); position: relative; }
+.tb-segment:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; position: relative; }
+
+.tb-colonnes { display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); gap: 0 12px; align-items: start; }
+.tb-colonne { border: 1px solid var(--ligne); border-radius: var(--rayon-grand); padding: 12px 14px 14px; min-height: 240px; }
+.tb-thunderbird { background: var(--surface-2); }
+.tb-argos { background: var(--surface); border-color: var(--accent); box-shadow: inset 0 3px 0 var(--accent); }
+.tb-separateur { align-self: center; color: var(--gris); padding-top: 40px; }
+.tb-colonne > .tb-colonne-titre { margin-top: 0; }
+.tb-legende { display: flex; flex-wrap: wrap; gap: 4px 12px; margin: 12px 0 0; font-size: 12px; color: var(--gris); }
+.tb-legende span { display: inline-flex; align-items: center; gap: 6px; }
+.tb-colonne-titre { display: flex; align-items: center; gap: 8px; margin: 0 0 10px; font-size: 15px; text-transform: uppercase; letter-spacing: .04em; }
+.tb-colonne-sous { text-transform: none; letter-spacing: 0; font-weight: 400; color: var(--gris); font-size: 13px; }
+.tb-thunderbird .tb-colonne-titre { color: var(--gris); }
+.tb-argos .tb-colonne-titre { color: var(--accent); }
+.tb-compte { margin: 12px 0 4px; font-size: 13px; color: var(--gris); }
+.tb-note { color: var(--gris); font-size: 12px; }
+.tb-vide { margin: 24px 0; }
+
+.tb-arbre { list-style: none; margin: 0; padding: 0; }
+.tb-noeud { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 6px; padding: 2px 4px 2px calc(var(--prof, 0) * 18px + 4px); border-radius: var(--rayon); }
+.tb-noeud.choisi { background: var(--surface); box-shadow: inset 3px 0 0 var(--accent); }
+.tb-noeud.lie, .tb-dest.lie { outline: 2px solid var(--accent); outline-offset: -2px; }
+.tb-replier { flex: none; width: 20px; height: 20px; display: inline-flex; align-items: center; justify-content: center; border: 0; padding: 0; background: none; color: var(--gris); border-radius: var(--rayon); }
+.tb-replier:hover { background: var(--ligne); }
+.vide-replier { display: inline-block; }
+.tb-choix { display: inline-flex; align-items: center; gap: 8px; min-height: 26px; padding: 2px 8px 2px 4px; border: 0; border-radius: var(--rayon); background: none; color: var(--texte); text-align: left; }
+.tb-choix:hover { background: var(--ligne); }
+.tb-choix:focus-visible, .tb-destination:focus-visible, .tb-menu-item:focus-visible, .tb-puce:focus-visible, .tb-ajout:focus-visible, .tb-icone:focus-visible, .tb-replier:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+.tb-choix.inactif { color: var(--gris); cursor: default; }
+.tb-choix.inactif:hover { background: none; }
+.tb-choix .tb-note { margin-left: 4px; }
+.tb-rond { flex: none; width: 14px; height: 14px; border: 2px solid var(--bord); border-radius: 50%; background: var(--surface); }
+.tb-noeud.choisi .tb-rond { border-color: var(--accent); background: var(--accent); box-shadow: inset 0 0 0 2px var(--surface); }
+.tb-noeud.choisi .tb-nom { font-weight: 600; }
+.tb-info { flex-basis: 100%; display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; padding: 2px 0 6px 52px; }
+.tb-chiffres { color: var(--gris); font-size: 12px; }
+.tb-chiffres.erreur { color: var(--danger); }
+.tb-destination { display: inline-flex; align-items: center; gap: 6px; max-width: 100%; min-height: var(--h-petit); padding: 0 10px; border: 1px solid var(--accent); border-radius: 999px; background: var(--accent-fond); color: var(--texte); font-size: 12px; }
+.tb-destination > span:not(.tb-force):not(.tb-marque-nouveau):not(.pastille) { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tb-destination:hover { border-color: var(--accent-fort); }
+.tb-destination.a-choisir { border-style: dashed; border-color: var(--attention); background: var(--attention-fond); color: var(--attention); font-weight: 600; }
+.tb-destination.nouveau { border-style: dashed; }
+.tb-force { flex: none; width: 8px; height: 8px; border-radius: 50%; border: 2px solid var(--e-fait); }
+.tb-force.sure { background: var(--e-fait); }
+.tb-force.probable { border-color: var(--attention); background: transparent; }
+.tb-marque-nouveau { flex: none; padding: 0 5px; border-radius: var(--rayon); background: var(--accent); color: var(--sur-accent); font-size: 10px; font-weight: 600; text-transform: uppercase; letter-spacing: .03em; }
+
+.tb-domaine { margin: 0 0 12px; }
+.tb-domaine-titre { display: flex; align-items: center; gap: 8px; margin: 8px 0 4px; font-size: 14px; }
+.tb-domaine.calme .tb-domaine-titre { color: var(--gris); font-weight: 400; margin: 2px 0; }
+.tb-domaine.calme { margin-bottom: 2px; }
+.tb-dests { list-style: none; margin: 0; padding: 0 0 0 22px; display: flex; flex-direction: column; gap: 6px; }
+.tb-dest { padding: 6px 10px; border: 1px solid var(--accent); border-radius: var(--rayon); background: var(--accent-fond); }
+.tb-dest.nouveau { border-style: dashed; background: var(--surface); }
+.tb-dest.general { border-color: var(--ligne); background: var(--surface-2); }
+.tb-dest-tete { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.tb-dest-nom { font-weight: 600; }
+.tb-plus { margin-left: auto; font-size: 12px; font-weight: 600; color: var(--accent); white-space: nowrap; }
+.tb-origine { margin-top: 2px; font-size: 12px; color: var(--gris); }
+.tb-autres { padding-left: 2px; }
+.tb-icone { display: inline-flex; align-items: center; justify-content: center; width: 24px; height: 24px; padding: 0; border: 0; border-radius: var(--rayon); background: none; color: var(--gris); }
+.tb-icone:hover { background: var(--ligne); color: var(--texte); }
+.tb-saisie { font: inherit; padding: 4px 8px; border: 1px solid var(--bord); border-radius: var(--rayon); background: var(--surface); color: var(--texte); min-width: 0; }
+.tb-saisie:focus { outline: 2px solid var(--accent); outline-offset: -1px; }
+.tb-ajout { display: inline-flex; align-items: center; gap: 6px; min-height: var(--h-petit); padding: 0 8px; border: 0; border-radius: var(--rayon); background: none; color: var(--accent); font-weight: 600; font-size: 12px; }
+.tb-ajout:hover { background: var(--accent-fond); }
+.tb-ajout.discret { color: var(--gris); font-weight: 400; }
+.tb-argos > .tb-ajout { margin-top: 8px; }
+
+.tb-bas { position: sticky; bottom: 0; z-index: 2; display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; margin-top: 16px; padding: 10px 14px; border: 1px solid var(--ligne); border-radius: var(--rayon-grand); background: var(--surface); box-shadow: var(--ombre-menu); }
+.tb-resume { flex: 1 1 320px; margin: 0; }
+.tb-bas-boutons { display: flex; align-items: center; gap: 16px; }
+
+.tb-menu { position: absolute; z-index: 20; width: min(360px, calc(100vw - 16px)); max-height: min(440px, 70vh); display: flex; flex-direction: column; gap: 8px; padding: 10px; border: 1px solid var(--ligne); border-radius: var(--rayon-grand); background: var(--surface); color: var(--texte); box-shadow: var(--ombre-menu); }
+.tb-menu-liste { list-style: none; margin: 0; padding: 0; overflow: auto; flex: 1; }
+.tb-menu-groupe { display: flex; align-items: center; gap: 6px; margin: 8px 0 2px; font-size: 12px; font-weight: 600; color: var(--gris); }
+.tb-menu-groupe:first-child { margin-top: 0; }
+.tb-menu-item { display: flex; align-items: center; gap: 8px; width: 100%; padding: 4px 8px 4px 18px; border: 0; border-radius: var(--rayon); background: none; color: var(--texte); text-align: left; }
+.tb-menu-item:hover { background: var(--accent-fond); }
+.tb-menu-item.actuel { background: var(--accent-fond); font-weight: 600; }
+.tb-menu-item.secondaire-item { color: var(--gris); }
+.tb-menu-actions { display: flex; flex-wrap: wrap; gap: 4px 8px; padding-top: 8px; border-top: 1px solid var(--ligne); }
+.tb-menu-titre { margin: 0; font-weight: 600; }
+.tb-menu .tb-note { margin: 0; }
+.tb-puces { display: flex; flex-wrap: wrap; gap: 6px; }
+.tb-puce { display: inline-flex; align-items: center; gap: 6px; min-height: var(--h-petit); padding: 0 10px; border: 1px solid var(--bord); border-radius: 999px; background: var(--surface); color: var(--texte); font-size: 12px; }
+.tb-puce.actif { border-color: var(--accent); background: var(--accent-fond); font-weight: 600; }
+.tb-menu-boutons { display: flex; justify-content: flex-end; gap: 8px; }
+
+/* « À classer » : encart, puis lien discret */
+.encart-dossiers-tb { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 16px; margin: 12px 0; padding: 12px 16px; border: 1px solid var(--accent); border-radius: var(--rayon-grand); background: var(--accent-fond); color: var(--texte); }
+.encart-dossiers-tb > svg { flex: none; color: var(--accent); }
+.encart-dossiers-tb-texte { flex: 1 1 320px; display: flex; flex-direction: column; gap: 2px; }
+.encart-dossiers-tb-boutons { display: flex; gap: 8px; }
+.lien-dossiers-tb { margin: 4px 0; }
+.lien-dossiers-tb .lien { display: inline-flex; align-items: center; gap: 4px; font-weight: 400; }
+
+/* Options → Dossiers Thunderbird */
+.tb-associations { list-style: none; margin: 0 0 12px; padding: 0; display: flex; flex-direction: column; gap: 6px; }
+.tb-association { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; padding: 6px 8px; border: 1px solid var(--ligne); border-radius: var(--rayon); }
+.tb-association.arret { opacity: .7; }
+.tb-assoc-source, .tb-assoc-cible { display: inline-flex; align-items: center; gap: 6px; padding: 2px 8px; border-radius: var(--rayon); }
+.tb-assoc-source { background: var(--surface-2); color: var(--gris); }
+.tb-assoc-cible { background: var(--accent-fond); font-weight: 600; }
+.tb-assoc-fleche { display: inline-flex; color: var(--gris); }
+.tb-assoc-boutons { margin-left: auto; display: inline-flex; gap: 2px; }
+.tb-assoc-bas { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; }
+
+@media (max-width: 760px) {
+  .tb-colonnes { grid-template-columns: minmax(0, 1fr); gap: 8px; }
+  .tb-separateur { padding: 0; justify-self: center; transform: rotate(90deg); }
+}
