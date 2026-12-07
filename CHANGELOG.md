@@ -20,14 +20,14 @@ Rubriques : **Ajouté**, **Modifié**, **Corrigé**, **Retiré**, **Données** (
 - Arbre : chaque domaine se **replie** (flèche devant son nom, choix retenu) ; replié, il montre son nombre de dossiers et seul le dossier ouvert reste visible. Un domaine de plus de 10 dossiers est replié tant que vous ne l'avez pas déplié. Une recherche déplie tout.
 - Un nouvel import **met à jour sans dupliquer** : chaque dossier et chaque fiche garde sa ligne Grist ; un dossier créé à la main est retrouvé par son établissement ou son nom. Notes, tâches, conversations et rapports ne sont jamais touchés.
 
+### Modifié
+- Arbre : un dossier tient sur une ligne ; un nom trop long est coupé et s'affiche en entier au survol.
+
 ### Données
 - Les dossiers et les fiches de l'annuaire importés gardent leur origine Grist (`source` : document, table, ligne), incluse dans les sauvegardes. Pas de conversion.
 
 ### Confidentialité
 - Nouvelle connexion, **seulement si vous activez l'import** et seulement quand vous cliquez « Lire Grist… » ou « Importer » : Argos lit les tables Laboratoires, Personnes, Etablissements et Rapports de votre document sur grist.numerique.gouv.fr, avec votre clé ; il n'y écrit jamais et n'envoie rien d'Argos. Les colonnes chiffrées de LaboMath ne sont pas lues. Nouvelle permission **facultative** d'accès à grist.numerique.gouv.fr, demandée à l'activation et rendue à la désactivation.
-
-### Modifié
-- Arbre : un dossier tient sur une ligne ; un nom trop long est coupé et s'affiche en entier au survol.
 
 ## [1.5.0-rc.1] — 2026-12-07 (manifest 1.4.99.1)
 
