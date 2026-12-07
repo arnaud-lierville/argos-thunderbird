@@ -10,10 +10,12 @@ Rubriques : **Ajouté**, **Modifié**, **Corrigé**, **Retiré**, **Données** (
 
 ### En bref
 - [tableur] **Import depuis LaboMath (Grist)** : vos laboratoires deviennent des dossiers et leurs personnes rejoignent l'annuaire, en un clic, après un aperçu.
+- [tuiles] **Dossiers en tuiles** : la page d'un domaine montre ses dossiers en tuiles, avec ce qui attend chacun.
 
 ### Ajouté
 - Options → Données → **Applications Grist** : désactivé par défaut. Clé d'API Grist (gardée sur cet ordinateur, hors des sauvegardes), adresse du document LaboMath, domaine qui reçoit les laboratoires (Labomaths par défaut). « Lire Grist… » montre un **aperçu** à cocher : laboratoires à créer ou à mettre à jour (avec les changements, avant → après), personnes à ajouter à l'annuaire ou à compléter, lignes inchangées repliées. « Importer » fait d'abord une copie automatique.
 - Un laboratoire devient un dossier : établissement, coordonnateur·trices, thématique, date de création, établissements associés, années et statuts des rapports (jamais leur contenu), lien vers le document Grist ; ces champs sont ajoutés au domaine s'ils manquent. État : Actif → actif, En projet → en veille, Inactif → clos (à la création ; ensuite proposé sans être coché). Une personne devient une fiche de l'annuaire (nom, prénom, fonction et établissement), complétée sans rien écraser.
+- Page d'un domaine : les dossiers s'affichent **en tuiles** (par défaut), en **tableau** ou sur la **carte** (le choix est retenu). Une tuile : nom, état, établissement, deux champs remplis du domaine, conversations à traiter et en attente, prochaine échéance (en rouge si quelque chose attend), marque « Grist » pour un dossier importé. Filtres par état (Actifs, + en veille, Tous) et, si le domaine a des dossiers importés, par origine (Grist, Argos).
 - Un nouvel import **met à jour sans dupliquer** : chaque dossier et chaque fiche garde sa ligne Grist ; un dossier créé à la main est retrouvé par son établissement ou son nom. Notes, tâches, conversations et rapports ne sont jamais touchés.
 
 ### Données

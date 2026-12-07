@@ -1543,33 +1543,6 @@ function afficherDomaine(domaineId: string, resume: ResumeDossier[], aAttribuer:
       b.aTraiter - a.aTraiter ||
       a.dossier.nom.localeCompare(b.dossier.nom, "fr"),
   );
-  let tableau: HTMLElement;
-  if (!lignesTriees.length) {
-    tableau = el("p", "vide", "Aucun dossier dans ce domaine. Créez-en un avec « + Nouveau dossier ».");
-  } else {
-    const table = el("table", "resume");
-    const tete = el("tr");
-    for (const t of ["Dossier", "État", "À traiter", "En attente", "Conversations"]) tete.append(el("th", "", t));
-    table.append(el("thead"), el("tbody"));
-    table.tHead!.append(tete);
-    for (const r of lignesTriees) {
-      const tr = el("tr", r.dossier.etat);
-      const nom = el("button", "lien", r.dossier.nom);
-      nom.addEventListener("click", () => choisir(r.dossier.id));
-      const tdNom = el("td");
-      tdNom.append(nom);
-      const etat = ETATS_DOSSIER.find((e) => e.id === r.dossier.etat)?.label ?? r.dossier.etat;
-      tr.append(
-        tdNom,
-        el("td", "", etat),
-        celluleATraiter(r),
-        el("td", "nombre", String(r.enAttente)),
-        el("td", "nombre", String(r.total)),
-      );
-      table.tBodies[0].append(tr);
-    }
-    tableau = table;
-  }
 
   // Carte des dossiers du domaine qui ont un champ « Établissement » renseigné.
   const champsEtab = dom.champs.filter((c) => c.type === "etablissement" && !c.masque);
@@ -1583,29 +1556,190 @@ function afficherDomaine(domaineId: string, resume: ResumeDossier[], aAttribuer:
       }
     }
   }
-  const blocCarte = el("div");
-  if (pointsDossiers.length) {
-    blocCarte.append(el("h2", "", `Carte des dossiers (${pointsDossiers.length})`));
-    const zone = el("div", "carte");
-    blocCarte.append(zone);
-    void monterCarte(zone, pointsDossiers, { regrouper: true, surClic: (id) => choisir(id) });
-  }
+  // Dossiers : Tuiles (par défaut) | Tableau | Carte, filtrés par état et par origine (Grist / Argos).
+  const zoneDossiers = el("div", "dossiers-domaine");
+  const avecGrist = lignesTriees.some((r) => r.dossier.source);
+  const dessinerDossiers = () => {
+    let vue = localStorage.getItem(CLE_VUE_DOMAINE) ?? "tuiles";
+    if (vue === "carte" && !pointsDossiers.length) vue = "tuiles";
+    const etat = localStorage.getItem(CLE_ETAT_DOMAINE) ?? "tous";
+    const origine = avecGrist ? (localStorage.getItem(CLE_ORIGINE_DOMAINE) ?? "tous") : "tous";
+    const garder = (r: ResumeDossier) =>
+      (etat === "tous" || (etat === "actifs" ? r.dossier.etat === "actif" : r.dossier.etat !== "clos")) &&
+      (origine === "tous" || (origine === "grist") === !!r.dossier.source);
+    const lignes = lignesTriees.filter(garder);
 
+    const segments = (cle: string, actuel: string, choix: [string, string, NomIcone?][], aide: string) => {
+      const g = el("div", "segments");
+      g.setAttribute("role", "group");
+      g.setAttribute("aria-label", aide);
+      for (const [id, libelle, ic] of choix) {
+        const b = el("button", id === actuel ? "segment actif" : "segment", libelle);
+        if (ic) b.prepend(icone(ic, 14));
+        b.type = "button";
+        b.setAttribute("aria-pressed", String(id === actuel));
+        b.addEventListener("click", () => {
+          localStorage.setItem(cle, id);
+          dessinerDossiers();
+        });
+        g.append(b);
+      }
+      return g;
+    };
+    const barre = el("div", "barre-dossiers");
+    barre.append(
+      segments(CLE_ETAT_DOMAINE, etat, [["actifs", "Actifs"], ["ouverts", "+ en veille"], ["tous", "Tous"]], "Dossiers affichés selon leur état"),
+      ...(avecGrist ? [segments(CLE_ORIGINE_DOMAINE, origine, [["tous", "Toutes origines"], ["grist", "Grist"], ["argos", "Argos"]], "Origine des dossiers")] : []),
+      segments(
+        CLE_VUE_DOMAINE,
+        vue,
+        [["tuiles", "Tuiles", "tuiles"], ["tableau", "Tableau", "liste"], ...(pointsDossiers.length ? ([["carte", "Carte", "batiment"]] as [string, string, NomIcone][]) : [])],
+        "Affichage des dossiers",
+      ),
+    );
+    let corps: HTMLElement;
+    if (!lignesTriees.length) corps = el("p", "vide", "Aucun dossier dans ce domaine. Créez-en un avec « + Nouveau dossier ».");
+    else if (!lignes.length) corps = el("p", "vide", "Aucun dossier avec ces filtres.");
+    else if (vue === "tableau") corps = tableauDossiers(lignes);
+    else if (vue === "carte") {
+      corps = el("div", "carte");
+      const ids = new Set(lignes.map((r) => r.dossier.id));
+      void monterCarte(corps, pointsDossiers.filter((x) => ids.has(x.id)), { regrouper: true, surClic: (id) => choisir(id) });
+    } else {
+      corps = el("div", "tuiles-fiche tuiles-dossiers");
+      for (const r of lignes) corps.append(tuileDossier(r, dom));
+    }
+    zoneDossiers.replaceChildren(...(lignesTriees.length ? [barre] : []), corps);
+    if (zoneDossiers.isConnected) poserCroquis(contenu);
+  };
+
+  dessinerDossiers();
   contenu.replaceChildren(
     entete,
     ...(resume.length || aAttribuer.length ? [] : [pourCommencer()]),
     el("h2", "", "Description"),
     zoneDescription,
-    blocCarte,
     el("h2", "", `À attribuer à un dossier (${aAttribuer.length})`),
     listeConversations(aAttribuer, {
       dossier: false,
       vide: "Aucune conversation en attente d'attribution.",
     }),
     titreAvecAction(`Dossiers (${lignesTriees.length})`, "+ Nouveau dossier", () => ouvrirNouveau({ domaineId: dom.id, nom: "" })),
-    tableau,
+    zoneDossiers,
     ...(archives.length ? [blocArchives(archives.map((r) => r.dossier))] : []),
   );
+}
+
+/** Page du domaine : affichage des dossiers (tuiles, tableau, carte) et filtres, gardés pour tous les domaines. */
+const CLE_VUE_DOMAINE = "argos.vueDomaine";
+const CLE_ETAT_DOMAINE = "argos.etatDomaine";
+const CLE_ORIGINE_DOMAINE = "argos.origineDomaine";
+
+/** Tableau des dossiers d'un domaine (affichage « Tableau »). */
+function tableauDossiers(lignes: ResumeDossier[]): HTMLElement {
+  const table = el("table", "resume");
+  const tete = el("tr");
+  for (const t of ["Dossier", "État", "À traiter", "En attente", "Conversations"]) tete.append(el("th", "", t));
+  table.append(el("thead"), el("tbody"));
+  table.tHead!.append(tete);
+  for (const r of lignes) {
+    const tr = el("tr", r.dossier.etat);
+    const nom = el("button", "lien", r.dossier.nom);
+    nom.addEventListener("click", () => choisir(r.dossier.id));
+    const tdNom = el("td");
+    tdNom.append(nom);
+    const etat = ETATS_DOSSIER.find((e) => e.id === r.dossier.etat)?.label ?? r.dossier.etat;
+    tr.append(tdNom, el("td", "", etat), celluleATraiter(r), el("td", "nombre", String(r.enAttente)), el("td", "nombre", String(r.total)));
+    table.tBodies[0].append(tr);
+  }
+  return table;
+}
+
+/** Nom lisible d'une adresse (fiche de l'annuaire, sinon l'adresse). */
+function nomPersonne(email: string): string {
+  const c = contacts.find((x) => x.email === email.toLowerCase());
+  return (c && (`${c.prenom} ${c.nom}`.trim() || c.nomAffiche)) || email;
+}
+
+/** Valeur courte d'un champ pour une tuile (vide : rien à montrer ; certains types ne s'y prêtent pas). */
+function valeurCourte(c: ChampPropre, v: string): string {
+  if (!v) return "";
+  switch (c.type) {
+    case "personne":
+      return nomPersonne(v);
+    case "personnes":
+      try {
+        return (JSON.parse(v) as { email: string }[]).map((p) => nomPersonne(p.email)).join(", ");
+      } catch {
+        return "";
+      }
+    case "choix_multiple":
+      return v.split("\n").filter(Boolean).join(", ");
+    case "date":
+      return jourCourt(v);
+    case "texte":
+    case "choix":
+      return v;
+    default:
+      // Établissement (sa ligne à part), texte long, lien, oui / non : pas sur la tuile.
+      return "";
+  }
+}
+
+/**
+ * Tuile d'un dossier (page du domaine) : nom et état, établissement, deux champs remplis choisis
+ * d'office (ordre du domaine, hors échéances), ce qui attend, marque « Grist » si importé.
+ */
+function tuileDossier(r: ResumeDossier, dom: Domaine): HTMLElement {
+  const d = r.dossier;
+  const visibles = dom.champs.filter((c) => !c.masque && !d.champsMasques?.includes(c.id));
+  const b = el("button", `tuile-fiche tuile-dossier etat-${d.etat}`);
+  b.type = "button";
+  b.addEventListener("click", () => choisir(d.id));
+
+  const tete = el("span", "tuile-titre");
+  tete.append(el("span", "tuile-nom", d.nom));
+  const etat = ETATS_DOSSIER.find((e) => e.id === d.etat)?.label ?? d.etat;
+  tete.append(el("span", `pastille-etat ${d.etat}`, etat));
+  if (d.source) {
+    const g = el("span", "marque-grist", "Grist");
+    g.title = `Importé de Grist (table ${d.source.table}, ligne ${d.source.ligne}) : un nouvel import le met à jour`;
+    tete.append(g);
+  }
+  b.append(tete);
+
+  const champEtab = visibles.find((c) => c.type === "etablissement" && d.valeurs[c.id]);
+  const e = champEtab ? etabParUai.get(d.valeurs[champEtab.id]) : undefined;
+  if (champEtab) b.append(el("span", "tuile-resume", e ? `${e.nom}, ${e.commune}` : d.valeurs[champEtab.id]));
+
+  const cles = visibles
+    .filter((c) => !(c.type === "date" && c.echeance))
+    .map((c) => ({ c, v: valeurCourte(c, d.valeurs[c.id] ?? "") }))
+    .filter((x) => x.v)
+    .slice(0, 2);
+  if (cles.length) {
+    const l = el("span", "tuile-resume", cles.map((x) => x.v).join(" · "));
+    l.title = cles.map((x) => `${x.c.label} : ${x.v}`).join("\n");
+    b.append(l);
+  }
+
+  // Ce qui attend : conversations, prochaine échéance (champ échéance ou tâche à faire).
+  const jour = aujourdhuiAAAAMMJJ();
+  const echeances = [
+    ...visibles.filter((c) => c.type === "date" && c.echeance).map((c) => d.valeurs[c.id] ?? ""),
+    ...(d.taches ?? []).filter((t) => !t.faiteLe).map((t) => t.echeance ?? ""),
+  ].filter(Boolean).sort();
+  const prochaine = echeances.find((x) => x >= jour) ?? echeances.at(-1);
+  const enRetard = echeances.some((x) => x <= jour);
+  const parts = [
+    r.aTraiter ? `${r.aTraiter} à traiter` : "",
+    r.enAttente ? `${r.enAttente} en attente` : "",
+    prochaine ? `éch. ${jourCourt(prochaine)}` : "",
+  ].filter(Boolean);
+  const activite = el("span", "tuile-resume tuile-activite", parts.length ? parts.join(" · ") : r.total ? "Rien à traiter" : "Aucune conversation");
+  b.append(activite);
+  b.classList.toggle("alerte", r.aTraiter > 0 || enRetard);
+  return b;
 }
 
 /** Page du domaine : dossiers archivés, repliés, avec « Désarchiver ». */
