@@ -4201,6 +4201,7 @@ async function calculerImportGrist(): Promise<{ plan: PlanLabomath; domaine: Dom
       dossiers,
       contacts: new Map((await getAll("contacts")).map((c) => [c.email, c])),
       nomEtablissement: (uai) => etabs.get(uai)?.nom,
+      communeEtablissement: (uai) => etabs.get(uai)?.commune,
     },
   );
   return { plan, domaine, doc, avertissements };

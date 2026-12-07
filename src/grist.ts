@@ -87,6 +87,8 @@ export interface ContexteLabomath {
   contacts: Map<string, Contact>;
   /** Nom d'un établissement de l'annuaire d'Argos (par l'UAI). */
   nomEtablissement: (uai: string) => string | undefined;
+  /** Commune d'un établissement de l'annuaire d'Argos (par l'UAI). */
+  communeEtablissement?: (uai: string) => string | undefined;
 }
 
 export interface PlanLabo {
@@ -134,6 +136,34 @@ export function etatDepuisGrist(etat: string): EtatDossier {
 }
 
 const LIBELLES_ETAT: Record<EtatDossier, string> = { actif: "Actif", veille: "En veille", clos: "Clos", archive: "Archivé" };
+
+/** Commune lisible (« BOURGES » → « Bourges », « LA CHATRE » → « La Chatre ») ; laissée telle quelle si elle a des minuscules. */
+function communeLisible(c: string): string {
+  if (c !== c.toUpperCase()) return c;
+  return c.toLowerCase().replace(/(^|[\s'-])(\p{L})/gu, (_, a: string, b: string) => a + b.toUpperCase());
+}
+
+/**
+ * Nom propre d'un établissement, sans son type ni sa précision : « Lycée général et technologique
+ * Marguerite de Navarre » → « Marguerite de Navarre » ; « Lycée polyvalent Balzac-D'Alembert - Lycée
+ * des métiers… » → « Balzac-D'Alembert ». Rien de reconnu : le nom entier.
+ */
+export function nomCourtEtablissement(nom: string): string {
+  const sansPrecision = nom.split(/\s+-\s+/)[0].trim();
+  const court = sansPrecision
+    .replace(
+      /^(?:lyc[ée]e(?:\s+(?:g[ée]n[ée]ral|polyvalent|professionnel|technologique|agricole|et|des\s+m[ée]tiers))*|coll[èe]ge|erea|lpo|lgt|lp|ensemble\s+scolaire|[ée]tablissement\s+r[ée]gional\s+d'enseignement\s+adapt[ée])(?:\s+priv[ée]e?)?\s+/i,
+      "",
+    )
+    .trim();
+  return court || sansPrecision || nom;
+}
+
+/** Nom d'un dossier de laboratoire : « Nom propre (Commune) » de son établissement (décidé le 07/12/2026). */
+export function nomLabo(etab: { nom: string; commune: string } | undefined, nomGrist: string): string {
+  if (etab?.nom) return etab.commune ? `${nomCourtEtablissement(etab.nom)} (${communeLisible(etab.commune)})` : nomCourtEtablissement(etab.nom);
+  return nomGrist;
+}
 
 function normaliser(s: string): string {
   return s.normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase().replace(/\s+/g, " ").trim();
@@ -194,7 +224,15 @@ export function planLabomath(t: TablesLabomath, ctx: ContexteLabomath): PlanLabo
     const f = l.fields;
     const etabId = ref(f.Etablissement);
     const uai = uaiDe(etabId);
-    const nom = texte(f.Nom) || texte(f.Libelle) || (etabId ? `Labo ${texte(etabs.get(etabId)?.fields.Nom)}` : `Labo ${l.id}`);
+    // Nom court d'après l'établissement (annuaire d'Argos, sinon Grist) ; à défaut, le nom donné dans Grist.
+    const fe = etabs.get(etabId)?.fields;
+    const nomArgos = uai ? ctx.nomEtablissement(uai) : undefined;
+    const etab = nomArgos
+      ? { nom: nomArgos, commune: ctx.communeEtablissement?.(uai) ?? "" }
+      : fe && texte(fe.Nom)
+        ? { nom: texte(fe.Nom), commune: texte(fe.Commune) || texte(fe.Ville) }
+        : undefined;
+    const nom = nomLabo(etab, texte(f.Nom) || texte(f.Libelle) || `Labo ${l.id}`);
     const coord: Participant[] = refs(f.Coordonnateurs)
       .map(emailDe)
       .filter(Boolean)

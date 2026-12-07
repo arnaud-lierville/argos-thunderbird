@@ -11,11 +11,13 @@ Rubriques : **Ajouté**, **Modifié**, **Corrigé**, **Retiré**, **Données** (
 ### En bref
 - [tableur] **Import depuis LaboMath (Grist)** : vos laboratoires deviennent des dossiers et leurs personnes rejoignent l'annuaire, en un clic, après un aperçu.
 - [tuiles] **Dossiers en tuiles** : la page d'un domaine montre ses dossiers en tuiles, avec ce qui attend chacun.
+- [liste] **Arbre plus lisible** : domaines repliables, une ligne par dossier.
 
 ### Ajouté
 - Options → Données → **Applications Grist** : désactivé par défaut. Clé d'API Grist (gardée sur cet ordinateur, hors des sauvegardes), adresse du document LaboMath, domaine qui reçoit les laboratoires (Labomaths par défaut). « Lire Grist… » montre un **aperçu** à cocher : laboratoires à créer ou à mettre à jour (avec les changements, avant → après), personnes à ajouter à l'annuaire ou à compléter, lignes inchangées repliées. « Importer » fait d'abord une copie automatique.
-- Un laboratoire devient un dossier : établissement, coordonnateur·trices, thématique, date de création, établissements associés, années et statuts des rapports (jamais leur contenu), lien vers le document Grist ; ces champs sont ajoutés au domaine s'ils manquent. État : Actif → actif, En projet → en veille, Inactif → clos (à la création ; ensuite proposé sans être coché). Une personne devient une fiche de l'annuaire (nom, prénom, fonction et établissement), complétée sans rien écraser.
+- Un laboratoire devient un dossier nommé d'après son établissement, « Nom (Commune) » (ex. « Marguerite de Navarre (Bourges) ») : établissement, coordonnateur·trices, thématique, date de création, établissements associés, années et statuts des rapports (jamais leur contenu), lien vers le document Grist ; ces champs sont ajoutés au domaine s'ils manquent. État : Actif → actif, En projet → en veille, Inactif → clos (à la création ; ensuite proposé sans être coché). Une personne devient une fiche de l'annuaire (nom, prénom, fonction et établissement), complétée sans rien écraser.
 - Page d'un domaine : les dossiers s'affichent **en tuiles** (par défaut), en **tableau** ou sur la **carte** (le choix est retenu). Une tuile : nom, état, établissement, deux champs remplis du domaine, conversations à traiter et en attente, prochaine échéance (en rouge si quelque chose attend), marque « Grist » pour un dossier importé. Filtres par état (Actifs, + en veille, Tous) et, si le domaine a des dossiers importés, par origine (Grist, Argos).
+- Arbre : chaque domaine se **replie** (flèche devant son nom, choix retenu) ; replié, il montre son nombre de dossiers et seul le dossier ouvert reste visible. Un domaine de plus de 10 dossiers est replié tant que vous ne l'avez pas déplié. Une recherche déplie tout.
 - Un nouvel import **met à jour sans dupliquer** : chaque dossier et chaque fiche garde sa ligne Grist ; un dossier créé à la main est retrouvé par son établissement ou son nom. Notes, tâches, conversations et rapports ne sont jamais touchés.
 
 ### Données
@@ -23,6 +25,9 @@ Rubriques : **Ajouté**, **Modifié**, **Corrigé**, **Retiré**, **Données** (
 
 ### Confidentialité
 - Nouvelle connexion, **seulement si vous activez l'import** et seulement quand vous cliquez « Lire Grist… » ou « Importer » : Argos lit les tables Laboratoires, Personnes, Etablissements et Rapports de votre document sur grist.numerique.gouv.fr, avec votre clé ; il n'y écrit jamais et n'envoie rien d'Argos. Les colonnes chiffrées de LaboMath ne sont pas lues. Nouvelle permission **facultative** d'accès à grist.numerique.gouv.fr, demandée à l'activation et rendue à la désactivation.
+
+### Modifié
+- Arbre : un dossier tient sur une ligne ; un nom trop long est coupé et s'affiche en entier au survol.
 
 ## [1.5.0-rc.1] — 2026-12-07 (manifest 1.4.99.1)
 

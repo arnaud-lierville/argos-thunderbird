@@ -1212,6 +1212,22 @@ function barreFiltreEtat(): HTMLElement {
   return groupe;
 }
 
+/** Domaines repliés ou dépliés à la main dans l'arbre (id → replié) ; sans choix : replié au-delà du seuil. */
+const CLE_DOMAINES_REPLIES = "argos.domainesReplies";
+const SEUIL_REPLI = 10;
+
+function domainesReplies(): Record<string, boolean> {
+  try {
+    return JSON.parse(localStorage.getItem(CLE_DOMAINES_REPLIES) ?? "{}") as Record<string, boolean>;
+  } catch {
+    return {};
+  }
+}
+
+function retenirRepli(domaineId: string, replie: boolean): void {
+  localStorage.setItem(CLE_DOMAINES_REPLIES, JSON.stringify({ ...domainesReplies(), [domaineId]: replie }));
+}
+
 function afficherArbre(): void {
   if (selection === OPTIONS) return; // le sommaire des options est dessiné par la vue elle-même
   const t = q.value.trim().toLowerCase();
@@ -1278,25 +1294,49 @@ function afficherArbre(): void {
     plus.title = `Nouveau dossier dans ${dom.nom}`;
     plus.setAttribute("aria-label", `Nouveau dossier dans ${dom.nom}`);
     plus.addEventListener("click", () => ouvrirNouveau({ domaineId: dom.id, nom: "" }));
-    ligne.append(titre, plus);
+
+    const visibles = donnees.dossiers
+      .filter((x) => x.domaineId === dom.id)
+      .sort((a, b) => a.nom.localeCompare(b.nom, "fr"))
+      .filter((d) => {
+        if (d.id === dom.dossierGeneralId) return false; // présenté par le domaine lui-même
+        if (t && !d.nom.toLowerCase().includes(t)) return false;
+        if (d.etat === ARCHIVE && selection !== d.id) return false; // retrouvé par la recherche
+        // Filtre par état : sans effet pendant une recherche, ni sur le dossier ouvert.
+        if (!t && selection !== d.id) {
+          if (filtre === "actifs" && d.etat !== "actif") return false;
+          if (filtre === "ouverts" && d.etat === "clos") return false;
+        }
+        return true;
+      });
+    // Domaine replié : choix retenu, sinon replié au-delà de SEUIL_REPLI dossiers ; une recherche déplie tout.
+    const choixRepli = domainesReplies()[dom.id];
+    const replie = !t && (choixRepli ?? visibles.length > SEUIL_REPLI);
+    const fleche = avecIcone(el("button", "replier-domaine"), replie ? "droite" : "bas", 14);
+    fleche.type = "button";
+    fleche.setAttribute("aria-expanded", String(!replie));
+    fleche.setAttribute("aria-label", `${replie ? "Déplier" : "Replier"} ${dom.nom}`);
+    fleche.title = replie ? `Afficher les dossiers de ${dom.nom}` : `Masquer les dossiers de ${dom.nom}`;
+    fleche.disabled = !!t;
+    fleche.addEventListener("click", () => {
+      retenirRepli(dom.id, !replie);
+      afficherArbre();
+    });
+    if (replie) {
+      const n = el("span", "nombre-dossiers", String(visibles.length));
+      n.title = `${visibles.length} dossier${visibles.length > 1 ? "s" : ""}`;
+      titre.append(n);
+    }
+    ligne.append(fleche, titre, plus);
     items.push(ligne);
 
-    const dossiers = donnees.dossiers
-      .filter((x) => x.domaineId === dom.id)
-      .sort((a, b) => a.nom.localeCompare(b.nom, "fr"));
-    for (const d of dossiers) {
-      if (d.id === dom.dossierGeneralId) continue; // présenté par le domaine lui-même
-      if (t && !d.nom.toLowerCase().includes(t)) continue;
-      if (d.etat === ARCHIVE && selection !== d.id) continue; // retrouvé par la recherche
-      // Filtre par état : sans effet pendant une recherche, ni sur le dossier ouvert.
-      if (!t && selection !== d.id) {
-        if (filtre === "actifs" && d.etat !== "actif") continue;
-        if (filtre === "ouverts" && d.etat === "clos") continue;
-      }
+    for (const d of visibles) {
+      if (replie && selection !== d.id) continue; // replié : seul le dossier ouvert reste visible
       // La classe « actif » désigne le nœud sélectionné : pas l'état « actif » du dossier.
       const cls = ["noeud", "dossier", d.etat === "actif" ? "" : d.etat, selection === d.id ? "actif" : ""].filter(Boolean).join(" ");
       const b = el("button", cls);
-      const nomDossierArbre = el("span", "", d.nom);
+      const nomDossierArbre = el("span", "nom-noeud", d.nom);
+      b.title = d.nom;
       if (selection === d.id) marquerCroquis(nomDossierArbre, "souligne", d.id);
       b.append(nomDossierArbre);
       if (d.etat !== "actif") b.append(el("span", "noeud-etat", { clos: "clos", veille: "en veille", archive: "archivé" }[d.etat]));
