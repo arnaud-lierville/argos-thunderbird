@@ -7,6 +7,7 @@ import { installerOptionsAgendas } from "./vue-agenda";
 import { installerOptionsStockage } from "./vue-statistiques";
 import { installerOptionsRetours } from "./retours";
 import { installerOptionsAssistant } from "./vue-assistant";
+import { installerOptionsGrist } from "./vue-grist";
 import { toast } from "./toast";
 import { envoyer, type CompteArgos, type BilanImport, type InfosMiseAJour, type Reglages, type VerificationMiseAJour } from "./messages";
 import { exporter, importerFichier, nomHorodate, telecharger } from "./sauvegarde";
@@ -125,6 +126,7 @@ export function afficherOptions(zoneSommaire: HTMLElement, zoneContenu: HTMLElem
   installerOptionsAgendas(actions.agendasChanges);
   installerOptionsRetours((message) => toast({ message }));
   installerOptionsAssistant();
+  installerOptionsGrist();
   installerOptionsStockage({ statistiques: actions.statistiques, confirmer: (m, t) => confirmer(m, { titre: t, ok: "Continuer" }) });
   document.getElementById("site-argos")?.addEventListener("click", () => {
     const url = messenger.runtime.getManifest().homepage_url as string | undefined;

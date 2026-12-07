@@ -32,7 +32,7 @@
         <li data-groupe="annuaire"><span class="sommaire-groupe">Annuaire</span>
           <ul><li><a href="#t-annuaire">Diffusion large</a></li></ul></li>
         <li data-groupe="donnees"><span class="sommaire-groupe">Données</span>
-          <ul><li><a href="#t-sauvegarde">Sauvegarde</a></li><li><a href="#t-stockage">Stockage</a></li><li><a href="#t-assistant">Assistant (Albert)</a></li><li><a href="#t-maj">Version et mises à jour</a></li></ul></li>
+          <ul><li><a href="#t-sauvegarde">Sauvegarde</a></li><li><a href="#t-stockage">Stockage</a></li><li><a href="#t-assistant">Assistant (Albert)</a></li><li><a href="#t-grist">Applications Grist</a></li><li><a href="#t-maj">Version et mises à jour</a></li></ul></li>
       </ul>
     </nav>
     <main class="page-options">
@@ -194,6 +194,15 @@
             <p>Créez votre clé d'API sur <button type="button" class="lien" id="lien-cles-albert">albert.playground.etalab.gouv.fr/keys</button> (connexion avec votre compte AgentConnect), puis collez-la ci-dessous. Elle reste sur cet ordinateur, hors des sauvegardes exportées.</p>
           </details>
           <div id="zone-assistant"></div>
+        </section>
+        <section class="carte-options large" aria-labelledby="t-grist" data-icone="tableur">
+          <h3 id="t-grist">Applications Grist</h3>
+          <p>Importer dans Argos les laboratoires et les personnes de votre application <strong>LaboMath</strong> (Grist) : un dossier par laboratoire, les personnes dans l'annuaire. <strong>Désactivé par défaut.</strong> Argos lit le document sur grist.numerique.gouv.fr avec votre clé, seulement quand vous cliquez « Lire Grist… », et n'y écrit jamais. Vous voyez tout avant d'importer ; un nouvel import met à jour sans rien dupliquer.</p>
+          <details class="aide-options">
+            <summary>Obtenir une clé d'API Grist</summary>
+            <p>Dans Grist : cliquez sur votre profil (en haut à droite) → « Paramètres du profil » → « Clé API » → « Créer ». Copiez-la et collez-la ci-dessous. Elle reste sur cet ordinateur, hors des sauvegardes exportées. Elle donne les mêmes droits que vous dans Grist : Argos ne s'en sert que pour lire.</p>
+          </details>
+          <div id="zone-grist"></div>
         </section>
         <section class="carte-options large" aria-labelledby="t-maj" data-icone="actualiser">
           <h3 id="t-maj">Version et mises à jour</h3>

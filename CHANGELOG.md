@@ -8,6 +8,20 @@ Rubriques : **Ajouté**, **Modifié**, **Corrigé**, **Retiré**, **Données** (
 
 ## [Non publié]
 
+### En bref
+- [tableur] **Import depuis LaboMath (Grist)** : vos laboratoires deviennent des dossiers et leurs personnes rejoignent l'annuaire, en un clic, après un aperçu.
+
+### Ajouté
+- Options → Données → **Applications Grist** : désactivé par défaut. Clé d'API Grist (gardée sur cet ordinateur, hors des sauvegardes), adresse du document LaboMath, domaine qui reçoit les laboratoires (Labomaths par défaut). « Lire Grist… » montre un **aperçu** à cocher : laboratoires à créer ou à mettre à jour (avec les changements, avant → après), personnes à ajouter à l'annuaire ou à compléter, lignes inchangées repliées. « Importer » fait d'abord une copie automatique.
+- Un laboratoire devient un dossier : établissement, coordonnateur·trices, thématique, date de création, établissements associés, années et statuts des rapports (jamais leur contenu), lien vers le document Grist ; ces champs sont ajoutés au domaine s'ils manquent. État : Actif → actif, En projet → en veille, Inactif → clos (à la création ; ensuite proposé sans être coché). Une personne devient une fiche de l'annuaire (nom, prénom, fonction et établissement), complétée sans rien écraser.
+- Un nouvel import **met à jour sans dupliquer** : chaque dossier et chaque fiche garde sa ligne Grist ; un dossier créé à la main est retrouvé par son établissement ou son nom. Notes, tâches, conversations et rapports ne sont jamais touchés.
+
+### Données
+- Les dossiers et les fiches de l'annuaire importés gardent leur origine Grist (`source` : document, table, ligne), incluse dans les sauvegardes. Pas de conversion.
+
+### Confidentialité
+- Nouvelle connexion, **seulement si vous activez l'import** et seulement quand vous cliquez « Lire Grist… » ou « Importer » : Argos lit les tables Laboratoires, Personnes, Etablissements et Rapports de votre document sur grist.numerique.gouv.fr, avec votre clé ; il n'y écrit jamais et n'envoie rien d'Argos. Les colonnes chiffrées de LaboMath ne sont pas lues. Nouvelle permission **facultative** d'accès à grist.numerique.gouv.fr, demandée à l'activation et rendue à la désactivation.
+
 ## [1.5.0-rc.1] — 2026-12-07 (manifest 1.4.99.1)
 
 ### En bref

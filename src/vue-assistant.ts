@@ -241,7 +241,12 @@ export function ouvrirRapport(dossierId: string, nom: string, surRapport: (r: Ra
   actions.append(fermer, copier, envoyerBouton);
   form.append(titre, aide, caseMails, caseNotes, infos, apercu, resultat, etat, actions);
   dlg.append(form);
-  dlg.addEventListener("close", () => dlg.remove());
+  // Fenêtre ouverte : l'arrière-plan reste éveillé, sinon l'aperçu (gardé en mémoire) serait perdu.
+  const garde = setInterval(() => void envoyer({ type: "garderEveille" }).catch(() => {}), 10_000);
+  dlg.addEventListener("close", () => {
+    clearInterval(garde);
+    dlg.remove();
+  });
   document.body.append(dlg);
   dlg.showModal();
 

@@ -62,6 +62,7 @@
     infosMiseAJour: { version: "1.0.0", derniere: null, enAttente: null, instantanes: [] },
     listerRegles: [], listerSuggestionsEcartees: [],
     etatModeBase: { dev: false, illisible: null },
+    etatGrist: { actif: false, permission: false, adresse: "", domaineId: "" },
     etatAssistant: { actif: true, cle: "…9f3a", modele: "albert-large", modeles: [{ id: "albert-large", contexte: 128000 }, { id: "albert-small", contexte: 64000 }], exclus: [], permission: true,
       journal: [{ le: j(-1), objet: "Rapport : Collège Jean Moulin", caracteres: 4210, modele: "albert-large", ok: true }] },
     preparerRapport: { jeton: "x", objet: "Rapport", texte: "Tu aides un personnel de l'Éducation nationale…\n\n----------\n\nDomaine : RPDM2\nDossier : Collège Jean Moulin (état : actif)\n\n## Champs\n- Établissement : Collège Jean Moulin, Tours\n\n## Conversations (2)\n\n### Visite en classe de 5e\nÉtat : À traiter depuis le 4 décembre 2026 ; dernier mail le 5 décembre 2026.", caracteres: 1234, mails: 0, tronque: false },

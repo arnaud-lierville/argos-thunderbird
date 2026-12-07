@@ -28,7 +28,8 @@
   ],
   "optional_host_permissions": [
     "https://calendar.google.com/*",
-    "https://albert.api.etalab.gouv.fr/*"
+    "https://albert.api.etalab.gouv.fr/*",
+    "https://grist.numerique.gouv.fr/*"
   ],
   "options_ui": {
     "page": "options.html",

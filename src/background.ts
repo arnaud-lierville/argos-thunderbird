@@ -109,6 +109,8 @@ import { conversationDesParents, etatApresDetachement, parentsProches } from "./
 import { MOTIF_ADRESSE_AGENDA, ORIGINE_GOOGLE_AGENDA, lireAgenda, type EvenementAgenda } from "./agenda";
 import { trierTaches } from "./taches";
 import { completer, modelesAlbert, type MessageAssistant } from "./assistant";
+import { CHAMPS_LABOMATH, lireTableGrist, planLabomath, trouverChamp, type PlanLabomath } from "./grist";
+import { ORIGINE_GRIST, idDocumentGrist, type ApercuGrist, type BilanImportGrist, type ChoixImport, type EtatGrist } from "./grist-commun";
 import { ORIGINE_ALBERT, type EnvoiAssistant, type EnvoiPrepare, type EtatAssistant, type ModeleAssistant, type ReponseAssistant } from "./assistant-commun";
 
 // Nom d'espace : lettres, chiffres et « _ » uniquement (sinon spaces.create échoue).
@@ -3036,6 +3038,18 @@ async function traiter(req: Requete, sender: { tab?: { id: number } }): Promise<
     case "garderEveille":
       return true;
 
+    case "etatGrist":
+      return etatGrist();
+
+    case "reglerGrist":
+      return reglerGrist(req);
+
+    case "lireGrist":
+      return lireGrist();
+
+    case "importerGrist":
+      return importerGrist(req.choix);
+
     case "oublierJournalAssistant":
       await put("reglages", { cle: CLE_JOURNAL_ASSISTANT, valeur: [] });
       return etatAssistant();
@@ -3393,7 +3407,7 @@ async function ficheContact(email: string): Promise<FicheContact> {
 const CLE_AGENDAS = "agendas";
 const CLE_CACHE_AGENDAS = "agendaCache";
 /** Réglages propres à cet ordinateur : hors des sauvegardes, gardés lors d'un import ou d'une restauration. */
-const REGLAGES_LOCAUX = [CLE_AGENDAS, CLE_CACHE_AGENDAS, "assistant", "assistantJournal"];
+const REGLAGES_LOCAUX = [CLE_AGENDAS, CLE_CACHE_AGENDAS, "assistant", "assistantJournal", "grist"];
 /** Relecture au plus toutes les 30 minutes (à la demande d'une vue), ou sur « Actualiser ». */
 const FRAICHEUR_AGENDA_MS = 30 * 60 * 1000;
 /** Période gardée : de 60 jours avant aujourd'hui à 180 jours après. */
@@ -4108,6 +4122,192 @@ async function envoyerAssistant(jeton: string): Promise<ReponseAssistant> {
     await noter({ ok: false, erreur });
     throw e;
   }
+}
+
+// ---------------------------------------------------------------------------
+// Applications Grist (import en lecture seule, LaboMath d'abord). Aperçu (`lireGrist`), puis import des
+// lignes cochées (`importerGrist`, qui relit Grist : rien n'est gardé entre les deux, l'arrière-plan peut
+// être suspendu). Seuls les champs venus de Grist changent ; notes, tâches, conversations, rapports jamais.
+// Réglage propre à cet ordinateur (REGLAGES_LOCAUX) : la clé ne quitte pas l'ordinateur.
+// ---------------------------------------------------------------------------
+
+const CLE_GRIST = "grist";
+
+interface ReglageGrist {
+  actif: boolean;
+  cle: string;
+  adresse: string;
+  domaineId: string;
+  importeLe?: string;
+}
+
+async function lireReglageGrist(): Promise<ReglageGrist> {
+  const v = (await reglage(CLE_GRIST)) as Partial<ReglageGrist> | undefined;
+  return { actif: false, cle: "", adresse: "", domaineId: "", ...(v ?? {}) };
+}
+
+async function etatGrist(): Promise<EtatGrist> {
+  const g = await lireReglageGrist();
+  // Domaine par défaut : celui qui s'appelle Labomaths.
+  const domaineId = g.domaineId || (await getAll("domaines")).find((d) => /labo ?maths?/i.test(d.nom))?.id || "";
+  return {
+    actif: g.actif,
+    permission: await messenger.permissions.contains({ origins: [ORIGINE_GRIST] }),
+    ...(g.cle ? { cle: `…${g.cle.slice(-4)}` } : {}),
+    adresse: g.adresse,
+    domaineId,
+    ...(g.importeLe ? { importeLe: g.importeLe } : {}),
+  };
+}
+
+async function reglerGrist(r: { actif?: boolean; cle?: string; adresse?: string; domaineId?: string }): Promise<EtatGrist> {
+  const g = await lireReglageGrist();
+  if (r.cle !== undefined) g.cle = r.cle.trim();
+  if (r.adresse !== undefined) {
+    if (r.adresse.trim() && !idDocumentGrist(r.adresse)) throw new Error("Adresse non reconnue : collez l'adresse du document tel qu'il s'affiche dans Grist (grist.numerique.gouv.fr).");
+    g.adresse = r.adresse.trim();
+  }
+  if (r.domaineId !== undefined) g.domaineId = r.domaineId;
+  if (r.actif !== undefined) g.actif = r.actif;
+  await put("reglages", { cle: CLE_GRIST, valeur: g });
+  return etatGrist();
+}
+
+/** Lit LaboMath dans Grist et calcule ce que l'import ferait (rien n'est écrit). */
+async function calculerImportGrist(): Promise<{ plan: PlanLabomath; domaine: Domaine; doc: string; avertissements: string[] }> {
+  const g = await lireReglageGrist();
+  if (!g.actif) throw new Error("Les applications Grist ne sont pas activées (Options → Applications Grist).");
+  const doc = idDocumentGrist(g.adresse);
+  if (!doc) throw new Error("Indiquez l'adresse du document LaboMath (Options → Applications Grist).");
+  const etat = await etatGrist();
+  const domaine = etat.domaineId ? await get("domaines", etat.domaineId) : undefined;
+  if (!domaine) throw new Error("Choisissez le domaine qui reçoit les laboratoires (Options → Applications Grist).");
+  const [labos, personnes, etablissements] = await Promise.all(
+    ["Laboratoires", "Personnes", "Etablissements"].map((t) => lireTableGrist(g.cle, doc, t)),
+  );
+  const avertissements: string[] = [];
+  const rapports = await lireTableGrist(g.cle, doc, "Rapports").catch((e: Error) => {
+    avertissements.push(`Rapports non lus (${e.message}) : le champ « Rapports (Grist) » ne sera pas rempli.`);
+    return null;
+  });
+  const etabs = new Map((await getAll("etablissements")).map((e) => [e.uai, e]));
+  const dossiers = (await getByIndex("dossiers", "domaineId", domaine.id)).filter((d) => d.id !== domaine.dossierGeneralId);
+  const plan = planLabomath(
+    { labos, personnes, etablissements, rapports },
+    {
+      doc,
+      adresse: g.adresse,
+      domaine,
+      dossiers,
+      contacts: new Map((await getAll("contacts")).map((c) => [c.email, c])),
+      nomEtablissement: (uai) => etabs.get(uai)?.nom,
+    },
+  );
+  return { plan, domaine, doc, avertissements };
+}
+
+async function lireGrist(): Promise<ApercuGrist> {
+  const { plan, domaine, avertissements } = await calculerImportGrist();
+  return {
+    domaine: { id: domaine.id, nom: domaine.nom },
+    champsAjoutes: plan.champsAjoutes,
+    labos: plan.labos.map((l) => l.apercu),
+    personnes: plan.personnes.map((p) => p.apercu),
+    avertissements,
+  };
+}
+
+async function importerGrist(choix: ChoixImport): Promise<BilanImportGrist> {
+  const { plan, domaine, doc } = await calculerImportGrist();
+  await prendreInstantane("avant un import Grist");
+  const maintenant = new Date().toISOString();
+
+  // Champs du domaine : ajoutés s'ils manquent (ou remis s'ils avaient été masqués), jamais retirés.
+  const dom = (await get("domaines", domaine.id))!;
+  const ids = new Map<string, string>();
+  const ajoutes: string[] = [];
+  for (const spec of CHAMPS_LABOMATH) {
+    let c = trouverChamp(dom.champs, spec);
+    if (c?.masque) delete c.masque;
+    if (!c) {
+      const base = idDeLibelle(spec.label);
+      let id = base;
+      for (let i = 2; dom.champs.some((x) => x.id === id); i++) id = `${base}_${i}`;
+      c = { id, label: spec.label, type: spec.type, ...("options" in spec ? { options: [...spec.options] } : {}) };
+      dom.champs.push(c);
+      ajoutes.push(spec.label);
+    }
+    ids.set(spec.cle, c.id);
+  }
+  await put("domaines", dom);
+
+  const coches = new Set(choix.labos);
+  const etats = new Set(choix.etats);
+  let crees = 0;
+  let misAJour = 0;
+  for (const l of plan.labos) {
+    const source = { doc, table: "Laboratoires", ligne: l.ligne };
+    const valeurs: Record<string, string> = {};
+    for (const [cle, v] of Object.entries(l.valeurs)) if (v !== undefined) valeurs[ids.get(cle)!] = v;
+    if (!l.dossierId) {
+      if (!coches.has(l.cle)) continue;
+      await put("dossiers", { id: newId(), domaineId: dom.id, nom: l.nom, etat: l.etat, valeurs, notes: "", source, creeLe: maintenant, modifieLe: maintenant });
+      crees++;
+      continue;
+    }
+    const d = await get("dossiers", l.dossierId);
+    if (!d) continue;
+    const appliquer = coches.has(l.cle) && l.apercu.action === "maj";
+    // Lien à sa ligne Grist posé même sans changement : le prochain import le retrouvera.
+    if (!appliquer && !etats.has(l.cle) && d.source) continue;
+    d.source = source;
+    if (appliquer) {
+      d.nom = l.nom;
+      d.valeurs = { ...d.valeurs, ...valeurs };
+      misAJour++;
+    }
+    if (etats.has(l.cle) && d.etat !== "archive") {
+      d.etat = l.etat;
+      if (!appliquer) misAJour++;
+    }
+    d.modifieLe = maintenant;
+    await put("dossiers", d);
+  }
+
+  const personnes = new Set(choix.personnes);
+  let personnesAjoutees = 0;
+  let personnesCompletees = 0;
+  for (const p of plan.personnes) {
+    if (!personnes.has(p.cle) || p.apercu.action === "inchange") continue;
+    const source = { doc, table: "Personnes", ligne: p.ligne };
+    const c = await get("contacts", p.email);
+    if (!c) {
+      await put("contacts", {
+        email: p.email,
+        nomAffiche: `${p.prenom} ${p.nom}`.trim(),
+        nom: p.nom,
+        prenom: p.prenom,
+        telephone: "",
+        roles: p.role ? [p.role] : [],
+        source,
+        creeLe: maintenant,
+        modifieLe: maintenant,
+      });
+      personnesAjoutees++;
+      continue;
+    }
+    // Complétée, jamais écrasée : prénom et nom s'ils sont vides, rôle ajouté s'il manque.
+    if (!c.prenom) c.prenom = p.prenom;
+    if (!c.nom) c.nom = p.nom;
+    if (p.apercu.changements.some((x) => x.champ === "Rôle") && p.role) c.roles = [...c.roles, p.role];
+    c.source ??= source;
+    c.modifieLe = maintenant;
+    await put("contacts", c);
+    personnesCompletees++;
+  }
+  const g = await lireReglageGrist();
+  await put("reglages", { cle: CLE_GRIST, valeur: { ...g, importeLe: maintenant } });
+  return { crees, misAJour, personnesAjoutees, personnesCompletees, champsAjoutes: ajoutes };
 }
 
 // ---------------------------------------------------------------------------
