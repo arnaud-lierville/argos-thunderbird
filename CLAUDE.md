@@ -189,6 +189,12 @@ Plus tard : **Albert, étapes suivantes** (plan du 06/12/2026 ; 1 et 2, socle et
 - 6. **classement des rendez-vous** : même principe (titre, lieu, invités).
 À vérifier par l'utilisateur : conditions d'Albert (hébergement, conservation, données personnelles ; rien trouvé de public), avis éventuel du délégué à la protection des données de l'académie.
 
+Plus tard (décidé le 07/12/2026, après la 1.5, en 1.6) : **import depuis les applications Grist** de l'utilisateur (dépôts `~/dev/grist-*-app`, schéma dans `installation/schema.json` ; ne jamais modifier ces dépôts depuis ce projet). Décisions :
+- **API de Grist** (grist.numerique.gouv.fr), **lecture seule**, même discipline qu'Albert : désactivé par défaut, clé d'API Grist sur cet ordinateur (`REGLAGES_LOCAUX`), permission facultative d'hôte demandée à l'activation et rendue à la désactivation ; « Vos données », README, Confidentialité. Import par fichier Excel : plus tard, en option.
+- Aperçu avant import (créés / modifiés / inchangés, cases à cocher) ; copie automatique avant ; chaque objet garde sa source Grist (document, table, ligne) pour qu'un nouvel import mette à jour au lieu de dupliquer ; dossiers existants retrouvés par UAI ou nom, personnes par adresse e-mail ; seuls les champs venus de Grist sont mis à jour (notes, tâches, conversations, rapports jamais touchés ; conflit montré).
+- **LaboMath d'abord** : `Laboratoires` → dossiers Labomaths (Etablissement → champ Établissement, Coordonnateurs → liste de personnes « Coordonnateur·trice », Etat → état du dossier, Thematique / Date_creation / Etablissements_associes → champs) ; `Personnes` → annuaire (nom, prénom, fonction + établissement → rôle) ; `Rapports` annuels → **lien « Voir dans Grist »**, pas de copie ; `Formations`, `Documents`, `Utilisateurs`, `Permissions` non importés ; colonnes chiffrées (`Remuneration`, `Commentaire`) **jamais** importées.
+- Ensuite « Mettre à jour depuis Grist », puis RPDM2 ; **PPCR (grist-rdvc-app) plus tard, avec précaution** (carrière des personnes) ; import générique (choix de la table et des colonnes) en dernier.
+
 Plus tard : **points en suspens** (06/12/2026) :
 - raccourci Ctrl+T / Cmd+T dans l'infobulle d'« Actualiser » (proposé, sans réponse) ;
 - icône en double dans Options : « Un problème, une idée ? » et « Assistant (Albert) » ont toutes deux `etincelles` ;
