@@ -8,6 +8,8 @@ Rubriques : **Ajouté**, **Modifié**, **Corrigé**, **Retiré**, **Données** (
 
 ## [Non publié]
 
+## [1.5.0-rc.1] — 2026-12-07 (manifest 1.4.99.1)
+
 ### En bref
 - [etincelles] **Rapport d'activité par Albert** : l'IA de l'État rédige le point d'un dossier, à votre demande ; vous voyez avant ce qui part.
 - [tuiles] **Fiche en tuiles** : un résumé par section (tâches, conversations à traiter, rendez-vous…) ; un clic ouvre la section en grand.
