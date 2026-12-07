@@ -141,7 +141,7 @@ export type Requete =
   | { type: "garderEveille" }
   /** Applications Grist (import en lecture seule) : Options ; aperçu, puis import des lignes cochées. */
   | { type: "etatGrist" }
-  | { type: "reglerGrist"; actif?: boolean; cle?: string; adresse?: string; domaineId?: string }
+  | { type: "reglerGrist"; actif?: boolean; cle?: string; adresse?: string; domaineId?: string; ouvrirDans?: import("./grist-commun").OuvertureGrist }
   | { type: "lireGrist" }
   | { type: "importerGrist"; choix: import("./grist-commun").ChoixImport }
   /** Toutes les tâches des dossiers ouverts (export .ics). */

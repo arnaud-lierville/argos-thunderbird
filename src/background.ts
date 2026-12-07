@@ -110,7 +110,7 @@ import { MOTIF_ADRESSE_AGENDA, ORIGINE_GOOGLE_AGENDA, lireAgenda, type Evenement
 import { trierTaches } from "./taches";
 import { completer, modelesAlbert, type MessageAssistant } from "./assistant";
 import { CHAMPS_LABOMATH, lireTableGrist, planLabomath, trouverChamp, type PlanLabomath } from "./grist";
-import { ORIGINE_GRIST, idDocumentGrist, type ApercuGrist, type BilanImportGrist, type ChoixImport, type EtatGrist } from "./grist-commun";
+import { ORIGINE_GRIST, estAdresseGrist, idDocumentGrist, type OuvertureGrist, type ApercuGrist, type BilanImportGrist, type ChoixImport, type EtatGrist } from "./grist-commun";
 import { ORIGINE_ALBERT, type EnvoiAssistant, type EnvoiPrepare, type EtatAssistant, type ModeleAssistant, type ReponseAssistant } from "./assistant-commun";
 
 // Nom d'espace : lettres, chiffres et « _ » uniquement (sinon spaces.create échoue).
@@ -2564,7 +2564,8 @@ async function traiter(req: Requete, sender: { tab?: { id: number } }): Promise<
       // Seulement des liens web (OpenStreetMap, site ou fiche ONISEP d'un établissement), et le mail
       // de retour (« Un problème, une idée ? ») si la fenêtre de rédaction n'a pas pu s'ouvrir.
       if (!/^https?:\/\//.test(req.url) && !req.url.startsWith(`mailto:${CONTACT}?`)) throw new Error("Lien refusé");
-      await messenger.windows.openDefaultBrowser(req.url);
+      // Grist : un onglet de Thunderbird si c'est le réglage (Options → Applications Grist).
+      await ouvrirAdresse(req.url);
       return null;
 
     case "protagonistesDuDossier":
@@ -4139,6 +4140,7 @@ interface ReglageGrist {
   adresse: string;
   domaineId: string;
   importeLe?: string;
+  ouvrirDans?: OuvertureGrist;
 }
 
 async function lireReglageGrist(): Promise<ReglageGrist> {
@@ -4157,11 +4159,29 @@ async function etatGrist(): Promise<EtatGrist> {
     adresse: g.adresse,
     domaineId,
     ...(g.importeLe ? { importeLe: g.importeLe } : {}),
+    ouvrirDans: g.ouvrirDans ?? "thunderbird",
   };
 }
 
-async function reglerGrist(r: { actif?: boolean; cle?: string; adresse?: string; domaineId?: string }): Promise<EtatGrist> {
+/**
+ * Ouvre une adresse web : celles de Grist dans un onglet de Thunderbird (réglage, par défaut ; la
+ * session Grist y est propre à Thunderbird), les autres dans le navigateur. Repli : le navigateur.
+ */
+async function ouvrirAdresse(url: string): Promise<void> {
+  if (estAdresseGrist(url) && ((await lireReglageGrist()).ouvrirDans ?? "thunderbird") === "thunderbird") {
+    try {
+      await messenger.tabs.create({ url });
+      return;
+    } catch (e) {
+      console.warn("Argos : onglet Grist impossible, ouverture dans le navigateur", e);
+    }
+  }
+  await messenger.windows.openDefaultBrowser(url);
+}
+
+async function reglerGrist(r: { actif?: boolean; cle?: string; adresse?: string; domaineId?: string; ouvrirDans?: OuvertureGrist }): Promise<EtatGrist> {
   const g = await lireReglageGrist();
+  if (r.ouvrirDans === "thunderbird" || r.ouvrirDans === "navigateur") g.ouvrirDans = r.ouvrirDans;
   if (r.cle !== undefined) g.cle = r.cle.trim();
   if (r.adresse !== undefined) {
     if (r.adresse.trim() && !idDocumentGrist(r.adresse)) throw new Error("Adresse non reconnue : collez l'adresse du document tel qu'il s'affiche dans Grist (grist.numerique.gouv.fr).");

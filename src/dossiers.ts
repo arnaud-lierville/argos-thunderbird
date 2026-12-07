@@ -42,6 +42,7 @@ import { afficherStatistiques } from "./vue-statistiques";
 import { verifierModeBase } from "./mode-base-page";
 import { messageErreur } from "./retours";
 import { assistantPour, ouvrirRapport, remplirRapports } from "./vue-assistant";
+import { estAdresseGrist } from "./grist-commun";
 import { definirActionsTaches, listeTachesAujourdhui, remplirTachesFiche } from "./vue-taches";
 import { afficherVueAgenda, blocAgendaAujourdhui, definirActionsRendezVous, encartRendezVousSupprimes, remplirRendezVousFiche } from "./vue-agenda";
 import journalArgos from "../CHANGELOG.md?raw";
@@ -1126,7 +1127,7 @@ function noteDeSaisie(c: ChampPropre, saisie: SaisieChamp): HTMLElement | null {
       else note.textContent = v.includes("@") ? "Adresse hors annuaire" : "Non reconnu : choisissez dans la liste ou tapez une adresse";
     } else {
       const url = lienOuvrable(v);
-      if (url) bouton("Ouvrir dans le navigateur", () => void messenger.windows.openDefaultBrowser(url));
+      if (url) bouton(estAdresseGrist(url) ? "Ouvrir dans Grist" : "Ouvrir dans le navigateur", () => void envoyer({ type: "ouvrirDansNavigateur", url }).catch(erreur));
       else note.textContent = "Adresse web invalide (https://…)";
     }
   };
@@ -1887,6 +1888,15 @@ function afficherFiche(d: Dossier, convs: LigneConversation[]): void {
       dessinerRapports();
     });
   rapport.addEventListener("click", nouveauRapport);
+  // Dossier importé de Grist : « Ouvrir dans Grist » (adresse du document, gardée dans un champ lien).
+  const adresseGrist = d.source
+    ? dom?.champs.filter((c) => c.type === "lien").map((c) => d.valeurs[c.id] ?? "").find(estAdresseGrist)
+    : undefined;
+  const ouvrirGrist = el("button", "secondaire petit", "Ouvrir dans Grist");
+  ouvrirGrist.prepend(icone("tableur", 14));
+  ouvrirGrist.title = "Ouvre le document Grist d'où vient ce dossier";
+  ouvrirGrist.hidden = !adresseGrist;
+  if (adresseGrist) ouvrirGrist.addEventListener("click", () => void envoyer({ type: "ouvrirDansNavigateur", url: adresseGrist }).catch(erreur));
   // Grille des tuiles (affichage « tuiles ») : créée plus bas, mise à jour quand une section change.
   let grille: { element: HTMLElement; maj: () => void } | null = null;
   // Section « Rapports » : visible s'il y en a, ou si l'assistant sert pour ce domaine.
@@ -1921,7 +1931,7 @@ function afficherFiche(d: Dossier, convs: LigneConversation[]): void {
     assistantDispo = ok;
     dessinerRapports();
   });
-  ligneTitre.append(titreRenommable(d), etats, rapport, supprimer, el("span", "statut", ""));
+  ligneTitre.append(titreRenommable(d), etats, ouvrirGrist, rapport, supprimer, el("span", "statut", ""));
   (ligneTitre.lastChild as HTMLElement).id = "statut";
   (ligneTitre.lastChild as HTMLElement).setAttribute("aria-live", "polite");
   entete.append(sur, ligneTitre);

@@ -20,6 +20,21 @@ export interface EtatGrist {
   domaineId: string;
   /** Dernier import (ISO). */
   importeLe?: string;
+  /** Où s'ouvrent les adresses de Grist (champ, lien, bouton de la fiche). */
+  ouvrirDans: OuvertureGrist;
+}
+
+/** « thunderbird » : un onglet de Thunderbird (par défaut) ; « navigateur » : le navigateur par défaut. */
+export type OuvertureGrist = "thunderbird" | "navigateur";
+
+/** Adresse sur grist.numerique.gouv.fr ? */
+export function estAdresseGrist(url: string): boolean {
+  try {
+    const u = new URL(url);
+    return u.protocol === "https:" && u.hostname === new URL(ADRESSE_GRIST).hostname;
+  } catch {
+    return false;
+  }
 }
 
 /** Un changement montré dans l'aperçu : champ, ancienne et nouvelle valeur (texte lisible). */

@@ -63,6 +63,17 @@ export function installerOptionsGrist(): void {
   const ligneDomaine = el("label", "ligne-reglage");
   ligneDomaine.append(el("span", "", "Domaine des laboratoires"), domaine);
 
+  const ouvrir = el("select");
+  ouvrir.setAttribute("aria-label", "Où ouvrir Grist");
+  for (const [v, t] of [["thunderbird", "dans un onglet de Thunderbird"], ["navigateur", "dans le navigateur"]]) {
+    const o = el("option", "", t);
+    o.value = v;
+    ouvrir.append(o);
+  }
+  const ligneOuvrir = el("label", "ligne-reglage");
+  ligneOuvrir.title = "Champ « Grist » d'un dossier, bouton « Ouvrir dans Grist » de la fiche. Dans Thunderbird, connectez-vous une première fois à Grist dans l'onglet ouvert.";
+  ligneOuvrir.append(el("span", "", "Ouvrir Grist"), ouvrir);
+
   const lire = bouton("secondaire", "Lire Grist…");
   lire.title = "Lit le document dans Grist et montre ce que l'import ferait : rien n'est enregistré avant votre accord";
   const dernier = el("span", "aide");
@@ -70,7 +81,7 @@ export function installerOptionsGrist(): void {
   ligneLire.append(lire, dernier);
 
   const reglages = el("div", "assistant-reglages");
-  reglages.append(ligneCle, ligneAdresse, ligneDomaine, ligneLire);
+  reglages.append(ligneCle, ligneAdresse, ligneDomaine, ligneOuvrir, ligneLire);
 
   let etat: EtatGrist;
   let domaines: DomainesEtDossiers["domaines"] = [];
@@ -91,6 +102,7 @@ export function installerOptionsGrist(): void {
     );
     (domaine.firstChild as HTMLOptionElement).value = "";
     domaine.value = etat.domaineId;
+    ouvrir.value = etat.ouvrirDans;
     lire.disabled = !etat.cle || !etat.adresse || !etat.domaineId;
     dernier.textContent = etat.importeLe
       ? `Dernier import : ${new Date(etat.importeLe).toLocaleString("fr-FR", { dateStyle: "short", timeStyle: "short" })}`
@@ -105,7 +117,7 @@ export function installerOptionsGrist(): void {
     dessiner();
   };
 
-  const regler = async (r: { actif?: boolean; cle?: string; adresse?: string; domaineId?: string }, message: string) => {
+  const regler = async (r: { actif?: boolean; cle?: string; adresse?: string; domaineId?: string; ouvrirDans?: EtatGrist["ouvrirDans"] }, message: string) => {
     try {
       etat = await envoyer<EtatGrist>({ type: "reglerGrist", ...r });
       dessiner();
@@ -143,6 +155,7 @@ export function installerOptionsGrist(): void {
   });
   adresse.addEventListener("change", () => void regler({ adresse: adresse.value }, "Adresse enregistrée."));
   domaine.addEventListener("change", () => void regler({ domaineId: domaine.value }, "Domaine enregistré."));
+  ouvrir.addEventListener("change", () => void regler({ ouvrirDans: ouvrir.value as EtatGrist["ouvrirDans"] }, "Enregistré."));
 
   lire.addEventListener("click", async () => {
     lire.disabled = true;
