@@ -178,6 +178,13 @@ export type Requete =
   | { type: "liensDuDossier"; dossierId: string }
   /** Mails récents (réception et envoyés) hors des conversations suivies. */
   | { type: "aClasser" }
+  /** Dossiers de Thunderbird (1.7) : arborescence, aperçu, import, associations gardées (Options). */
+  | { type: "arborescenceTb" }
+  /** `depuis` : AAAA-MM-JJ. */
+  | { type: "analyserDossiersTb"; cles: string[]; depuis: string }
+  | { type: "importerDossiersTb"; choix: import("./dossiers-thunderbird").ChoixTb[]; depuis: string }
+  | { type: "listerCorrespondancesTb" }
+  | { type: "modifierCorrespondanceTb"; id: string; pause?: boolean; supprimer?: boolean }
   /** Rattache les conversations de ces mails à un dossier (« À classer »). */
   | { type: "classer"; headerMessageIds: string[]; dossierId: string; etat: EtatRattachement; proposees?: string[] }
   /** Suggestions d'« À classer » par sorte, sur les 90 derniers jours (Options → Règles). */
@@ -720,7 +727,9 @@ export type Avis =
   /** À l'onglet : une règle pré-remplie attend d'être ouverte (« Toujours classer ainsi… » de la popup). */
   | { type: "avis:regleDemandee" }
   /** Tâche créée ailleurs que dans l'onglet (bandeau) : relire les dossiers. */
-  | { type: "avis:tachesModifiees" };
+  | { type: "avis:tachesModifiees" }
+  /** Import depuis les dossiers Thunderbird : avancement (mails lus ou rattachés). */
+  | ({ type: "avis:progressionTb" } & import("./dossiers-thunderbird").ProgressionTb);
 
 /** Envoie une requête au script d'arrière-plan. */
 export function envoyer<T = unknown>(req: Requete): Promise<T> {

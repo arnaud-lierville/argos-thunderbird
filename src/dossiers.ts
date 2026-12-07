@@ -39,6 +39,7 @@ import {
 } from "./messages";
 import { toast } from "./toast";
 import { afficherStatistiques } from "./vue-statistiques";
+import { afficherDossiersTb } from "./vue-dossiers-thunderbird";
 import { verifierModeBase } from "./mode-base-page";
 import { messageErreur } from "./retours";
 import { assistantPour, ouvrirRapport, remplirRapports } from "./vue-assistant";
@@ -118,6 +119,8 @@ const NOUVEAUTES = "nouveautes";
 const AGENDA = "agenda";
 /** Vue « Statistiques » (ouverte depuis Options → Stockage). */
 const STATISTIQUES = "statistiques";
+/** Vue « Depuis Thunderbird » : rattacher les fils des dossiers de rangement de Thunderbird (1.7). */
+const DOSSIERS_TB = "dossiersTb";
 let agendas: AgendaAffiche[] = [];
 let etablissements: Etablissement[] = [];
 let etablissementsMajLe: string | null = null;
@@ -1417,6 +1420,7 @@ async function dessinerContenu(): Promise<void> {
       nouveautes: () => choisir(NOUVEAUTES),
       agendasChanges: (liste) => (agendas = liste),
       statistiques: () => choisir(STATISTIQUES),
+      dossiersTb: () => choisir(DOSSIERS_TB),
       donneesChangees: async () => {
         [donnees, contacts, comptes] = await Promise.all([
           envoyer<DomainesEtDossiers>({ type: "listerDomainesEtDossiers" }),
@@ -1434,6 +1438,15 @@ async function dessinerContenu(): Promise<void> {
   }
   if (selection === ETABLISSEMENTS) {
     afficherEtablissements();
+    return;
+  }
+  if (selection === DOSSIERS_TB) {
+    await afficherDossiersTb(contenu, {
+      donnees: () => donnees,
+      apres: toutRedessiner,
+      ouvrirOptions: () => choisir(OPTIONS),
+      estAJour: () => monTour === tour,
+    });
     return;
   }
   if (selection === STATISTIQUES) {
@@ -3428,6 +3441,7 @@ function libelleSelection(id: string): string {
   if (id === NOUVEAUTES) return "Quoi de neuf";
   if (id === AGENDA) return "Agenda";
   if (id === STATISTIQUES) return "Statistiques";
+  if (id === DOSSIERS_TB) return "Depuis Thunderbird";
   if (id.startsWith(DOMAINE)) return donnees.domaines.find((d) => DOMAINE + d.id === id)?.nom ?? "Domaine";
   if (id.startsWith(CONTACT)) {
     const c = contacts.find((x) => x.email === id.slice(CONTACT.length));
@@ -4450,6 +4464,17 @@ function repliAClasser(cle: string): HTMLDetailsElement {
   return d;
 }
 
+/** « À classer » : renvoi vers la vue qui reprend le rangement déjà fait dans Thunderbird. */
+function lienDossiersTb(): HTMLElement {
+  const p = el("p", "aide");
+  const b = el("button", "lien", "Reprendre le rangement de vos dossiers Thunderbird…");
+  b.type = "button";
+  b.title = "Les mails déjà rangés dans vos dossiers Thunderbird rejoignent des dossiers d'Argos, en une fois, puis au fil de l'eau";
+  b.addEventListener("click", () => choisir(DOSSIERS_TB));
+  p.append(b);
+  return p;
+}
+
 function afficherAClasser(): void {
   const vue = vueAClasser;
   if (!vue) return;
@@ -4470,6 +4495,7 @@ function afficherAClasser(): void {
         "Classer rattache le fil entier ; Écarter le retire de cette liste. Les mails ne sont jamais modifiés.",
     ),
     ligneDebutAClasser(vue),
+    lienDossiersTb(),
     ...barreComptes(() => afficherAClasser()),
   ];
   const avis = el("p", "message", avisAClasser);

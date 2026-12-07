@@ -28,7 +28,7 @@
         <li data-groupe="demarrage"><span class="sommaire-groupe">Démarrage</span>
           <ul><li><a href="#t-premiers-pas">Premiers pas</a></li><li><a href="#t-apparence">Apparence</a></li><li><a href="#t-retours">Un problème, une idée ?</a></li></ul></li>
         <li data-groupe="suivi"><span class="sommaire-groupe">Suivi des mails</span>
-          <ul><li><a href="#t-comptes">Comptes</a></li><li><a href="#t-a-classer">À classer</a></li><li><a href="#t-regles">Règles</a></li><li><a href="#t-relance">Relances</a></li><li><a href="#t-echeance">Échéances</a></li><li><a href="#t-agendas">Agendas</a></li></ul></li>
+          <ul><li><a href="#t-comptes">Comptes</a></li><li><a href="#t-a-classer">À classer</a></li><li><a href="#t-dossiers-tb">Dossiers Thunderbird</a></li><li><a href="#t-regles">Règles</a></li><li><a href="#t-relance">Relances</a></li><li><a href="#t-echeance">Échéances</a></li><li><a href="#t-agendas">Agendas</a></li></ul></li>
         <li data-groupe="annuaire"><span class="sommaire-groupe">Annuaire</span>
           <ul><li><a href="#t-annuaire">Diffusion large</a></li></ul></li>
         <li data-groupe="donnees"><span class="sommaire-groupe">Données</span>
@@ -83,6 +83,11 @@
             <button id="effacer-debut" type="button" class="secondaire">Effacer</button>
             <span id="statut-debut" class="statut" aria-live="polite"></span>
           </div>
+        </section>
+        <section class="carte-options large" aria-labelledby="t-dossiers-tb" data-icone="dossier">
+          <h3 id="t-dossiers-tb">Dossiers Thunderbird</h3>
+          <p>Vos dossiers de rangement dans Thunderbird associés à un dossier d'Argos. Un mail rangé dans l'un d'eux, à la main ou par un filtre, rejoint son dossier d'Argos ; ceux rangés pendant que Thunderbird était fermé sont rattrapés à la prochaine lecture d'« À classer ». Un dossier renommé ou déplacé dans Thunderbird reste associé. Les mails ne sont jamais modifiés.</p>
+          <div id="zone-dossiers-tb"></div>
         </section>
         <section class="carte-options large" aria-labelledby="t-regles" data-icone="formulaire">
           <h3 id="t-regles">Règles de classement</h3>

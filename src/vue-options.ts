@@ -8,6 +8,7 @@ import { installerOptionsStockage } from "./vue-statistiques";
 import { installerOptionsRetours } from "./retours";
 import { installerOptionsAssistant } from "./vue-assistant";
 import { installerOptionsGrist } from "./vue-grist";
+import { installerOptionsDossiersTb } from "./vue-dossiers-thunderbird";
 import { toast } from "./toast";
 import { envoyer, type CompteArgos, type BilanImport, type InfosMiseAJour, type Reglages, type VerificationMiseAJour } from "./messages";
 import { exporter, importerFichier, nomHorodate, telecharger } from "./sauvegarde";
@@ -44,6 +45,8 @@ export interface ActionsOptions {
   nouveautes(): void;
   /** Vue « Statistiques ». */
   statistiques(): void;
+  /** Vue « Depuis Thunderbird » (associer des dossiers Thunderbird). */
+  dossiersTb(): void;
   /** Agendas ajoutés, modifiés ou supprimés (entrée « Agenda » de l'arbre, Aujourd'hui). */
   agendasChanges(agendas: AgendaAffiche[]): void;
   /** Après un import ou une restauration : l'onglet relit ses données. */
@@ -127,6 +130,7 @@ export function afficherOptions(zoneSommaire: HTMLElement, zoneContenu: HTMLElem
   installerOptionsRetours((message) => toast({ message }));
   installerOptionsAssistant();
   installerOptionsGrist();
+  installerOptionsDossiersTb(actions.dossiersTb);
   installerOptionsStockage({ statistiques: actions.statistiques, confirmer: (m, t) => confirmer(m, { titre: t, ok: "Continuer" }) });
   document.getElementById("site-argos")?.addEventListener("click", () => {
     const url = messenger.runtime.getManifest().homepage_url as string | undefined;

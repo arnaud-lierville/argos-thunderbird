@@ -907,3 +907,19 @@ div.accueil-modele { cursor: default; }
 .nombre-dossiers { margin-left: auto; padding: 0 6px; border-radius: var(--rayon-pilule); background: var(--fond); color: var(--gris); font-size: 11px; font-weight: 600; }
 .separateur-arbre { display: flex; align-items: center; gap: 8px; margin: 6px 0 2px 28px; font-size: 11px; color: var(--gris); }
 .separateur-arbre::after { content: ""; flex: 1; border-top: 1px solid var(--ligne); }
+
+/* Vue « Depuis Thunderbird » (1.7) et carte d'Options « Dossiers Thunderbird » */
+.tb-compte { margin: 8px 0; }
+.tb-compte > summary { font-weight: 600; cursor: pointer; }
+.tb-arbre { list-style: none; margin: 4px 0 0; padding: 0; }
+.tb-noeud { display: flex; align-items: center; gap: 8px; padding: 2px 0 2px calc(var(--prof, 0) * 20px); }
+.tb-associe { color: var(--gris); font-size: 12px; }
+.tb-apercu { margin: 12px 0; }
+.tb-cible { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-top: 6px; }
+.tb-cible select { max-width: 28em; }
+.tb-cible input[type="text"] { min-width: 14em; }
+.tb-raison { font-size: 12px; color: var(--gris); }
+.tb-raison.sure { color: var(--e-fait); }
+.tb-raison.probable { color: var(--attention); }
+.tb-associations { list-style: none; margin: 0 0 8px; padding: 0; display: flex; flex-direction: column; gap: 4px; }
+.tb-associations li.arret .tb-association { color: var(--gris); }
