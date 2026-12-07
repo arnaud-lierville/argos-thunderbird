@@ -129,6 +129,16 @@ export type Requete =
   | { type: "menageStockage"; action: "cacheAgendas" | "anciennesCopies" | "ecartes" }
   /** Vue « Statistiques ». */
   | { type: "statistiques" }
+  /** Assistant (Albert) : Options → Assistant ; rapport d'un dossier (aperçu, puis envoi de ce texte-là). */
+  | { type: "etatAssistant" }
+  | { type: "reglerAssistant"; actif?: boolean; cle?: string; modele?: string; exclus?: string[] }
+  | { type: "testerAssistant" }
+  | { type: "preparerRapport"; dossierId: string; avecMails: boolean; avecNotes: boolean }
+  | { type: "supprimerRapport"; dossierId: string; rapportId: string }
+  | { type: "envoyerAssistant"; jeton: string }
+  | { type: "oublierJournalAssistant" }
+  /** Pendant une attente longue (Albert) : garde l'arrière-plan éveillé (Thunderbird le suspend après ~30 s sans événement). */
+  | { type: "garderEveille" }
   /** Toutes les tâches des dossiers ouverts (export .ics). */
   | { type: "toutesLesTaches" }
   /** Toast « Annuler » : défait l'action dont la réponse portait ce jeton (une fois, quelques minutes). */

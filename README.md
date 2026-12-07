@@ -15,7 +15,8 @@ Les mails ne sont jamais déplacés ni modifiés. Toutes les données restent da
 - **Tâches** : une liste par dossier, avec échéance, dans Aujourd'hui et le calendrier ; exportables vers Google Agenda (une copie).
 - **Agenda** : vos agendas Google (adresse iCal secrète ou publique), en lecture seule, par mois, semaine ou jour ; un rendez-vous se rattache à un dossier, qui le montre dans sa fiche.
 - **À classer** : les mails récents hors dossiers, avec des suggestions ; des règles peuvent classer d'office. Argos propose des règles d'après vos classements, les passe en automatique avec votre accord et met en pause celles qui se trompent.
-- **Fiche de dossier** : champs propres au domaine, notes en Markdown avec formules, interlocuteurs, pièces jointes et liens trouvés dans les mails.
+- **Fiche de dossier**, en tuiles (un résumé par section) ou en liste : champs propres au domaine, notes en Markdown avec formules, interlocuteurs, pièces jointes et liens trouvés dans les mails.
+- **Rapport d'activité par Albert** (facultatif, désactivé par défaut) : l'IA de l'État rédige le point d'un dossier, à votre clic, après vous avoir montré le texte envoyé (sans adresses e-mail ; notes et texte des mails seulement si vous cochez) ; rapports gardés dans la fiche, datés ; domaines exclus (PPCR d'office).
 - **Stockage et statistiques** : ce qu'Argos occupe, un peu de ménage, et vos chiffres (états, activité des 12 dernières semaines, classement, délais de réponse), calculés sur l'ordinateur.
 - Annuaire des établissements de l'académie d'Orléans-Tours, carte, recherche, plusieurs comptes, quatre apparences, une icône par domaine si vous le souhaitez.
 
@@ -31,7 +32,7 @@ Thunderbird 128 ou plus, sur Mac ou Windows.
 
 ## Vos données
 
-Tout reste dans Thunderbird. Seules connexions, en lecture seule : l'Annuaire de l'éducation (liste des établissements), le fond de carte OpenFreeMap, la vérification quotidienne des mises à jour sur GitHub et, si vous en ajoutez, vos agendas Google (calendar.google.com). « Ajouter à Google Agenda » sur une tâche, ou « Signaler un problème » sur GitHub, ouvre la page dans votre navigateur, à votre clic. Détails : [Vos données](https://arnaud-lierville.github.io/argos-thunderbird/confidentialite.html).
+Tout reste dans Thunderbird. Seules connexions, en lecture seule : l'Annuaire de l'éducation (liste des établissements), le fond de carte OpenFreeMap, la vérification quotidienne des mises à jour sur GitHub et, si vous en ajoutez, vos agendas Google (calendar.google.com). Si vous activez l'assistant, « Rapport… » envoie à Albert (albert.api.etalab.gouv.fr), à votre clic, le texte que vous voyez dans l'aperçu. « Ajouter à Google Agenda » sur une tâche, ou « Signaler un problème » sur GitHub, ouvre la page dans votre navigateur, à votre clic. Détails : [Vos données](https://arnaud-lierville.github.io/argos-thunderbird/confidentialite.html).
 
 ## Un problème, une idée ?
 

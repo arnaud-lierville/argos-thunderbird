@@ -82,8 +82,27 @@ export interface Dossier {
   rendezVous?: RendezVousLie[];
   /** Tâches du dossier (gardées dans Argos). */
   taches?: Tache[];
+  /** Rapports d'activité rédigés par l'assistant (Albert), du plus récent au plus ancien. */
+  rapports?: RapportIA[];
   creeLe: string;
   modifieLe: string;
+}
+
+/** Un rapport d'activité rédigé par l'assistant (Albert), enregistré dans le dossier. */
+export interface RapportIA {
+  id: string;
+  /** Date (ISO) de réception. */
+  le: string;
+  modele: string;
+  /** Ce qui avait été envoyé : texte des mails, notes. */
+  mails: boolean;
+  notes: boolean;
+  /** Markdown. */
+  texte: string;
+  /** Temps de réponse d'Albert (ms), taille envoyée, jetons comptés par Albert (absents avant le 06/12/2026 au soir). */
+  dureeMs?: number;
+  caracteres?: number;
+  jetons?: { envoyes: number; recus: number };
 }
 
 /** Une tâche d'un dossier : un texte, une échéance facultative, faite ou non. */

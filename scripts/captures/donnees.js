@@ -4,6 +4,7 @@
 (() => {
   const P = new URLSearchParams(location.search);
   localStorage.setItem("argos.apparence", P.get("theme") || "native");
+  localStorage.setItem("argos.ficheTuile", "conversations");
   localStorage.setItem("argos.sectionsFiche", JSON.stringify({ notes: true, taches: true, conversations: true, documents: true }));
   const j = (n) => new Date(Date.now() + n * 864e5).toISOString();
   const jour = (n) => j(n).slice(0, 10);
@@ -61,6 +62,9 @@
     infosMiseAJour: { version: "1.0.0", derniere: null, enAttente: null, instantanes: [] },
     listerRegles: [], listerSuggestionsEcartees: [],
     etatModeBase: { dev: false, illisible: null },
+    etatAssistant: { actif: true, cle: "…9f3a", modele: "albert-large", modeles: [{ id: "albert-large", contexte: 128000 }, { id: "albert-small", contexte: 64000 }], exclus: [], permission: true,
+      journal: [{ le: j(-1), objet: "Rapport : Collège Jean Moulin", caracteres: 4210, modele: "albert-large", ok: true }] },
+    preparerRapport: { jeton: "x", objet: "Rapport", texte: "Tu aides un personnel de l'Éducation nationale…\n\n----------\n\nDomaine : RPDM2\nDossier : Collège Jean Moulin (état : actif)\n\n## Champs\n- Établissement : Collège Jean Moulin, Tours\n\n## Conversations (2)\n\n### Visite en classe de 5e\nÉtat : À traiter depuis le 4 décembre 2026 ; dernier mail le 5 décembre 2026.", caracteres: 1234, mails: 0, tronque: false },
     statistiques: { dossiers: { actif: 12, veille: 3, clos: 5, archive: 2 }, conversations: { a_traiter: 7, en_attente: 4, pour_info: 9, fait: 31 }, conversationsSuivies: 48,
       taches: { aFaire: 6, enRetard: 2, faites: 14 }, rendezVous: 5, contacts: 212,
       domaines: domaines.map((d, i) => ({ domaine: d, dossiers: 6 - i, aTraiter: 3 - i, enAttente: i + 1, taches: 2 * i })),

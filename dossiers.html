@@ -32,7 +32,7 @@
         <li data-groupe="annuaire"><span class="sommaire-groupe">Annuaire</span>
           <ul><li><a href="#t-annuaire">Diffusion large</a></li></ul></li>
         <li data-groupe="donnees"><span class="sommaire-groupe">Données</span>
-          <ul><li><a href="#t-sauvegarde">Sauvegarde</a></li><li><a href="#t-stockage">Stockage</a></li><li><a href="#t-maj">Version et mises à jour</a></li></ul></li>
+          <ul><li><a href="#t-sauvegarde">Sauvegarde</a></li><li><a href="#t-stockage">Stockage</a></li><li><a href="#t-assistant">Assistant (Albert)</a></li><li><a href="#t-maj">Version et mises à jour</a></li></ul></li>
       </ul>
     </nav>
     <main class="page-options">
@@ -185,6 +185,15 @@
           <h3 id="t-stockage">Stockage</h3>
           <p>Ce qu'Argos garde dans Thunderbird, sur cet ordinateur, et un peu de ménage. <button type="button" class="lien" id="voir-statistiques">Voir les statistiques</button></p>
           <div id="zone-stockage"></div>
+        </section>
+        <section class="carte-options large" aria-labelledby="t-assistant" data-icone="etincelles">
+          <h3 id="t-assistant">Assistant (Albert)</h3>
+          <p>Albert, l'IA de l'État (DINUM), rédige à votre demande le rapport d'activité d'un dossier (bouton « Rapport… » de la fiche). <strong>Désactivé par défaut.</strong> Rien ne part tout seul : Argos vous montre d'abord le texte exact qu'il enverra, sans aucune adresse e-mail, puis l'envoie à albert.api.etalab.gouv.fr seulement sur « Envoyer à Albert ».</p>
+          <details class="aide-options">
+            <summary>Obtenir une clé d'API</summary>
+            <p>Créez votre clé d'API sur <button type="button" class="lien" id="lien-cles-albert">albert.playground.etalab.gouv.fr/keys</button> (connexion avec votre compte AgentConnect), puis collez-la ci-dessous. Elle reste sur cet ordinateur, hors des sauvegardes exportées.</p>
+          </details>
+          <div id="zone-assistant"></div>
         </section>
         <section class="carte-options large" aria-labelledby="t-maj" data-icone="actualiser">
           <h3 id="t-maj">Version et mises à jour</h3>

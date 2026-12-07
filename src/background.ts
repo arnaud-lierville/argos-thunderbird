@@ -89,6 +89,7 @@ import {
   REGLES_INTEGREES,
   TYPES_CHAMP,
 } from "./types";
+import type { RapportIA } from "./types";
 import type { Apparence, ChampPropre, ConditionsRegle, Contact, Conversation, Domaine, Dossier, Etablissement, EtatDossier, EtatRattachement, Rattachement, Regle, RegleIntegree, RendezVousLie, Tache } from "./types";
 import {
   bilanRegle,
@@ -107,6 +108,8 @@ import {
 import { conversationDesParents, etatApresDetachement, parentsProches } from "./detachement";
 import { MOTIF_ADRESSE_AGENDA, ORIGINE_GOOGLE_AGENDA, lireAgenda, type EvenementAgenda } from "./agenda";
 import { trierTaches } from "./taches";
+import { completer, modelesAlbert, type MessageAssistant } from "./assistant";
+import { ORIGINE_ALBERT, type EnvoiAssistant, type EnvoiPrepare, type EtatAssistant, type ModeleAssistant, type ReponseAssistant } from "./assistant-commun";
 
 // Nom d'espace : lettres, chiffres et « _ » uniquement (sinon spaces.create échoue).
 const SPACE_NAME = "argos_dossiers";
@@ -1729,7 +1732,7 @@ async function rechercher(texte: string, complet: boolean): Promise<ResultatsRec
   const domParId = new Map(domaines.map((d) => [d.id, d]));
   for (const d of dossiers) {
     if (generaux.has(d.id)) continue;
-    const textes = [d.nom, d.notes];
+    const textes = [d.nom, d.notes, ...(d.rapports ?? []).map((r) => r.texte)];
     for (const c of domParId.get(d.domaineId)?.champs ?? []) {
       const v = d.valeurs[c.id];
       if (!v) continue;
@@ -3006,6 +3009,37 @@ async function traiter(req: Requete, sender: { tab?: { id: number } }): Promise<
     case "statistiques":
       return statistiques();
 
+    case "etatAssistant":
+      return etatAssistant();
+
+    case "reglerAssistant":
+      return reglerAssistant(req);
+
+    case "testerAssistant":
+      return testerAssistant();
+
+    case "preparerRapport":
+      return preparerRapportDossier(req.dossierId, req.avecMails, req.avecNotes);
+
+    case "supprimerRapport": {
+      const d = await get("dossiers", req.dossierId);
+      if (!d) throw new Error("Dossier introuvable.");
+      d.rapports = (d.rapports ?? []).filter((r) => r.id !== req.rapportId);
+      if (!d.rapports.length) delete d.rapports;
+      await put("dossiers", d);
+      return d;
+    }
+
+    case "envoyerAssistant":
+      return envoyerAssistant(req.jeton);
+
+    case "garderEveille":
+      return true;
+
+    case "oublierJournalAssistant":
+      await put("reglages", { cle: CLE_JOURNAL_ASSISTANT, valeur: [] });
+      return etatAssistant();
+
     case "toutesLesTaches":
       return tachesDesDossiers();
 
@@ -3359,7 +3393,7 @@ async function ficheContact(email: string): Promise<FicheContact> {
 const CLE_AGENDAS = "agendas";
 const CLE_CACHE_AGENDAS = "agendaCache";
 /** Réglages propres à cet ordinateur : hors des sauvegardes, gardés lors d'un import ou d'une restauration. */
-const REGLAGES_LOCAUX = [CLE_AGENDAS, CLE_CACHE_AGENDAS];
+const REGLAGES_LOCAUX = [CLE_AGENDAS, CLE_CACHE_AGENDAS, "assistant", "assistantJournal"];
 /** Relecture au plus toutes les 30 minutes (à la demande d'une vue), ou sur « Actualiser ». */
 const FRAICHEUR_AGENDA_MS = 30 * 60 * 1000;
 /** Période gardée : de 60 jours avant aujourd'hui à 180 jours après. */
@@ -3789,6 +3823,291 @@ async function supprimerTache(dossierId: string, tacheId: string): Promise<void>
   if (!d.taches.length) delete d.taches;
   d.modifieLe = new Date().toISOString();
   await put("dossiers", d);
+}
+
+// ---------------------------------------------------------------------------
+// Assistant (Albert) : rapport d'activité d'un dossier. Rien ne part sans un clic : la page demande
+// un aperçu (`preparerRapport`), le montre, puis envoie ce texte-là (`envoyerAssistant` + jeton).
+// Jamais d'adresse e-mail dans le texte envoyé ; domaines exclus refusés ici, pas seulement masqués.
+// Réglages et journal propres à cet ordinateur (REGLAGES_LOCAUX) : la clé ne quitte pas l'ordinateur.
+// ---------------------------------------------------------------------------
+
+const CLE_ASSISTANT = "assistant";
+const CLE_JOURNAL_ASSISTANT = "assistantJournal";
+const JOURNAL_ASSISTANT_MAX = 50;
+/** Texte des mails envoyé au plus (les plus récents d'abord), et par mail. */
+const MAX_CARACTERES_MAILS = 40_000;
+const MAX_CARACTERES_MAIL = 2_000;
+const DUREE_PREPARATION_MS = 15 * 60 * 1000;
+
+interface ReglageAssistant {
+  actif: boolean;
+  cle: string;
+  modele: string;
+  modeles: ModeleAssistant[];
+  exclus: string[];
+  /** Exclusions par défaut (PPCR) déjà posées. */
+  exclusPoses?: boolean;
+}
+
+async function lireAssistant(): Promise<ReglageAssistant> {
+  const v = (await reglage(CLE_ASSISTANT)) as Partial<ReglageAssistant> | undefined;
+  return { actif: false, cle: "", modele: "", modeles: [], exclus: [], ...(v ?? {}) };
+}
+
+async function ecrireAssistant(a: ReglageAssistant): Promise<void> {
+  await put("reglages", { cle: CLE_ASSISTANT, valeur: a });
+}
+
+async function journalAssistant(): Promise<EnvoiAssistant[]> {
+  const v = await reglage(CLE_JOURNAL_ASSISTANT);
+  return Array.isArray(v) ? (v as EnvoiAssistant[]) : [];
+}
+
+async function etatAssistant(): Promise<EtatAssistant> {
+  const a = await lireAssistant();
+  return {
+    actif: a.actif,
+    ...(a.cle ? { cle: `…${a.cle.slice(-4)}` } : {}),
+    modele: a.modele,
+    modeles: a.modeles,
+    exclus: a.exclus,
+    permission: await messenger.permissions.contains({ origins: [ORIGINE_ALBERT] }),
+    journal: await journalAssistant(),
+  };
+}
+
+async function reglerAssistant(r: { actif?: boolean; cle?: string; modele?: string; exclus?: string[] }): Promise<EtatAssistant> {
+  const a = await lireAssistant();
+  if (r.cle !== undefined) {
+    a.cle = r.cle.trim();
+    a.modeles = [];
+  }
+  if (r.modele !== undefined) a.modele = r.modele;
+  if (r.exclus !== undefined) a.exclus = r.exclus;
+  if (r.actif !== undefined) a.actif = r.actif;
+  // Première activation : PPCR (carrière des personnes) exclu d'office ; modifiable ensuite.
+  if (a.actif && !a.exclusPoses) {
+    const ppcr = (await getAll("domaines")).filter((d) => /ppcr/i.test(d.nom)).map((d) => d.id);
+    a.exclus = [...new Set([...a.exclus, ...ppcr])];
+    a.exclusPoses = true;
+  }
+  await ecrireAssistant(a);
+  return etatAssistant();
+}
+
+/** « Tester la connexion » : liste des modèles (seule la clé part). */
+async function testerAssistant(): Promise<EtatAssistant> {
+  const a = await lireAssistant();
+  a.modeles = await modelesAlbert(a.cle);
+  if (!a.modeles.length) throw new Error("Albert ne propose aucun modèle de texte à cette clé.");
+  // Par défaut (essais du 06/12/2026) : Gemma (meilleurs rapports), sinon Mistral (rapide), sinon le premier.
+  // Par le nom, pas l'identifiant exact : la liste d'Albert change avec les versions.
+  if (!a.modeles.some((m) => m.id === a.modele)) {
+    a.modele = (a.modeles.find((m) => /gemma/i.test(m.id)) ?? a.modeles.find((m) => /mistral/i.test(m.id)) ?? a.modeles[0]).id;
+  }
+  await ecrireAssistant(a);
+  return etatAssistant();
+}
+
+const preparations = new Map<
+  string,
+  { objet: string; messages: MessageAssistant[]; expire: number; rapport?: { dossierId: string; mails: boolean; notes: boolean } }
+>();
+
+/**
+ * Notes sans les rapports d'Albert qu'on y ajoutait avant la section « Rapports » (1.5 en test) :
+ * titre « Rapport d'activité du … (Albert) », puis ses parties (En bref, Chronologie, En cours,
+ * Prochaines étapes) jusqu'au premier autre titre.
+ */
+function notesSansRapports(notes: string): string {
+  const garde: string[] = [];
+  let dansRapport = false;
+  for (const ligne of notes.split("\n")) {
+    const titre = ligne.match(/^#{1,6}\s+(.*)$/)?.[1];
+    if (titre !== undefined) {
+      if (/^Rapport d'activité du .*\(Albert\)\s*$/i.test(titre)) dansRapport = true;
+      else if (dansRapport && !/^(En bref|Chronologie|En cours|Prochaines étapes)\b/i.test(titre)) dansRapport = false;
+    }
+    if (!dansRapport) garde.push(ligne);
+  }
+  return garde.join("\n").trim();
+}
+
+const CONSIGNE_RAPPORT_DOSSIER = [
+  "Tu aides un personnel de l'Éducation nationale (académie d'Orléans-Tours) à suivre ses dossiers.",
+  "Rédige en français le rapport d'activité du dossier décrit ci-dessous, en Markdown, sobre et factuel, avec ces parties :",
+  "## En bref (3 lignes au plus), ## Chronologie (faits marquants datés, du plus ancien au plus récent), ## En cours (ce qui attend une action ou une réponse), ## Prochaines étapes (suggestions, signalées comme telles).",
+  "Appuie-toi uniquement sur les éléments fournis : n'invente ni fait, ni date, ni nom. Si une information manque, dis-le. Pas de formule d'introduction ni de conclusion.",
+  "Réponds directement avec le texte Markdown, sans l'entourer d'un bloc de code (pas de ```).",
+].join("\n");
+
+function dateFr(iso: string): string {
+  const d = new Date(iso.length === 10 ? `${iso}T12:00` : iso);
+  return Number.isNaN(d.getTime()) ? iso : d.toLocaleDateString("fr-FR", { day: "numeric", month: "long", year: "numeric" });
+}
+
+/** Adresses e-mail retirées d'un texte (jamais envoyées). */
+function sansAdresses(t: string): string {
+  return t.replace(/[\w.+-]+@[\w-]+(\.[\w-]+)+/g, "[adresse]");
+}
+
+const ETATS_DOSSIER_TEXTE: Record<EtatDossier, string> = { actif: "actif", veille: "en veille", clos: "clos", archive: "archivé" };
+
+async function preparerRapportDossier(dossierId: string, avecMails: boolean, avecNotes: boolean): Promise<EnvoiPrepare> {
+  const a = await lireAssistant();
+  if (!a.actif) throw new Error("L'assistant n'est pas activé (Options → Assistant).");
+  const d = await get("dossiers", dossierId);
+  if (!d) throw new Error("Dossier introuvable.");
+  const dom = await get("domaines", d.domaineId);
+  if (!dom) throw new Error("Domaine introuvable.");
+  if (a.exclus.includes(dom.id)) throw new Error(`Le domaine « ${dom.nom} » est exclu de l'assistant (Options → Assistant).`);
+
+  const contacts = new Map((await getAll("contacts")).map((c) => [c.email, c]));
+  const personne = (email: string, nomMail = ""): string => {
+    const c = contacts.get(email.toLowerCase());
+    const nom = (c && (`${c.prenom} ${c.nom}`.trim() || c.nomAffiche)) || nomMail.replace(/<[^>]*>/, "").replace(/"/g, "").trim();
+    const role = c?.roles[0] ? ` (${[c.roles[0].fonction, c.roles[0].lieu].filter(Boolean).join(", ")})` : "";
+    return `${nom && !nom.includes("@") ? nom : "une personne"}${role}`;
+  };
+  const general = dom.dossierGeneralId === d.id;
+  const l: string[] = [`Domaine : ${dom.nom}`];
+  if (dom.description) l.push(`Présentation du domaine : ${sansAdresses(dom.description)}`);
+  l.push(general ? "Dossier : conversations du domaine pas encore attribuées à un dossier" : `Dossier : ${d.nom} (état : ${ETATS_DOSSIER_TEXTE[d.etat]})`);
+  l.push(`Date du rapport : ${dateFr(new Date().toISOString())}`);
+
+  const champs: string[] = [];
+  for (const c of dom.champs.filter((x) => !x.masque && !d.champsMasques?.includes(x.id))) {
+    const v = d.valeurs[c.id];
+    if (!v) continue;
+    let texte = v;
+    if (c.type === "etablissement") {
+      const e = await get("etablissements", v);
+      texte = e ? `${e.nom}${e.commune ? `, ${e.commune}` : ""}` : v;
+    } else if (c.type === "personne") texte = personne(v);
+    else if (c.type === "personnes") {
+      try {
+        texte = (JSON.parse(v) as { email: string; role: string }[]).map((p) => `${personne(p.email)}${p.role ? ` : ${p.role}` : ""}`).join(" ; ");
+      } catch {
+        texte = "";
+      }
+    } else if (c.type === "date") texte = dateFr(v);
+    else if (c.type === "lien") continue;
+    if (texte) champs.push(`- ${c.label} : ${sansAdresses(texte).replace(/\n/g, " ; ")}`);
+  }
+  if (champs.length) l.push("", "## Champs", ...champs);
+  // Notes : seulement sur demande, sans les anciens rapports ; les rapports enregistrés ne partent jamais.
+  const notes = avecNotes ? notesSansRapports(d.notes) : "";
+  if (notes) l.push("", "## Notes", sansAdresses(notes));
+  if (d.taches?.length) {
+    l.push("", "## Tâches");
+    for (const { tache: t } of trierTaches(d.taches.map((tache) => ({ tache })))) {
+      l.push(`- [${t.faiteLe ? "x" : " "}] ${sansAdresses(t.texte)}${t.echeance ? ` (échéance : ${dateFr(t.echeance)})` : ""}${t.faiteLe ? ` (faite le ${dateFr(t.faiteLe)})` : ""}`);
+    }
+  }
+  if (d.rendezVous?.length) {
+    l.push("", "## Rendez-vous");
+    for (const r of [...d.rendezVous].sort((x, y) => x.debut.localeCompare(y.debut))) {
+      l.push(`- ${dateFr(r.debut)} : ${sansAdresses(r.titre)}${r.lieu ? ` (${sansAdresses(r.lieu)})` : ""}${r.cle ? "" : " (série)"}`);
+    }
+  }
+
+  const ratts = await getByIndex("rattachements", "dossierId", d.id);
+  const convs = (await Promise.all(ratts.map(async (r) => ({ r, c: await get("conversations", r.conversationId) }))))
+    .filter((x): x is { r: Rattachement; c: Conversation } => !!x.c)
+    .sort((x, y) => x.c.dernierMail.localeCompare(y.c.dernierMail));
+  const etatsConv = new Map(ETATS_RATTACHEMENT.map((e) => [e.id, e.label]));
+  let mails = 0;
+  let tronque = false;
+  if (convs.length) {
+    // Texte des mails : des plus récents aux plus anciens, jusqu'à la limite.
+    const textes = new Map<string, string[]>();
+    if (avecMails) {
+      const moi = await adressesUtilisateur();
+      let reste = MAX_CARACTERES_MAILS;
+      for (const { c } of [...convs].reverse()) {
+        const presents = (await chercherMails(c.messageIds)).filter((m): m is EnteteMail => !!m);
+        presents.sort((x, y) => new Date(y.date).getTime() - new Date(x.date).getTime());
+        const lignes: string[] = [];
+        for (const m of presents) {
+          if (reste <= 0) {
+            tronque = true;
+            break;
+          }
+          let t = sansAdresses((await texteDuMail(m)).replace(/\s+/g, " ").trim());
+          if (!t) continue;
+          if (t.length > MAX_CARACTERES_MAIL) t = `${t.slice(0, MAX_CARACTERES_MAIL)}… (coupé)`;
+          if (t.length > reste) {
+            t = `${t.slice(0, reste)}… (coupé)`;
+            tronque = true;
+          }
+          reste -= t.length;
+          const auteur = moi.has(adresseDe(m.author)) ? "moi" : personne(adresseDe(m.author), m.author);
+          lignes.unshift(`- ${dateFr(new Date(m.date).toISOString())}, ${auteur} : ${t}`);
+          mails++;
+        }
+        textes.set(c.id, lignes);
+      }
+    }
+    l.push("", `## Conversations (${convs.length})`);
+    for (const { r, c } of convs) {
+      const n = c.messageIds.length - (c.detaches?.length ?? 0);
+      l.push("", `### ${sansAdresses(c.sujet || "(sans objet)")}`, `État : ${etatsConv.get(r.etat) ?? r.etat} depuis le ${dateFr(r.etatDepuis)} ; dernier mail le ${dateFr(c.dernierMail)}.`);
+      if (!avecMails) l.push(`Environ ${Math.max(n, 1)} mail${n > 1 ? "s" : ""}.`);
+      l.push(...(textes.get(c.id) ?? []));
+    }
+  }
+
+  const donnees = l.join("\n");
+  const objet = general ? `Rapport : ${dom.nom} (à attribuer)` : `Rapport : ${d.nom}`;
+  const messages: MessageAssistant[] = [
+    { role: "system", content: CONSIGNE_RAPPORT_DOSSIER },
+    { role: "user", content: donnees },
+  ];
+  const jeton = newId();
+  const maintenant = Date.now();
+  for (const [k, p] of preparations) if (p.expire < maintenant) preparations.delete(k);
+  preparations.set(jeton, { objet, messages, expire: maintenant + DUREE_PREPARATION_MS, rapport: { dossierId: d.id, mails: avecMails, notes: !!notes } });
+  const texte = `${CONSIGNE_RAPPORT_DOSSIER}\n\n----------\n\n${donnees}`;
+  return { jeton, objet, texte, caracteres: CONSIGNE_RAPPORT_DOSSIER.length + donnees.length, mails, tronque };
+}
+
+async function envoyerAssistant(jeton: string): Promise<ReponseAssistant> {
+  const p = preparations.get(jeton);
+  if (!p || p.expire < Date.now()) throw new Error("Aperçu expiré : préparez-le de nouveau.");
+  preparations.delete(jeton);
+  const a = await lireAssistant();
+  if (!a.actif) throw new Error("L'assistant n'est pas activé (Options → Assistant).");
+  if (!a.modele) throw new Error("Aucun modèle choisi (Options → Assistant → Tester la connexion).");
+  const caracteres = p.messages.reduce((s, m) => s + m.content.length, 0);
+  const noter = async (e: Omit<EnvoiAssistant, "le" | "objet" | "caracteres" | "modele">) => {
+    const j = [{ le: new Date().toISOString(), objet: p.objet, caracteres, modele: a.modele, ...e }, ...(await journalAssistant())];
+    await put("reglages", { cle: CLE_JOURNAL_ASSISTANT, valeur: j.slice(0, JOURNAL_ASSISTANT_MAX) });
+  };
+  try {
+    const debut = Date.now();
+    const { texte, jetons } = await completer(a.cle, a.modele, p.messages);
+    const dureeMs = Date.now() - debut;
+    await noter({ ok: true });
+    // Rapport d'activité : enregistré tout de suite dans le dossier (section « Rapports »).
+    if (p.rapport) {
+      const d = await get("dossiers", p.rapport.dossierId);
+      if (d) {
+        const rapport: RapportIA = {
+          id: newId(), le: new Date().toISOString(), modele: a.modele, mails: p.rapport.mails, notes: p.rapport.notes, texte,
+          dureeMs, caracteres, ...(jetons ? { jetons } : {}),
+        };
+        d.rapports = [rapport, ...(d.rapports ?? [])];
+        await put("dossiers", d);
+        return { texte, modele: a.modele, rapport };
+      }
+    }
+    return { texte, modele: a.modele };
+  } catch (e) {
+    const erreur = e instanceof Error ? e.message : String(e);
+    await noter({ ok: false, erreur });
+    throw e;
+  }
 }
 
 // ---------------------------------------------------------------------------
