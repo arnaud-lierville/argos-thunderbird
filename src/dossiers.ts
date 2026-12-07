@@ -1222,7 +1222,7 @@ document.addEventListener("argos-grist-ouverture", (e) => {
 });
 
 function libelleOuvrirGrist(): string {
-  return ouvrirGristDans === "thunderbird" ? "Ouvrir l'application Grist dans une tab" : "Ouvrir l'application Grist dans le navigateur";
+  return ouvrirGristDans === "thunderbird" ? "Ouvrir l'application Grist dans un onglet" : "Ouvrir l'application Grist dans le navigateur";
 }
 
 /** Domaines repliés ou dépliés à la main dans l'arbre (id → replié) ; sans choix : replié au-delà du seuil. */
