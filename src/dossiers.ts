@@ -1127,7 +1127,7 @@ function noteDeSaisie(c: ChampPropre, saisie: SaisieChamp): HTMLElement | null {
       else note.textContent = v.includes("@") ? "Adresse hors annuaire" : "Non reconnu : choisissez dans la liste ou tapez une adresse";
     } else {
       const url = lienOuvrable(v);
-      if (url) bouton(estAdresseGrist(url) ? "Ouvrir dans Grist" : "Ouvrir dans le navigateur", () => void envoyer({ type: "ouvrirDansNavigateur", url }).catch(erreur));
+      if (url) bouton(estAdresseGrist(url) ? libelleOuvrirGrist() : "Ouvrir dans le navigateur", () => void envoyer({ type: "ouvrirDansNavigateur", url }).catch(erreur));
       else note.textContent = "Adresse web invalide (https://…)";
     }
   };
@@ -1211,6 +1211,18 @@ function barreFiltreEtat(): HTMLElement {
     groupe.append(b);
   }
   return groupe;
+}
+
+/** Où s'ouvre Grist (réglage d'Options → Applications Grist), lu au chargement de l'onglet. */
+let ouvrirGristDans: "thunderbird" | "navigateur" = "thunderbird";
+
+// Réglage changé dans Options (vue-grist.ts) : les prochaines fiches prennent le bon libellé.
+document.addEventListener("argos-grist-ouverture", (e) => {
+  ouvrirGristDans = (e as CustomEvent<"thunderbird" | "navigateur">).detail;
+});
+
+function libelleOuvrirGrist(): string {
+  return ouvrirGristDans === "thunderbird" ? "Ouvrir l'application Grist dans une tab" : "Ouvrir l'application Grist dans le navigateur";
 }
 
 /** Domaines repliés ou dépliés à la main dans l'arbre (id → replié) ; sans choix : replié au-delà du seuil. */
@@ -1888,11 +1900,11 @@ function afficherFiche(d: Dossier, convs: LigneConversation[]): void {
       dessinerRapports();
     });
   rapport.addEventListener("click", nouveauRapport);
-  // Dossier importé de Grist : « Ouvrir dans Grist » (adresse du document, gardée dans un champ lien).
+  // Dossier importé de Grist : « Ouvrir l'application Grist… » (adresse du document, gardée dans un champ lien).
   const adresseGrist = d.source
     ? dom?.champs.filter((c) => c.type === "lien").map((c) => d.valeurs[c.id] ?? "").find(estAdresseGrist)
     : undefined;
-  const ouvrirGrist = el("button", "secondaire petit", "Ouvrir dans Grist");
+  const ouvrirGrist = el("button", "secondaire petit", libelleOuvrirGrist());
   ouvrirGrist.prepend(icone("tableur", 14));
   ouvrirGrist.title = "Ouvre le document Grist d'où vient ce dossier";
   ouvrirGrist.hidden = !adresseGrist;
@@ -3465,6 +3477,7 @@ async function charger(): Promise<void> {
   definirEtablissements(liste);
   majListePersonnes();
   agendas = (await envoyer<AgendaAffiche[] | null>({ type: "listerAgendas" }).catch(() => null)) ?? [];
+  ouvrirGristDans = (await envoyer<{ ouvrirDans?: "thunderbird" | "navigateur" }>({ type: "etatGrist" }).catch(() => null))?.ouvrirDans ?? "thunderbird";
   // Installation neuve (aucun domaine) : l'accueil à la place de la vue Aujourd'hui.
   if (!donnees.domaines.length && selection === "aujourdhui") selection = ACCUEIL;
   afficherArbre();

@@ -71,7 +71,7 @@ export function installerOptionsGrist(): void {
     ouvrir.append(o);
   }
   const ligneOuvrir = el("label", "ligne-reglage");
-  ligneOuvrir.title = "Champ « Grist » d'un dossier, bouton « Ouvrir dans Grist » de la fiche. Dans Thunderbird, connectez-vous une première fois à Grist dans l'onglet ouvert.";
+  ligneOuvrir.title = "Champ « Grist » d'un dossier, bouton « Ouvrir l'application Grist… » de la fiche. Dans Thunderbird, connectez-vous une première fois à Grist dans l'onglet ouvert.";
   ligneOuvrir.append(el("span", "", "Ouvrir Grist"), ouvrir);
 
   const lire = bouton("secondaire", "Lire Grist…");
@@ -155,7 +155,10 @@ export function installerOptionsGrist(): void {
   });
   adresse.addEventListener("change", () => void regler({ adresse: adresse.value }, "Adresse enregistrée."));
   domaine.addEventListener("change", () => void regler({ domaineId: domaine.value }, "Domaine enregistré."));
-  ouvrir.addEventListener("change", () => void regler({ ouvrirDans: ouvrir.value as EtatGrist["ouvrirDans"] }, "Enregistré."));
+  ouvrir.addEventListener("change", () => {
+    void regler({ ouvrirDans: ouvrir.value as EtatGrist["ouvrirDans"] }, "Enregistré.");
+    document.dispatchEvent(new CustomEvent("argos-grist-ouverture", { detail: ouvrir.value }));
+  });
 
   lire.addEventListener("click", async () => {
     lire.disabled = true;
