@@ -20,7 +20,31 @@
 
 <h1>Nouveautés</h1>
 <p>Les versions « rc » sont des versions de test, diffusées avant la version finale correspondante.</p>
-<div class="journal"><h2>[1.4.0-rc.2] — 2026-12-06 (manifest 1.3.99.2)</h2>
+<div class="journal"><h2>[1.5.0-rc.1] — 2026-12-07 (manifest 1.4.99.1)</h2>
+<h3>En bref</h3>
+<ul>
+<li><strong>Rapport d'activité par Albert</strong> : l'IA de l'État rédige le point d'un dossier, à votre demande ; vous voyez avant ce qui part.</li>
+<li><strong>Fiche en tuiles</strong> : un résumé par section (tâches, conversations à traiter, rendez-vous…) ; un clic ouvre la section en grand.</li>
+<li><strong>Section Rapports</strong> : les rapports sont gardés dans la fiche, datés, à relire, copier ou supprimer.</li>
+</ul>
+<h3>Ajouté</h3>
+<ul>
+<li>Options → Données → <strong>Assistant (Albert)</strong> : désactivé par défaut. Clé d'API d'Albert (gardée sur cet ordinateur, hors des sauvegardes), « Tester la connexion » et choix du modèle, domaines exclus (PPCR exclu d'office à la première activation), journal « Ce qui est parti » (date, objet, nombre de caractères ; jamais le texte).</li>
+<li>Fiche d'un dossier → <strong>Rapport…</strong> (seulement si l'assistant est activé et le domaine non exclu) : aperçu du texte exact envoyé (champs, tâches, rendez-vous, conversations et leurs états ; en option, le texte des mails sans les citations, coupé au-delà de 40 000 caractères, et les notes), puis « Envoyer à Albert », avec le temps écoulé. Le rapport (En bref, Chronologie, En cours, Prochaines étapes) est enregistré dans la nouvelle section <strong>Rapports</strong> de la fiche : datés, du plus récent au plus ancien, à copier ou supprimer ; une puce « i » donne au survol le modèle, le temps de réponse, ce qui a été envoyé et les jetons comptés par Albert ; ils ne sont jamais renvoyés à Albert. Leur texte est trouvé par la recherche.</li>
+</ul>
+<h3>Modifié</h3>
+<ul>
+<li><strong>Fiche d'un dossier en tuiles</strong> (par défaut) : une tuile par section (Notes, Rapports, Tâches, Conversations, Rendez-vous, Interlocuteurs, Documents, Liens) avec son résumé (début des notes, tâches à faire et prochaine échéance, conversations à traiter, prochain rendez-vous…), marquée quand quelque chose attend ; un clic ouvre la section en grand sous la grille, une seule à la fois (retenue d'une fiche à l'autre), un second clic la referme. « Tuiles / Liste » revient à l'affichage d'avant.</li>
+</ul>
+<h3>Données</h3>
+<ul>
+<li>Les dossiers peuvent avoir des rapports (<code>rapports</code>), inclus dans les sauvegardes. Pas de conversion : un dossier sans rapport n'a pas ce champ.</li>
+</ul>
+<h3>Confidentialité</h3>
+<ul>
+<li>Nouvelle connexion, <strong>seulement si vous activez l'assistant</strong> et seulement à votre clic : le texte montré dans l'aperçu part vers albert.api.etalab.gouv.fr (Albert, DINUM). Aucune adresse e-mail n'y figure (retirées, y compris dans le texte des mails) ; les noms et les rôles connus, oui. Les notes seulement si vous cochez la case ; les rapports déjà faits, jamais. Rien n'est envoyé automatiquement, rien des domaines exclus. Nouvelle permission <strong>facultative</strong> d'accès à albert.api.etalab.gouv.fr, demandée à l'activation et rendue à la désactivation.</li>
+</ul>
+<h2>[1.4.0-rc.2] — 2026-12-06 (manifest 1.3.99.2)</h2>
 <h3>En bref</h3>
 <ul>
 <li><strong>Un problème, une idée ?</strong> : dites-le en deux clics, sur GitHub ou par mail, avec un diagnostic sans données personnelles.</li>
