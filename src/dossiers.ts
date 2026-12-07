@@ -1308,7 +1308,9 @@ function afficherArbre(): void {
           if (filtre === "ouverts" && d.etat === "clos") return false;
         }
         return true;
-      });
+      })
+      // Dossiers créés dans Argos d'abord, puis ceux importés de Grist (séparés par un trait).
+      .sort((a, b) => Number(!!a.source) - Number(!!b.source));
     // Domaine replié : choix retenu, sinon replié au-delà de SEUIL_REPLI dossiers ; une recherche déplie tout.
     const choixRepli = domainesReplies()[dom.id];
     const replie = !t && (choixRepli ?? visibles.length > SEUIL_REPLI);
@@ -1330,8 +1332,17 @@ function afficherArbre(): void {
     ligne.append(fleche, titre, plus);
     items.push(ligne);
 
+    let argosVus = false;
+    let separe = false;
     for (const d of visibles) {
       if (replie && selection !== d.id) continue; // replié : seul le dossier ouvert reste visible
+      if (!d.source) argosVus = true;
+      else if (argosVus && !separe) {
+        separe = true;
+        const sep = el("div", "separateur-arbre", "Importés de Grist");
+        sep.setAttribute("role", "separator");
+        items.push(sep);
+      }
       // La classe « actif » désigne le nœud sélectionné : pas l'état « actif » du dossier.
       const cls = ["noeud", "dossier", d.etat === "actif" ? "" : d.etat, selection === d.id ? "actif" : ""].filter(Boolean).join(" ");
       const b = el("button", cls);

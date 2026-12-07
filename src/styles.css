@@ -905,3 +905,5 @@ div.accueil-modele { cursor: default; }
 .replier-domaine:hover:not(:disabled), .replier-domaine:focus-visible { background: var(--accent-fond); color: var(--accent); }
 .replier-domaine:disabled { opacity: .35; }
 .nombre-dossiers { margin-left: auto; padding: 0 6px; border-radius: var(--rayon-pilule); background: var(--fond); color: var(--gris); font-size: 11px; font-weight: 600; }
+.separateur-arbre { display: flex; align-items: center; gap: 8px; margin: 6px 0 2px 28px; font-size: 11px; color: var(--gris); }
+.separateur-arbre::after { content: ""; flex: 1; border-top: 1px solid var(--ligne); }
