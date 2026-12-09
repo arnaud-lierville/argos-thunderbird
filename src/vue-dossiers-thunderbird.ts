@@ -290,6 +290,10 @@ function dessinerGauche(): void {
   }
   for (const c of (comptes ?? []).filter((x) => !filtreCompte || x.cle === filtreCompte)) {
     elements.push(el("h3", "tb-compte", c.nom));
+    if (!c.noeuds.some((n) => n.choisissable)) {
+      elements.push(el("p", "tb-note", "Aucun dossier de rangement dans ce compte : ses mails passent par « À classer »."));
+      continue;
+    }
     const ul = el("ul", "tb-arbre");
     let masqueSous = -1; // profondeur sous laquelle les noeuds sont repliés
     c.noeuds.forEach((n, i) => {

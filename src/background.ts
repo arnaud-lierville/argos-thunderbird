@@ -2467,7 +2467,8 @@ async function arborescenceTb(): Promise<{ index: Map<string, DossierTbConnu>; c
       for (const s of f.subFolders ?? []) parcourir(s, profondeur + 1, [...ancetres, f.name]);
     };
     for (const f of sous) parcourir(f, 0, []);
-    if (noeuds.some((n) => n.choisissable)) comptesTb.push({ cle, nom: c.type === "none" ? "Dossiers locaux" : c.name, noeuds });
+    // Même sans dossier de rangement : le compte est montré (et filtrable), avec une explication.
+    comptesTb.push({ cle, nom: c.type === "none" ? "Dossiers locaux" : c.name, noeuds });
   }
   return { index, comptes: comptesTb };
 }
