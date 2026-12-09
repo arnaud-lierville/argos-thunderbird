@@ -54,6 +54,9 @@ const PERIODES = [
 type Periode = (typeof PERIODES)[number]["id"];
 
 let comptes: CompteTb[] | null = null;
+/** Compte affiché à gauche (clé), vide : tous ; retenu d'une ouverture à l'autre. */
+const CLE_FILTRE_COMPTE = "argos.compteDossiersTb";
+let filtreCompte = localStorage.getItem(CLE_FILTRE_COMPTE) ?? "";
 const choisis = new Set<string>();
 const replies = new Set<string>();
 let periode: Periode = "12";
@@ -264,7 +267,28 @@ function dessinerGauche(): void {
   const d = a.donnees();
   const elements: HTMLElement[] = [enTeteColonne("boite", "Thunderbird", "vos dossiers")];
   if (!comptes?.length) elements.push(el("p", "vide", "Aucun dossier de rangement trouvé dans Thunderbird."));
-  for (const c of comptes ?? []) {
+  if (filtreCompte && !comptes?.some((c) => c.cle === filtreCompte)) filtreCompte = "";
+  if ((comptes?.length ?? 0) > 1) {
+    const puces = el("div", "tb-puces tb-filtre-comptes");
+    puces.setAttribute("role", "radiogroup");
+    puces.setAttribute("aria-label", "Compte affiché");
+    const pris = (cle: string) => [...choisis].filter((k) => comptes!.find((c) => c.cle === cle)?.noeuds.some((n) => n.cle === k)).length;
+    for (const [cle, nom] of [["", "Tous les comptes"], ...comptes!.map((c) => [c.cle, c.nom])]) {
+      const n = cle ? pris(cle) : 0;
+      const b = bouton(`tb-puce${cle === filtreCompte ? " actif" : ""}`, n ? `${nom} (${n})` : nom);
+      b.setAttribute("role", "radio");
+      b.setAttribute("aria-checked", String(cle === filtreCompte));
+      b.dataset.focus = `compte:${cle}`;
+      b.addEventListener("click", () => {
+        filtreCompte = cle;
+        localStorage.setItem(CLE_FILTRE_COMPTE, cle);
+        redessiner();
+      });
+      puces.append(b);
+    }
+    elements.push(puces);
+  }
+  for (const c of (comptes ?? []).filter((x) => !filtreCompte || x.cle === filtreCompte)) {
     elements.push(el("h3", "tb-compte", c.nom));
     const ul = el("ul", "tb-arbre");
     let masqueSous = -1; // profondeur sous laquelle les noeuds sont repliés

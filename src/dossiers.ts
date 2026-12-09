@@ -4140,6 +4140,14 @@ function ligneAClasser(g: GroupeAClasser): HTMLElement {
   basculer(depliesAClasser.has(g.cle));
   haut.append(deplier);
 
+  const nonLus = g.mails.filter((m) => m.nonLu).length;
+  if (nonLus) {
+    li.classList.add("non-lu");
+    const point = el("span", "point-non-lu");
+    point.title = nonLus === 1 ? "1 mail non lu" : `${nonLus} mails non lus`;
+    point.setAttribute("aria-label", point.title);
+    haut.append(point);
+  }
   const sujet = el("button", "conv-sujet", g.sujet || "(sans objet)");
   sujet.title = "Ouvrir le dernier mail du fil dans Thunderbird";
   sujet.addEventListener("click", async () => {
@@ -4569,7 +4577,8 @@ function afficherAClasser(): void {
     });
     const barre = el("div", "barre-a-classer");
     const libelle = el("label", "tout-cocher");
-    libelle.append(tout, document.createTextNode(` ${fils.length} fil${fils.length > 1 ? "s" : ""}`));
+    const nonLus = fils.filter((g) => g.mails.some((m) => m.nonLu)).length;
+    libelle.append(tout, document.createTextNode(` ${fils.length} fil${fils.length > 1 ? "s" : ""}${nonLus ? `, dont ${nonLus} non lu${nonLus > 1 ? "s" : ""}` : ""}`));
     barre.append(libelle, barreAClasser.classer, barreAClasser.ecarter, el("span", "aide", "Clavier : ↑↓ · Entrée = dossier proposé · C = Classer… · E = Écarter"));
     const liste = listeAClasser(fils);
     elements.push(barre, liste);

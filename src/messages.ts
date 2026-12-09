@@ -561,6 +561,8 @@ export interface MailAClasser {
   deMoi: boolean;
   /** Compte Thunderbird du mail (id), s'il est connu. */
   compte?: string;
+  /** Reçu et pas encore lu dans Thunderbird. */
+  nonLu?: boolean;
 }
 
 /** Dossier proposé pour un fil de « À classer », avec la raison en clair. */

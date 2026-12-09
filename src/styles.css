@@ -1035,3 +1035,9 @@ div.accueil-modele { cursor: default; }
   .tb-colonnes { grid-template-columns: minmax(0, 1fr); gap: 8px; }
   .tb-separateur { padding: 0; justify-self: center; transform: rotate(90deg); }
 }
+
+.tb-filtre-comptes { margin: 0 0 8px; }
+.tb-filtre-comptes .tb-puce > span, .tb-puce { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* « À classer » : fils avec des mails non lus */
+.a-classer.non-lu .conv-sujet { font-weight: 700; }
+.point-non-lu { flex: none; width: 8px; height: 8px; border-radius: 50%; background: var(--accent); }

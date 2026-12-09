@@ -503,6 +503,8 @@ interface EnteteMail {
   headerMessageId: string;
   /** Dossier du mail (présent avec la permission accountsRead). */
   folder?: { accountId?: string; path?: string; specialUse?: string[] };
+  /** Lu dans Thunderbird. */
+  read?: boolean;
   author: string;
   date: string | number;
   subject: string;
@@ -1016,6 +1018,14 @@ messenger.messages.onNewMailReceived.addListener(async (_folder: unknown, liste:
     await appliquerRegles(m);
   });
   annoncerMailsArrives();
+});
+
+// Un mail lu ou remis non lu dans Thunderbird : « À classer » met en avant les non lus.
+let minuteurLu: ReturnType<typeof setTimeout> | undefined;
+messenger.messages.onUpdated.addListener((_m: unknown, change: { read?: boolean }) => {
+  if (change?.read === undefined) return;
+  clearTimeout(minuteurLu);
+  minuteurLu = setTimeout(annoncerMailsArrives, 2000);
 });
 
 /** Prévient l'onglet « Mes dossiers » (s'il est ouvert) que des mails sont arrivés ou partis. */
@@ -2216,6 +2226,7 @@ async function calculerAClasser(): Promise<VueAClasser> {
       date: new Date(m.date).toISOString(),
       sujet: m.subject,
       deMoi: deMoi(m),
+      ...(m.read === false && !deMoi(m) ? { nonLu: true } : {}),
       ...(cles.has(m.folder?.accountId ?? "") ? { compte: cles.get(m.folder?.accountId ?? "") } : {}),
     }));
     // Pourquoi un mail est une diffusion (undefined : c'est un mail ordinaire).
