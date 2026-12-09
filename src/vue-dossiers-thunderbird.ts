@@ -304,7 +304,9 @@ function dessinerGauche(): void {
       b.setAttribute("aria-checked", String(choisi));
       b.dataset.focus = `choix:${n.cle}`;
       b.title = choisi ? "Ne plus prendre ce dossier" : enfants.length ? "Prendre ce dossier et ses sous-dossiers" : "Prendre ce dossier";
-      b.append(el("span", "tb-rond"), icone("dossier", 14), el("span", "tb-nom", n.nom));
+      const nomNoeud = el("span", "tb-nom", n.nom);
+      nomNoeud.title = n.chemin.replace(/^\//, "").split("/").join(" / ");
+      b.append(el("span", "tb-rond"), icone("dossier", 14), nomNoeud);
       b.addEventListener("click", () => {
         const cles = [n, ...enfants].filter((x) => x.choisissable).map((x) => x.cle);
         if (choisi) for (const k of cles) choisis.delete(k);
@@ -471,7 +473,11 @@ function ligneDestination(c: CibleTb, sources: string[], d: DomainesEtDossiers):
       saisie.select();
     });
     tete.append(nom, el("span", "tb-marque-nouveau", "nouveau"), renommer);
-  } else tete.append(el("span", "tb-dest-nom", nomDeCible(c, d)));
+  } else {
+    const nom = el("span", "tb-dest-nom", nomDeCible(c, d));
+    nom.title = nomDeCible(c, d);
+    tete.append(nom);
+  }
   tete.append(el("span", "tb-plus", fils ? `+${pluriel(fils, "fil")}` : "rien de nouveau"));
   const origine = el("div", "tb-origine");
   origine.append(document.createTextNode("← "), ...sources.flatMap((s, i) => [...(i ? [document.createTextNode(", ")] : []), el("span", "", nomTb(s))]));

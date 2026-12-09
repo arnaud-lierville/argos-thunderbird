@@ -942,7 +942,7 @@ div.accueil-modele { cursor: default; }
 .tb-replier { flex: none; width: 20px; height: 20px; display: inline-flex; align-items: center; justify-content: center; border: 0; padding: 0; background: none; color: var(--gris); border-radius: var(--rayon); }
 .tb-replier:hover { background: var(--ligne); }
 .vide-replier { display: inline-block; }
-.tb-choix { display: inline-flex; align-items: center; gap: 8px; min-height: 26px; padding: 2px 8px 2px 4px; border: 0; border-radius: var(--rayon); background: none; color: var(--texte); text-align: left; }
+.tb-choix { min-width: 0; max-width: 100%; display: inline-flex; align-items: center; gap: 8px; min-height: 26px; padding: 2px 8px 2px 4px; border: 0; border-radius: var(--rayon); background: none; color: var(--texte); text-align: left; }
 .tb-choix:hover { background: var(--ligne); }
 .tb-choix:focus-visible, .tb-destination:focus-visible, .tb-menu-item:focus-visible, .tb-puce:focus-visible, .tb-ajout:focus-visible, .tb-icone:focus-visible, .tb-replier:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
 .tb-choix.inactif { color: var(--gris); cursor: default; }
@@ -951,6 +951,12 @@ div.accueil-modele { cursor: default; }
 .tb-rond { flex: none; width: 14px; height: 14px; border: 2px solid var(--bord); border-radius: 50%; background: var(--surface); }
 .tb-noeud.choisi .tb-rond { border-color: var(--accent); background: var(--accent); box-shadow: inset 0 0 0 2px var(--surface); }
 .tb-noeud.choisi .tb-nom { font-weight: 600; }
+.tb-nom, .tb-dest-nom, .tb-origine, .tb-assoc-source span, .tb-assoc-cible span, .tb-menu-item span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tb-noeud > .tb-choix { flex: 0 1 auto; }
+.tb-info { min-width: 0; }
+.tb-dest-tete { min-width: 0; flex-wrap: nowrap; }
+.tb-dest-tete > svg, .tb-plus, .tb-marque-nouveau, .tb-icone { flex: none; }
+.tb-assoc-source, .tb-assoc-cible { min-width: 0; max-width: 100%; }
 .tb-info { flex-basis: 100%; display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; padding: 2px 0 6px 52px; }
 .tb-chiffres { color: var(--gris); font-size: 12px; }
 .tb-chiffres.erreur { color: var(--danger); }
