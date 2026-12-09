@@ -952,7 +952,7 @@ div.accueil-modele { cursor: default; }
 .tb-noeud.choisi .tb-rond { border-color: var(--accent); background: var(--accent); box-shadow: inset 0 0 0 2px var(--surface); }
 .tb-noeud.choisi .tb-nom { font-weight: 600; }
 .tb-nom, .tb-dest-nom, .tb-origine, .tb-assoc-source span, .tb-assoc-cible span, .tb-menu-item span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.tb-noeud > .tb-choix { flex: 0 1 auto; }
+.tb-noeud > .tb-choix { flex: 0 1 auto; max-width: calc(100% - 28px); }
 .tb-info { min-width: 0; }
 .tb-dest-tete { min-width: 0; flex-wrap: nowrap; }
 .tb-dest-tete > svg, .tb-plus, .tb-marque-nouveau, .tb-icone { flex: none; }

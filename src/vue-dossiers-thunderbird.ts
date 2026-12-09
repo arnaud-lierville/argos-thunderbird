@@ -318,7 +318,9 @@ function dessinerGauche(): void {
       });
       li.append(b);
       if (n.associeA && !choisi) {
-        li.append(el("span", "tb-note", `déjà associé à ${d.dossiers.find((x) => x.id === n.associeA)?.nom ?? "un dossier"}`));
+        const general = d.domaines.find((x) => x.dossierGeneralId === n.associeA);
+        const nom = general ? `${general.nom} (à attribuer plus tard)` : (d.dossiers.find((x) => x.id === n.associeA)?.nom ?? "un dossier");
+        li.append(el("span", "tb-note", `déjà associé à ${nom}`));
       }
       if (choisi) li.append(infoChoisi(n.cle));
       ul.append(li);
