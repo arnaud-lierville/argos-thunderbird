@@ -1045,3 +1045,7 @@ div.accueil-modele { cursor: default; }
 .danger-contour { border-color: var(--danger); color: var(--danger); }
 .dialogue .danger { height: var(--h-bouton); padding: 0 16px; border: 0; border-radius: var(--rayon); background: var(--danger); color: var(--sur-accent); font-weight: 600; }
 .dialogue .danger:disabled { opacity: .5; }
+/* Menu « Depuis vos dossiers Thunderbird » : grand domaine repliable */
+.tb-menu-groupe-bouton { display: flex; align-items: center; gap: 6px; width: 100%; padding: 2px 4px; border: 0; border-radius: var(--rayon); background: none; color: inherit; font: inherit; cursor: pointer; text-align: left; }
+.tb-menu-groupe-bouton:hover, .tb-menu-groupe-bouton:focus-visible { background: var(--accent-fond); }
+.tb-menu-compte { margin-left: auto; font-weight: 400; }

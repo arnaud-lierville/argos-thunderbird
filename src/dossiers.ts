@@ -4842,8 +4842,8 @@ const depliesClasser = new Set<string>();
  * sans recherche, par domaine (dossiers d'Argos, puis importés de Grist), un grand domaine replié
  * sur une ligne (`replie` : nombre de dossiers). « À attribuer plus tard » en dernier.
  */
-function choixClasser(t: string): { id: string; nom: string; domaine: Domaine; replie?: number }[] {
-  const res: { id: string; nom: string; domaine: Domaine; replie?: number }[] = [];
+function choixClasser(t: string): { id: string; nom: string; domaine: Domaine; replie?: number; ouvert?: boolean }[] {
+  const res: { id: string; nom: string; domaine: Domaine; replie?: number; ouvert?: boolean }[] = [];
   const general: { id: string; nom: string; domaine: Domaine }[] = [];
   const garde = (x: { nom: string; domaine: Domaine }) => !t || sansAccents(`${x.domaine.nom} ${x.nom}`).includes(sansAccents(t));
   for (const domaine of donnees.domaines) {
@@ -4854,9 +4854,11 @@ function choixClasser(t: string): { id: string; nom: string; domaine: Domaine; r
       else ici.push({ id: d.id, nom: d.nom, domaine, grist: !!d.source });
     }
     const gardes = ici.filter(garde);
-    if (!t && gardes.length > SEUIL_REPLI && !depliesClasser.has(domaine.id)) {
-      res.push({ id: domaine.id, nom: domaine.nom, domaine, replie: gardes.length });
-      continue;
+    if (!t && gardes.length > SEUIL_REPLI) {
+      // Grand domaine : une ligne qui le déplie ou le replie.
+      const ouvert = depliesClasser.has(domaine.id);
+      res.push({ id: domaine.id, nom: domaine.nom, domaine, replie: gardes.length, ouvert });
+      if (!ouvert) continue;
     }
     gardes.sort((a, b) => (t ? 0 : Number(a.grist) - Number(b.grist)) || a.nom.localeCompare(b.nom, "fr"));
     res.push(...gardes.map(({ grist: _, ...x }) => x));
@@ -4883,11 +4885,16 @@ function afficherChoixDeplacer(): void {
         b.type = "button";
         if (x.replie) {
           // Grand domaine replié : un clic le déplie (taper un nom le fait aussi).
-          b.append(marqueDomaine(x.domaine), el("span", "", `${x.domaine.nom} · ${x.replie} dossiers ▸`), el("span", "aide", "déplier, ou tapez un nom"));
+          b.classList.add("ligne-domaine-repli");
+          b.setAttribute("aria-expanded", String(!!x.ouvert));
+          b.append(marqueDomaine(x.domaine), el("span", "", `${x.domaine.nom} · ${x.replie} dossiers ${x.ouvert ? "▾" : "▸"}`), el("span", "aide", x.ouvert ? "replier" : "déplier, ou tapez un nom"));
           b.addEventListener("click", () => {
-            depliesClasser.add(x.domaine.id);
+            if (x.ouvert) depliesClasser.delete(x.domaine.id);
+            else depliesClasser.add(x.domaine.id);
             afficherChoixDeplacer();
+            clListe.querySelector<HTMLElement>(`[data-domaine-repli="${CSS.escape(x.domaine.id)}"]`)?.focus();
           });
+          b.dataset.domaineRepli = x.domaine.id;
           li.append(b);
           return li;
         }

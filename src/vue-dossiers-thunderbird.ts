@@ -607,6 +607,11 @@ function fermerMenu(): void {
   menu?.fermer();
 }
 
+/** Au-delà, un domaine est replié dans le menu (sauf recherche, ou s'il contient la destination choisie). */
+const SEUIL_REPLI_MENU = 10;
+/** Choix de l'utilisateur dans le menu : domaine → déplié (true) ou replié (false), pour la session. */
+const repliMenu = new Map<string, boolean>();
+
 function ouvrirMenu(cle: string, ancre: HTMLElement): void {
   fermerMenu();
   if (!vue) return;
@@ -664,9 +669,25 @@ function ouvrirMenu(cle: string, ancre: HTMLElement): void {
         .sort((x, y) => x.nom.localeCompare(y.nom, "fr"));
       const domaineVu = !t || sans(dom.nom).includes(t);
       if (!dossiers.length && !domaineVu) continue;
+      // Grand domaine replié sans recherche, sauf s'il contient la destination actuelle ; flèche pour basculer.
+      const grand = !t && dossiers.length > SEUIL_REPLI_MENU;
+      const contientActuelle = !!actuelle && domaineDeCible(actuelle, d)?.id === dom.id;
+      const ouvert = !grand || (repliMenu.get(dom.id) ?? contientActuelle);
       const g = el("li", "tb-menu-groupe");
-      g.append(marqueDomaine(dom, 12), el("span", "", dom.nom));
+      if (grand) {
+        const b = bouton("tb-menu-groupe-bouton");
+        b.setAttribute("aria-expanded", String(ouvert));
+        b.append(icone(ouvert ? "bas" : "droite", 12), marqueDomaine(dom, 12), el("span", "", dom.nom), el("span", "tb-menu-compte", `${dossiers.length} dossiers`));
+        b.addEventListener("click", () => {
+          repliMenu.set(dom.id, !ouvert);
+          remplir();
+          liste.querySelector<HTMLElement>(`[data-domaine="${CSS.escape(dom.id)}"]`)?.focus();
+        });
+        b.dataset.domaine = dom.id;
+        g.append(b);
+      } else g.append(marqueDomaine(dom, 12), el("span", "", dom.nom));
       res.push(g);
+      if (!ouvert) continue;
       if (domaineVu) res.push(item([icone("boite", 14), el("span", "", "À attribuer plus tard")], { type: "general", domaineId: dom.id }, "secondaire-item"));
       for (const x of dossiers) res.push(item([icone("dossier", 14), el("span", "", x.etat === "clos" ? `${x.nom} (clos)` : x.nom)], { type: "dossier", dossierId: x.id }));
     }

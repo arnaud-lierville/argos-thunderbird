@@ -132,18 +132,25 @@ function calculerChoix(): void {
       .filter((d) => d.domaineId === domaine.id && d.etat !== "clos" && d.etat !== "archive" && !generaux.has(d.id) && !dejaListes.has(d.id))
       .filter((d) => !t || normaliser(`${domaine.nom} ${d.nom}`).includes(t))
       .sort((a, b) => Number(!!a.source) - Number(!!b.source) || a.nom.localeCompare(b.nom, "fr"));
-    if (!t && ici.length > SEUIL_REPLI && !deplies.has(domaine.id)) {
+    if (!t && ici.length > SEUIL_REPLI) {
+      // Grand domaine : une ligne qui le déplie ou le replie (Entrée ou clic).
+      const ouvert = deplies.has(domaine.id);
       choix.push({
         groupe: groupeTous,
-        libelle: `${domaine.nom} · ${ici.length} dossiers ▸`,
-        sousLibelle: "déplier, ou tapez un nom",
+        libelle: `${domaine.nom} · ${ici.length} dossiers ${ouvert ? "▾" : "▸"}`,
+        sousLibelle: ouvert ? "replier" : "déplier, ou tapez un nom",
         marque: domaine,
         action: async () => {
-          deplies.add(domaine.id);
+          if (ouvert) deplies.delete(domaine.id);
+          else deplies.add(domaine.id);
+          const i = choix.findIndex((c) => c.libelle.startsWith(`${domaine.nom} · `) && !c.dossierId);
           calculerChoix();
+          selection = choix.findIndex((c) => c.libelle.startsWith(`${domaine.nom} · `) && !c.dossierId);
+          if (selection < 0) selection = Math.max(0, i);
+          afficherChoix();
         },
       });
-      continue;
+      if (!ouvert) continue;
     }
     for (const d of ici) {
       choix.push({

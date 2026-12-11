@@ -16,7 +16,7 @@ Rubriques : **Ajouté**, **Modifié**, **Corrigé**, **Retiré**, **Données** (
 - Suggestions de classement (« À classer », bandeau, fenêtre de rattachement, rendez-vous) : une personne inscrite dans un champ « Personne » ou « Liste de personnes » d'un dossier (par exemple les coordonnateurs d'un laboratoire importé de Grist) le fait proposer : sûr si elle écrit ou si vous lui écrivez, probable si elle est seulement en copie. Même sans aucune conversation encore rattachée. Comptée dans les statistiques des suggestions (Options → Règles) ; désactivable avec « Personne déjà dans le dossier ».
 
 ### Modifié
-- Fenêtre de rattachement (bandeau, clic droit) et « Classer… » : sans recherche, un domaine de plus de 10 dossiers tient sur une ligne (« Labomaths · 112 dossiers ▸ »), à déplier d'un clic ou d'Entrée ; taper un nom cherche dans tous. Dans un domaine, les dossiers créés dans Argos viennent avant ceux importés de Grist (marqués « Grist »).
+- Fenêtre de rattachement (bandeau, clic droit) et « Classer… » : sans recherche, un domaine de plus de 10 dossiers tient sur une ligne (« Labomaths · 112 dossiers ▸ »), à déplier d'un clic ou d'Entrée, puis à replier de la même façon ; taper un nom cherche dans tous. Même chose dans le menu de destination de « Depuis vos dossiers Thunderbird » (le domaine de la destination choisie reste déplié). Dans un domaine, les dossiers créés dans Argos viennent avant ceux importés de Grist (marqués « Grist »).
 
 ## [1.6.0-rc.1] — 2026-12-11 (manifest 1.5.99.1)
 
