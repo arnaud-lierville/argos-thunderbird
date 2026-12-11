@@ -251,6 +251,7 @@
 [data-theme="croquis"] .contenu .titre-manuscrit { font-size: 36px; line-height: 1.1; }
 [data-theme="croquis"] .surtitre, [data-theme="croquis"] .noeud.domaine { font-size: 21px; line-height: 1.1; text-transform: none; letter-spacing: 0; }
 [data-theme="croquis"] .noeud .compteur { font-size: 16px; }
+[data-theme="croquis"] .nombre-dossiers { font-size: 15px; }
 /* Cadres dessinés (scripts/cadres-croquis.mjs), en border-image : ils suivent la taille de l'élément.
    --cadre (champs, boutons), --cadre-carte (plus léger) et --cadre-actif (accent) : trois tracés, répartis selon la position. */
 [data-theme="croquis"] * { --cadre: var(--trait-1); --cadre-carte: var(--carte-1); --cadre-actif: var(--accent-1); --cadre-danger: var(--danger-1); }
