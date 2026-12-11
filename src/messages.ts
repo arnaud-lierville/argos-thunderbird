@@ -183,7 +183,7 @@ export type Requete =
    * établissements et les copies ; `garderReglages` : les préférences de cet ordinateur restent.
    */
   | { type: "repartirDeZero"; garderReglages: boolean }
-  /** Dossiers de Thunderbird (1.7) : arborescence, aperçu, import, associations gardées (Options). */
+  /** Dossiers de Thunderbird (1.6) : arborescence, aperçu, import, associations gardées (Options). */
   | { type: "arborescenceTb" }
   /** `depuis` : AAAA-MM-JJ, ou vide pour tous les mails. */
   | { type: "analyserDossiersTb"; cles: string[]; depuis: string }

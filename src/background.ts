@@ -2392,7 +2392,7 @@ async function classer(headerMessageIds: string[], dossierId: string, etat: Ratt
 }
 
 // ---------------------------------------------------------------------------
-// Dossiers de Thunderbird (1.7) : le rangement fait dans Thunderbird (à la main ou par des filtres)
+// Dossiers de Thunderbird (1.6) : le rangement fait dans Thunderbird (à la main ou par des filtres)
 // est jugé fiable. Une association « dossier Thunderbird → dossier d'Argos » (réglage
 // `correspondancesTb`, dans les sauvegardes : clé du compte + chemin, jamais l'id Thunderbird) :
 // - à l'import (vue « Depuis Thunderbird ») : les fils du dossier depuis une date y sont rattachés ;

@@ -1,4 +1,4 @@
-// Vue « Depuis vos dossiers Thunderbird » de l'onglet (1.7), en deux colonnes :
+// Vue « Depuis vos dossiers Thunderbird » de l'onglet (1.6), en deux colonnes :
 // - à gauche, ce qui vient de Thunderbird : l'arborescence des comptes ; un clic choisit un dossier,
 //   qui est lu aussitôt (mails, fils) et reçoit une destination proposée, modifiable (menu) ;
 // - à droite, ce que ça donne dans Argos : les domaines et dossiers qui recevront des fils,

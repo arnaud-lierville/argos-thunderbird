@@ -1,4 +1,4 @@
-// Dossiers de Thunderbird → dossiers d'Argos (1.7) : calculs purs, sans accès à Thunderbird ni au
+// Dossiers de Thunderbird → dossiers d'Argos (1.6) : calculs purs, sans accès à Thunderbird ni au
 // stockage. Le rangement fait dans Thunderbird (à la main ou par des filtres) est jugé fiable :
 // chaque dossier Thunderbird choisi est associé à un dossier d'Argos (existant, nouveau, ou le
 // Général d'un domaine), ses fils y sont rattachés, puis l'association reste (suivi continu).

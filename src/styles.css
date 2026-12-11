@@ -908,7 +908,7 @@ div.accueil-modele { cursor: default; }
 .separateur-arbre { display: flex; align-items: center; gap: 8px; margin: 6px 0 2px 28px; font-size: 11px; color: var(--gris); }
 .separateur-arbre::after { content: ""; flex: 1; border-top: 1px solid var(--ligne); }
 
-/* Vue « Depuis vos dossiers Thunderbird » (1.7) : à gauche Thunderbird (neutre), à droite Argos (accent) */
+/* Vue « Depuis vos dossiers Thunderbird » (1.6) : à gauche Thunderbird (neutre), à droite Argos (accent) */
 .tb-tete h1 { margin-bottom: 4px; }
 .tb-tete .aide { max-width: 72ch; }
 .tb-periodes { display: flex; flex-wrap: wrap; align-items: center; gap: 0; margin: 12px 0 16px; }

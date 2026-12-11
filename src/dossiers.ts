@@ -119,7 +119,7 @@ const NOUVEAUTES = "nouveautes";
 const AGENDA = "agenda";
 /** Vue « Statistiques » (ouverte depuis Options → Stockage). */
 const STATISTIQUES = "statistiques";
-/** Vue « Depuis Thunderbird » : rattacher les fils des dossiers de rangement de Thunderbird (1.7). */
+/** Vue « Depuis Thunderbird » : rattacher les fils des dossiers de rangement de Thunderbird (1.6). */
 const DOSSIERS_TB = "dossiersTb";
 let agendas: AgendaAffiche[] = [];
 let etablissements: Etablissement[] = [];
