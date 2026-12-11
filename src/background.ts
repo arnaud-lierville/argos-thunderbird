@@ -90,7 +90,7 @@ import {
   TYPES_CHAMP,
 } from "./types";
 import type { RapportIA } from "./types";
-import type { Apparence, ChampPropre, ConditionsRegle, Contact, Conversation, Domaine, Dossier, Etablissement, EtatDossier, EtatRattachement, Rattachement, Regle, RegleIntegree, RendezVousLie, Tache } from "./types";
+import type { Apparence, ChampPropre, ConditionsRegle, Contact, Conversation, Domaine, Dossier, Etablissement, EtatDossier, EtatRattachement, Rattachement, Regle, RegleIntegree, RendezVousLie, Role, Tache } from "./types";
 import {
   bilanRegle,
   elaguer,
@@ -110,7 +110,7 @@ import { MOTIF_ADRESSE_AGENDA, ORIGINE_GOOGLE_AGENDA, lireAgenda, type Evenement
 import { trierTaches } from "./taches";
 import { completer, modelesAlbert, type MessageAssistant } from "./assistant";
 import { fichesGrist, lireStructureGrist, lireTableGrist, tablesALire } from "./grist";
-import { FRAICHEUR_GRIST_MS, MODELES_GRIST, ORIGINE_GRIST, estAdresseGrist, idDocumentGrist, type AppGrist, type AppVueGrist, type CopieGrist, type EtatGrist, type FicheGrist, type GristDuDossier, type LienDossierGrist, type OuvertureGrist, type TableGrist, type VueGrist } from "./grist-commun";
+import { FRAICHEUR_GRIST_MS, MODELES_GRIST, ORIGINE_GRIST, estAdresseGrist, idDocumentGrist, type AppGrist, type AppVueGrist, type CopieGrist, type EtatGrist, type FicheGrist, type GristDuDossier, type LienDossierGrist, type LigneGristEtablissement, type OuvertureGrist, type PersonneGrist, type TableGrist, type VueGrist } from "./grist-commun";
 import {
   cleDossierTb,
   etatImport,
@@ -3715,6 +3715,9 @@ async function traiter(req: Requete, sender: { tab?: { id: number } }): Promise<
     case "delierGrist":
       return delierGrist(req.dossierId);
 
+    case "ajouterContactGrist":
+      return ajouterContactGrist(req.personne);
+
     case "gristDuDossier":
       return gristDuDossier(req.dossierId);
 
@@ -4011,7 +4014,15 @@ async function protagonistesDuDossier(dossierId: string): Promise<ProtagonistesD
     protagonistes.push({ contact, ...activite });
   }
   protagonistes.sort((a, b) => b.mails - a.mails || b.dernier.localeCompare(a.dernier));
-  return { protagonistes, retirees: retirees.size };
+  // Ligne Grist reliée : ses personnes, même sans mail (marquées « Grist »).
+  const grist: ProtagonistesDuDossier["grist"] = [];
+  for (const p of (await personnesGristDesDossiers()).get(dossierId) ?? []) {
+    if (retirees.has(p.email) || grist.some((x) => x.personne.email === p.email)) continue;
+    const contact = await get("contacts", p.email);
+    if (contact?.ignore) continue;
+    grist.push({ personne: p, ...(contact ? { contact } : {}) });
+  }
+  return { protagonistes, retirees: retirees.size, grist };
 }
 
 /** Tout l'annuaire, avec pour chaque personne ses dossiers (où elle n'a pas été retirée). */
@@ -4933,9 +4944,24 @@ async function relireAppGrist(app: AppGrist, cle: string): Promise<CopieGrist> {
     const doc = docDeApp(app);
     const structure = await lireStructureGrist(cle, doc);
     const aLire = tablesALire(app, structure);
-    const lignes = new Map(await Promise.all(aLire.map(async (t) => [t, await lireTableGrist(cle, doc, t, app.jamais)] as const)));
+    // Table principale obligatoire ; une autre table refusée (règle d'accès) est signalée, sans bloquer.
+    const refusees: string[] = [];
+    const lues = await Promise.all(
+      aLire.map(async (t) => {
+        try {
+          return [t, await lireTableGrist(cle, doc, t, app.jamais)] as const;
+        } catch (e) {
+          if (t === app.table) throw e;
+          refusees.push(`Table ${t} non lue : ${e instanceof Error ? e.message : String(e)}`);
+          return null;
+        }
+      }),
+    );
+    const lignes = new Map(lues.filter((x): x is NonNullable<typeof x> => !!x));
     const etabs = new Map((await getAll("etablissements")).map((e) => [e.uai, e]));
-    copie = { ...fichesGrist(app, structure, lignes, { etablissement: (uai) => etabs.get(uai) }), luLe: new Date().toISOString() };
+    const res = fichesGrist(app, structure, lignes, { etablissement: (uai) => etabs.get(uai) });
+    const avertissements = [...refusees, ...(res.avertissements ?? [])];
+    copie = { ...res, ...(avertissements.length ? { avertissements } : {}), luLe: new Date().toISOString() };
   } catch (e) {
     copie = { ...(copies[app.id] ?? { fiches: [] }), erreur: e instanceof Error ? e.message : String(e) };
   }
@@ -5009,6 +5035,53 @@ async function relierGrist(r: { appId: string; ligne: number; dossierId?: string
   return { dossierId: dossier.id };
 }
 
+/**
+ * « + Annuaire » : crée la fiche d'une personne de Grist (nom, prénom, rôle d'après la colonne et
+ * l'établissement), ou ajoute ce rôle à une fiche existante. Rien n'est écrasé.
+ */
+async function ajouterContactGrist(p: PersonneGrist): Promise<Contact> {
+  const email = p.email.trim().toLowerCase();
+  if (!email.includes("@")) throw new Error("Adresse e-mail invalide.");
+  const etab = p.uai ? await get("etablissements", p.uai) : undefined;
+  const role: Role = { fonction: p.fonction, lieu: etab?.nom ?? "", ...(etab ? { uai: etab.uai } : {}) };
+  const maintenant = new Date().toISOString();
+  const c = await get("contacts", email);
+  if (!c) {
+    const nouveau: Contact = {
+      email,
+      nomAffiche: p.nom !== email ? p.nom : "",
+      nom: p.nomFamille ?? "",
+      prenom: p.prenom ?? "",
+      telephone: "",
+      roles: role.fonction || role.lieu ? [role] : [],
+      creeLe: maintenant,
+      modifieLe: maintenant,
+    };
+    await put("contacts", nouveau);
+    return nouveau;
+  }
+  if (!c.prenom && p.prenom) c.prenom = p.prenom;
+  if (!c.nom && p.nomFamille) c.nom = p.nomFamille;
+  const meme = (r: Role) => r.fonction.toLowerCase() === role.fonction.toLowerCase() && (r.uai ?? "") === (role.uai ?? "");
+  if ((role.fonction || role.lieu) && !c.roles.some(meme)) c.roles = [...c.roles, role];
+  c.modifieLe = maintenant;
+  await put("contacts", c);
+  return c;
+}
+
+/** Lignes Grist (copies) qui désignent un établissement : colonne Établissement ou toute autre. */
+async function lignesGristDeEtablissement(uai: string): Promise<LigneGristEtablissement[]> {
+  const g = (await reglage(CLE_GRIST)) as Partial<ReglageGrist> | undefined;
+  const copies = await lireCopiesGrist();
+  const res: LigneGristEtablissement[] = [];
+  for (const app of g?.apps ?? []) {
+    for (const f of copies[app.id]?.fiches ?? []) {
+      if (f.uai === uai || f.champs.some((c) => c.etabs?.some((e) => e.uai === uai))) res.push({ appId: app.id, appNom: app.nom, ligne: f.ligne, titre: f.titre });
+    }
+  }
+  return res;
+}
+
 async function delierGrist(dossierId: string): Promise<void> {
   const d = await get("dossiers", dossierId);
   if (!d?.source) return;
@@ -5032,8 +5105,8 @@ async function gristDuDossier(dossierId: string): Promise<GristDuDossier | null>
 }
 
 /** Personnes des lignes reliées (copie seule, sans réseau) : dossier → personnes, pour les suggestions. */
-async function personnesGristDesDossiers(): Promise<Map<string, { email: string; libelle: string }[]>> {
-  const res = new Map<string, { email: string; libelle: string }[]>();
+async function personnesGristDesDossiers(): Promise<Map<string, PersonneGrist[]>> {
+  const res = new Map<string, PersonneGrist[]>();
   const g = (await reglage(CLE_GRIST)) as Partial<ReglageGrist> | undefined;
   if (!g?.apps?.length) return res;
   const copies = await lireCopiesGrist();
@@ -5362,7 +5435,7 @@ async function ficheEtablissement(uai: string): Promise<FicheEtablissement> {
     const champs = (dom?.champs ?? []).filter((c) => c.type === "etablissement" && !c.masque);
     if (champs.some((c) => d.valeurs[c.id] === etablissement.uai)) dossiers.push({ id: d.id, nom: d.nom, domaineId: d.domaineId });
   }
-  return { etablissement, contacts, dossiers };
+  return { etablissement, contacts, dossiers, grist: await lignesGristDeEtablissement(etablissement.uai) };
 }
 
 /** Texte comparable : sans accents, casse, ponctuation ni mots vides. */

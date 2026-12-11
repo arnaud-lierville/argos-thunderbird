@@ -44,7 +44,7 @@ import { verifierModeBase } from "./mode-base-page";
 import { messageErreur } from "./retours";
 import { assistantPour, ouvrirRapport, remplirRapports } from "./vue-assistant";
 import { estAdresseGrist, type EtatGrist } from "./grist-commun";
-import { afficherVueGrist, blocGristDossier } from "./vue-applis-grist";
+import { afficherVueGrist, remplirSectionGrist, type LiensArgos } from "./vue-applis-grist";
 import { definirActionsTaches, listeTachesAujourdhui, remplirTachesFiche } from "./vue-taches";
 import { afficherVueAgenda, blocAgendaAujourdhui, definirActionsRendezVous, encartRendezVousSupprimes, remplirRendezVousFiche } from "./vue-agenda";
 import journalArgos from "../CHANGELOG.md?raw";
@@ -1225,6 +1225,16 @@ function barreFiltreEtat(): HTMLElement {
 /** Où s'ouvre Grist (réglage d'Options → Applications Grist), lu au chargement de l'onglet. */
 let ouvrirGristDans: "thunderbird" | "navigateur" = "thunderbird";
 
+/** Liens d'une fiche Grist vers les pages d'Argos (vue Applications, section Grist de la fiche). */
+const liensArgos: LiensArgos = {
+  ouvrirEtablissement: (uai) => choisir(ETAB + uai),
+  ouvrirContact: (email) => choisir(CONTACT + email),
+  contactConnu: (email) => contacts.some((c) => c.email === email),
+  contactAjoute: async () => {
+    contacts = await envoyer<Contact[]>({ type: "listerContacts" });
+  },
+};
+
 /** Où s'ouvre Grist et si l'entrée « Applications Grist » de l'arbre est montrée. */
 async function lireEtatGrist(): Promise<void> {
   const e = await envoyer<EtatGrist>({ type: "etatGrist" }).catch(() => null);
@@ -1484,6 +1494,8 @@ async function dessinerContenu(): Promise<void> {
       ouvrirDossier: (id) => choisir(id),
       ouvrirOptions: () => choisir(OPTIONS),
       ouvrirApp: (id) => choisir(id ? APPLI_GRIST + id : APPLIS_GRIST),
+      ...liensArgos,
+      monterCarte: (zone, points, surClic) => void monterCarte(zone, points, { regrouper: true, surClic }),
       relire: async () => {
         await relireDomaines();
         afficherArbre();
@@ -1990,8 +2002,6 @@ function afficherFiche(d: Dossier, convs: LigneConversation[]): void {
   (ligneTitre.lastChild as HTMLElement).id = "statut";
   (ligneTitre.lastChild as HTMLElement).setAttribute("aria-live", "polite");
   entete.append(sur, ligneTitre);
-  // Dossier relié à une ligne Grist : son résumé, à jour (copie de moins de 30 minutes).
-  if (d.source) entete.append(blocGristDossier(d.id, () => void relireDomaines().then(toutRedessiner).catch(erreur)));
 
   // Champs propres au domaine, enregistrés au fil de la saisie.
   const champs = el("div", "champs souples");
@@ -2013,7 +2023,26 @@ function afficherFiche(d: Dossier, convs: LigneConversation[]): void {
     placeholder: "Notes libres sur le dossier (Markdown et formules LaTeX acceptés)…",
   });
 
+  // Dossier relié à une ligne Grist : section « Grist » (la ligne entière, à jour) et sa tuile.
+  let resumeGrist = "Ligne de l'application Grist";
+  let alerteGrist = false;
+  const sectionGrist = d.source
+    ? [
+        sectionRepliable("grist", "Grist", true, (corps, titre) =>
+          remplirSectionGrist(d.id, corps, titre, {
+            ...liensArgos,
+            apresDelier: () => void relireDomaines().then(toutRedessiner).catch(erreur),
+            resume: (t, a) => {
+              resumeGrist = t;
+              alerteGrist = !!a;
+              grille?.maj();
+            },
+          }),
+        ),
+      ]
+    : [];
   const sections: HTMLElement[] = [
+    ...sectionGrist,
     sectionRepliable("notes", "Notes", false, (corps, titre) => {
       corps.append(notes.element);
       // Repliée, la section montre le début des notes (sans les marques Markdown).
@@ -2073,6 +2102,7 @@ function afficherFiche(d: Dossier, convs: LigneConversation[]): void {
   const pluriel = (n: number, mot: string) => `${n} ${mot}${n > 1 ? "s" : ""}`;
   grille = tuiles
     ? grilleTuiles(sections, [
+        ...(d.source ? [{ cle: "grist", titre: "Grist", icone: "tableur" as NomIcone, resume: () => resumeGrist, alerte: () => alerteGrist }] : []),
         { cle: "notes", titre: "Notes", icone: "crayon", resume: () => texteSansMarques(notes.lire()).split("\n").find((l) => l.trim()) ?? "Aucune note" },
         {
           cle: "rapports", titre: "Rapports", icone: "etincelles",
@@ -3039,9 +3069,24 @@ function afficherEtablissement(f: FicheEtablissement): void {
     zoneCarte,
     el("h2", "", `Dossiers Argos (${f.dossiers.length})`),
     f.dossiers.length ? dossiers : el("p", "vide", "Aucun dossier ne désigne cet établissement (champ « Établissement » des dossiers)."),
+    ...(f.grist?.length ? [el("h2", "", "Dans Grist"), listeGristEtab(f.grist)] : []),
     el("h2", "", `Personnes (${f.contacts.length})`),
     f.contacts.length ? personnes : el("p", "vide", "Aucune personne de l'annuaire n'y a de rôle."),
   );
+}
+
+/** Fiche d'un établissement : les lignes Grist qui le désignent (un clic ouvre l'application). */
+function listeGristEtab(lignes: NonNullable<FicheEtablissement["grist"]>): HTMLElement {
+  const ul = el("ul", "liste-dossiers");
+  for (const l of lignes) {
+    const li = el("li");
+    const b = el("button", "lien", l.titre);
+    b.prepend(icone("tableur", 14));
+    b.addEventListener("click", () => choisir(APPLI_GRIST + l.appId));
+    li.append(b, el("span", "aide", ` ${l.appNom}`));
+    ul.append(li);
+  }
+  return ul;
 }
 
 // ---------------------------------------------------------------------------
@@ -3081,9 +3126,13 @@ function remplirInterlocuteurs(d: Dossier, bloc: HTMLElement, titre: HTMLElement
   void envoyer<ProtagonistesDuDossier>({ type: "protagonistesDuDossier", dossierId: d.id })
     .then((res) => {
       if (monTour !== tour) return;
-      titre.textContent = `Interlocuteurs (${res.protagonistes.length})`;
+      const gristes = res.grist ?? [];
+      const dejaVus = new Set(res.protagonistes.map((p) => p.contact.email));
+      const enPlus = gristes.filter((g) => !dejaVus.has(g.personne.email));
+      const depuisGrist = new Map(gristes.map((g) => [g.personne.email, g.personne]));
+      titre.textContent = `Interlocuteurs (${res.protagonistes.length + enPlus.length})`;
       const elements: HTMLElement[] = [];
-      if (!res.protagonistes.length) {
+      if (!res.protagonistes.length && !enPlus.length) {
         elements.push(el("p", "vide", "Aucune adresse repérée (les diffusions larges et vos propres adresses ne comptent pas)."));
       } else {
         const table = el("table", "resume");
@@ -3095,6 +3144,8 @@ function remplirInterlocuteurs(d: Dossier, bloc: HTMLElement, titre: HTMLElement
           const tr = el("tr");
           const tdNom = el("td");
           tdNom.append(lienContact(p.contact));
+          const pg = depuisGrist.get(p.contact.email);
+          if (pg) tdNom.append(" ", Object.assign(el("span", "marque-grist", "Grist"), { title: `${pg.fonction} (ligne Grist reliée)` }));
           const retirer = avecIcone(el("button", "retirer"), "x", 14);
           retirer.title = "Retirer cette adresse de ce dossier (elle reste dans l'annuaire)";
           retirer.setAttribute("aria-label", `Retirer ${p.contact.email} de ce dossier`);
@@ -3112,6 +3163,35 @@ function remplirInterlocuteurs(d: Dossier, bloc: HTMLElement, titre: HTMLElement
             el("td", "nombre", String(p.mails)),
             el("td", "", dateCourte(p.dernier)),
             tdRetirer,
+          );
+          table.tBodies[0].append(tr);
+        }
+        // Personnes de la ligne Grist reliée, sans mail pour l'instant.
+        for (const g of enPlus) {
+          const tr = el("tr", "sans-mail");
+          const tdNom = el("td");
+          if (g.contact) tdNom.append(lienContact(g.contact));
+          else tdNom.append(el("span", "", g.personne.nom));
+          tdNom.append(" ", Object.assign(el("span", "marque-grist", "Grist"), { title: `${g.personne.fonction} (ligne Grist reliée)` }));
+          const tdAjout = el("td");
+          if (!g.contact) {
+            const ajouter = el("button", "lien", "+ Annuaire");
+            ajouter.title = `Ajouter ${g.personne.email} à l'annuaire (${g.personne.fonction})`;
+            ajouter.addEventListener("click", async () => {
+              await envoyer({ type: "ajouterContactGrist", personne: g.personne });
+              await liensArgos.contactAjoute();
+              await afficherContenu();
+            });
+            tdAjout.append(ajouter);
+          }
+          tr.append(
+            tdNom,
+            el("td", "", g.contact ? texteRoles(g.contact) || g.personne.fonction : g.personne.fonction),
+            el("td", "", g.personne.email),
+            el("td", "", g.contact?.telephone || "—"),
+            el("td", "nombre", "0"),
+            el("td", "", "—"),
+            tdAjout,
           );
           table.tBodies[0].append(tr);
         }

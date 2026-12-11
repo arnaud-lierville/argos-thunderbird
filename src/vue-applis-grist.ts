@@ -4,7 +4,7 @@
 // Contenu de Grist affiché en texte seul.
 
 import { envoyer, type DomainesEtDossiers } from "./messages";
-import type { AppGrist, AppVueGrist, FicheGrist, GristDuDossier, VueGrist } from "./grist-commun";
+import type { AppGrist, AppVueGrist, FicheGrist, GristDuDossier, PersonneGrist, VueGrist } from "./grist-commun";
 import { icone, type NomIcone } from "./icones";
 import { marqueDomaine } from "./icones-domaines";
 import { messageErreur } from "./retours";
@@ -24,7 +24,17 @@ function bouton(cls: string, txt: string, ic?: NomIcone): HTMLButtonElement {
   return b;
 }
 
-export interface ContexteVueGrist {
+/** Liens d'une fiche Grist vers les pages d'Argos (établissement, annuaire). */
+export interface LiensArgos {
+  ouvrirEtablissement: (uai: string) => void;
+  ouvrirContact: (email: string) => void;
+  /** Fiche de l'annuaire existante ? */
+  contactConnu: (email: string) => boolean;
+  /** Après « + Annuaire » : l'onglet relit l'annuaire. */
+  contactAjoute: () => Promise<void>;
+}
+
+export interface ContexteVueGrist extends LiensArgos {
   donnees: () => DomainesEtDossiers;
   /** Fenêtre de choix d'un dossier (sans Général). */
   choisirDossier: (description: string, apres: (dossierId: string) => void) => void;
@@ -34,6 +44,8 @@ export interface ContexteVueGrist {
   ouvrirApp: (appId?: string) => void;
   /** Dossiers relus après une création ou une liaison (arbre). */
   relire: () => Promise<void>;
+  /** Carte (MapLibre) dans `zone` ; `surClic` reçoit l'id du point. */
+  monterCarte: (zone: HTMLElement, points: { id: string; nom: string; detail?: string; lat: number; lon: number }[], surClic: (id: string) => void) => void;
   estAJour: () => boolean;
 }
 
@@ -41,6 +53,7 @@ export interface ContexteVueGrist {
 let appCourante: string | undefined;
 const CLE_AFFICHAGE = "argos.gristAffichage";
 const CLE_ETAT = "argos.gristEtat";
+const CLE_GROUPE = "argos.gristGroupe";
 
 let vue: VueGrist | null = null;
 let recherche = "";
@@ -124,8 +137,22 @@ function dessiner(contenu: HTMLElement, ctx: ContexteVueGrist): void {
   const etat = localStorage.getItem(cleEtat) ?? "";
   const valeursEtat = av.copie.etat?.valeurs ?? [];
   if (valeursEtat.length) barre.append(segments(etat, [["", "Tous"], ...valeursEtat.map((x): [string, string] => [x, x])], av.copie.etat!.libelle, (id) => localStorage.setItem(cleEtat, id)));
-  const affichage = localStorage.getItem(CLE_AFFICHAGE) === "liste" ? "liste" : "tuiles";
-  barre.append(segments(affichage, [["tuiles", "Tuiles", "tuiles"], ["liste", "Liste", "liste"]], "Affichage", (id) => localStorage.setItem(CLE_AFFICHAGE, id)));
+  // Carte : seulement si des lignes ont un établissement placé (annuaire d'Argos).
+  const avecCarte = av.copie.fiches.some((f) => f.position);
+  const voulu = localStorage.getItem(CLE_AFFICHAGE);
+  const affichage = voulu === "liste" ? "liste" : voulu === "carte" && avecCarte ? "carte" : "tuiles";
+  barre.append(
+    segments(
+      affichage,
+      [["tuiles", "Tuiles", "tuiles"], ["liste", "Liste", "liste"], ...(avecCarte ? ([["carte", "Carte", "batiment"]] as [string, string, NomIcone][]) : [])],
+      "Affichage",
+      (id) => localStorage.setItem(CLE_AFFICHAGE, id),
+    ),
+  );
+  // Regroupement par département (établissement de la ligne).
+  const avecDepartements = affichage !== "carte" && av.copie.fiches.some((f) => f.departement);
+  const groupe = avecDepartements && localStorage.getItem(CLE_GROUPE) === "departement";
+  if (avecDepartements) barre.append(segments(groupe ? "departement" : "", [["", "Sans regroupement"], ["departement", "Par département"]], "Regroupement", (id) => localStorage.setItem(CLE_GROUPE, id)));
 
   const champ = el("input", "recherche-grist");
   champ.type = "search";
@@ -154,11 +181,36 @@ function dessiner(contenu: HTMLElement, ctx: ContexteVueGrist): void {
     );
     if (!av.copie.fiches.length) corps.replaceChildren(el("p", "vide", av.copie.erreur ? "Aucune copie : la lecture a échoué." : "Aucune ligne."));
     else if (!fiches.length) corps.replaceChildren(el("p", "vide", "Aucune ligne avec ces filtres."));
-    else if (affichage === "liste") corps.replaceChildren(listeFiches(fiches, av, ctx, contenu));
-    else {
-      const g = el("div", "tuiles-fiche tuiles-dossiers");
-      for (const f of fiches) g.append(tuile(f, av, ctx, contenu));
-      corps.replaceChildren(g);
+    else if (affichage === "carte") {
+      const zone = el("div", "carte");
+      corps.replaceChildren(zone);
+      const points = fiches
+        .filter((f) => f.position)
+        .map((f) => ({ id: String(f.ligne), nom: f.titre, ...(f.etat ? { detail: f.etat } : {}), lat: f.position!.lat, lon: f.position!.lon }));
+      if (points.length < fiches.length) corps.append(el("p", "aide", `${fiches.length - points.length} ligne(s) sans établissement placé ne sont pas sur la carte.`));
+      ctx.monterCarte(zone, points, (id) => {
+        const f = fiches.find((x) => String(x.ligne) === id);
+        if (f) ouvrirDetail(f, av, ctx, contenu);
+      });
+    } else {
+      // Par département : un groupe par département, « Sans département » à la fin.
+      const parDep = new Map<string, FicheGrist[]>();
+      for (const f of fiches) {
+        const k = groupe ? (f.departement ?? "") : "";
+        parDep.set(k, [...(parDep.get(k) ?? []), f]);
+      }
+      const groupes = [...parDep].sort(([a], [b]) => (!a ? 1 : !b ? -1 : a.localeCompare(b, "fr")));
+      const blocs: HTMLElement[] = [];
+      for (const [dep, l] of groupes) {
+        if (groupe) blocs.push(el("h2", "groupe-grist", `${dep || "Sans département"} (${l.length})`));
+        if (affichage === "liste") blocs.push(listeFiches(l, av, ctx, contenu));
+        else {
+          const g = el("div", "tuiles-fiche tuiles-dossiers");
+          for (const f of l) g.append(tuile(f, av, ctx, contenu));
+          blocs.push(g);
+        }
+      }
+      corps.replaceChildren(...blocs);
     }
   };
   champ.addEventListener("input", () => {
@@ -167,7 +219,8 @@ function dessiner(contenu: HTMLElement, ctx: ContexteVueGrist): void {
   });
   remplir();
   const compte = el("p", "aide", `${av.copie.fiches.length} ligne${av.copie.fiches.length > 1 ? "s" : ""} · ${Object.keys(av.liens).length} reliée${Object.keys(av.liens).length > 1 ? "s" : ""} à un dossier`);
-  contenu.replaceChildren(fil, entete, ...avertissement(v, ctx), barre, compte, corps);
+  const avertis = (av.copie.avertissements ?? []).map((a) => el("p", "aide avertissement-grist", a));
+  contenu.replaceChildren(fil, entete, ...avertissement(v, ctx), ...avertis, barre, compte, corps);
 }
 
 /** Premier niveau : une tuile par application ; un clic y entre. */
@@ -273,7 +326,7 @@ function ouvrirDetail(f: FicheGrist, av: AppVueGrist, ctx: ContexteVueGrist, con
   const titre = el("h2", "", f.titre);
   if (f.etat) titre.append(" ", el("span", "pastille-etat", f.etat));
   form.append(titre, el("p", "aide", `${av.app.nom} · ${av.app.table}, ligne ${f.ligne}`));
-  form.append(corpsFiche(f));
+  form.append(corpsFiche(f, ctx, () => dlg.close()));
 
   // Liaison au dossier d'Argos.
   const liaison = el("div", "liaison-grist");
@@ -345,12 +398,61 @@ function ouvrirDetail(f: FicheGrist, av: AppVueGrist, ctx: ContexteVueGrist, con
   dlg.showModal();
 }
 
-/** Colonnes, personnes et tables liées d'une ligne. */
-function corpsFiche(f: FicheGrist): HTMLElement {
+/** Lien vers la fiche d'un établissement d'Argos. */
+function lienEtab(e: { uai: string; nom: string }, liens: LiensArgos, avant?: () => void): HTMLElement {
+  const b = bouton("lien", e.nom, "batiment");
+  b.title = `Fiche de l'établissement ${e.uai} dans Argos`;
+  b.addEventListener("click", () => {
+    avant?.();
+    liens.ouvrirEtablissement(e.uai);
+  });
+  return b;
+}
+
+/** Lien vers la fiche de l'annuaire, ou « + Annuaire » si la personne n'y est pas. */
+function lienPersonne(p: PersonneGrist, liens: LiensArgos, avant?: () => void): HTMLElement {
+  const s = el("span", "personne-grist");
+  if (liens.contactConnu(p.email)) {
+    const b = bouton("lien", p.nom, "personnes");
+    b.title = `${p.email} : fiche de l'annuaire`;
+    b.addEventListener("click", () => {
+      avant?.();
+      liens.ouvrirContact(p.email);
+    });
+    s.append(b);
+    return s;
+  }
+  s.append(el("span", "", p.nom));
+  s.title = p.email;
+  const ajouter = bouton("lien petit", "+ Annuaire");
+  ajouter.title = `Ajouter ${p.email} à l'annuaire (${p.fonction})`;
+  ajouter.addEventListener("click", async () => {
+    ajouter.disabled = true;
+    try {
+      await envoyer({ type: "ajouterContactGrist", personne: p });
+      await liens.contactAjoute();
+      s.replaceWith(lienPersonne(p, liens, avant));
+    } catch (e) {
+      ajouter.disabled = false;
+      ajouter.textContent = e instanceof Error ? e.message : String(e);
+    }
+  });
+  s.append(" ", ajouter);
+  return s;
+}
+
+/** Colonnes (avec liens vers Argos), personnes et tables liées d'une ligne. `avant` : avant de quitter (fermer une fenêtre). */
+function corpsFiche(f: FicheGrist, liens: LiensArgos, avant?: () => void): HTMLElement {
   const corps = el("div", "corps-grist");
   if (f.champs.length) {
     const dl = el("dl", "champs-grist");
-    for (const c of f.champs) dl.append(el("dt", "", c.libelle), el("dd", "", c.valeur));
+    for (const c of f.champs) {
+      const dd = el("dd");
+      if (c.etabs?.length) c.etabs.forEach((e, i) => dd.append(...(i ? [", "] : []), lienEtab(e, liens, avant)));
+      else if (c.gens?.length) c.gens.forEach((p, i) => dd.append(...(i ? [", "] : []), lienPersonne(p, liens, avant)));
+      else dd.textContent = c.valeur;
+      dl.append(el("dt", "", c.libelle), dd);
+    }
     corps.append(dl);
   }
   if (f.personnes.length) {
@@ -358,7 +460,7 @@ function corpsFiche(f: FicheGrist): HTMLElement {
     const ul = el("ul", "personnes-grist");
     for (const p of f.personnes) {
       const li = el("li");
-      li.append(el("strong", "", p.nom), el("span", "aide", ` ${p.email} · ${p.libelle}`));
+      li.append(lienPersonne(p, liens, avant), el("span", "aide", ` ${p.email} · ${p.fonction}`));
       ul.append(li);
     }
     corps.append(ul);
@@ -384,53 +486,39 @@ function corpsFiche(f: FicheGrist): HTMLElement {
 }
 
 /**
- * Bloc « Grist » de la fiche d'un dossier relié (vide sinon) : état, colonnes d'appoint, personnes ;
- * « Détails » montre toute la ligne ; « Ouvrir dans Grist » ; « Délier ».
+ * Section « Grist » de la fiche d'un dossier relié : la ligne entière, à jour (copie de moins de
+ * 30 minutes), avec ses liens vers Argos ; « Ouvrir dans Grist », « Délier ». `resume` : texte de la tuile.
  */
-export function blocGristDossier(dossierId: string, apresDelier: () => void): HTMLElement {
-  const bloc = el("div", "bloc-grist");
-  bloc.hidden = true;
+export function remplirSectionGrist(
+  dossierId: string,
+  corps: HTMLElement,
+  titre: HTMLElement,
+  liens: LiensArgos & { apresDelier: () => void; resume: (texte: string, alerte?: boolean) => void },
+): void {
+  corps.replaceChildren(el("p", "vide", "Lecture de Grist…"));
   void envoyer<GristDuDossier | null>({ type: "gristDuDossier", dossierId })
     .then((g) => {
-      if (!g) return;
-      bloc.hidden = false;
-      const tete = el("div", "bloc-grist-tete");
-      tete.append(icone("tableur", 14), el("strong", "", g.app.nom));
-      if (g.fiche?.etat) tete.append(el("span", "pastille-etat", g.fiche.etat));
-      if (g.fiche) tete.append(el("span", "bloc-grist-resume", [...g.fiche.appoint.map((x) => x.valeur), ...g.fiche.personnes.map((p) => p.nom)].join(" · ")));
-      else tete.append(el("span", "aide", g.erreur ? `Grist illisible : ${g.erreur}` : "Ligne introuvable dans la copie (supprimée dans Grist ?)"));
-      const boutons = el("span", "bloc-grist-boutons");
-      if (g.fiche) {
-        const details = bouton("lien", "Détails");
-        details.addEventListener("click", () => detailSimple(g.app, g.fiche!, g.luLe));
-        boutons.append(details);
+      if (!g) {
+        corps.replaceChildren(el("p", "vide", "Ce dossier n'est plus relié à une application Grist."));
+        return;
       }
-      const ouvrir = bouton("lien", libelleOuvrir(vue));
+      titre.textContent = `Grist : ${g.app.nom}`;
+      const tete = el("div", "bloc-grist-tete");
+      if (g.fiche) tete.append(el("strong", "", g.fiche.titre), ...(g.fiche.etat ? [el("span", "pastille-etat", g.fiche.etat)] : []));
+      tete.append(el("span", g.erreur ? "aide conv-erreur" : "aide", g.erreur ? `Lecture impossible : ${g.erreur}` : g.luLe ? `Lu le ${heure(g.luLe)}` : ""));
+      const boutons = el("span", "bloc-grist-boutons");
+      const ouvrir = bouton("lien", libelleOuvrir(vue), "tableur");
       ouvrir.addEventListener("click", () => ouvrirDansGrist(g.fiche?.lien ?? g.app.adresse));
       const delier = bouton("lien", "Délier");
       delier.addEventListener("click", async () => {
         if (!(await confirmer(`Délier ce dossier de sa ligne « ${g.app.nom} » ? Rien ne change dans Grist ni dans le dossier.`, { titre: "Délier de Grist", ok: "Délier" }))) return;
         await envoyer({ type: "delierGrist", dossierId });
-        apresDelier();
+        liens.apresDelier();
       });
       boutons.append(ouvrir, delier);
       tete.append(boutons);
-      bloc.replaceChildren(tete);
+      corps.replaceChildren(tete, g.fiche ? corpsFiche(g.fiche, liens) : el("p", "vide", "Ligne introuvable dans la copie (supprimée dans Grist ?)."));
+      liens.resume(g.fiche ? [g.app.nom, g.fiche.etat ?? "", ...g.fiche.personnes.map((p) => p.nom)].filter(Boolean).join(" · ") : "Ligne introuvable", !g.fiche);
     })
-    .catch(console.error);
-  return bloc;
-}
-
-function detailSimple(app: AppGrist, f: FicheGrist, luLe?: string): void {
-  const dlg = el("dialog", "dialogue boite detail-grist");
-  const form = el("form");
-  form.method = "dialog";
-  form.append(el("h2", "", f.titre), el("p", "aide", `${app.nom}${luLe ? ` · lu le ${heure(luLe)}` : ""}`), corpsFiche(f));
-  const actions = el("div", "actions");
-  actions.append(Object.assign(bouton("primaire", "Fermer"), { type: "submit" as const }));
-  form.append(actions);
-  dlg.append(form);
-  dlg.addEventListener("close", () => dlg.remove());
-  document.body.append(dlg);
-  dlg.showModal();
+    .catch((e) => corps.replaceChildren(messageErreur("Grist n'a pas pu être lu.", e)));
 }

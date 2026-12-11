@@ -894,7 +894,12 @@ div.accueil-modele { cursor: default; }
 .personnes-grist { margin: 0; padding-left: 18px; }
 .personnes-grist .aide { font-size: 12px; color: var(--gris); }
 .liaison-grist { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
-.bloc-grist { margin-top: 8px; padding: 6px 10px; border: 1px solid var(--ligne); border-left: 3px solid var(--accent); border-radius: var(--rayon); background: var(--surface); }
+.bloc-grist-tete { margin-bottom: 10px; }
+.avertissement-grist { margin: 4px 0; padding: 4px 8px; border-left: 3px solid var(--attention); background: var(--attention-fond); font-size: 12px; }
+.personne-grist { display: inline-flex; align-items: center; gap: 4px; }
+.champs-grist dd .lien { display: inline-flex; align-items: center; gap: 4px; }
+.groupe-grist { margin: 16px 0 6px; font-size: 15px; }
+tr.sans-mail td { color: var(--gris); }
 .bloc-grist-tete { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; }
 .bloc-grist-resume { flex: 1 1 12em; min-width: 0; color: var(--gris); font-size: 12px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .bloc-grist-boutons { display: inline-flex; gap: 10px; margin-left: auto; }

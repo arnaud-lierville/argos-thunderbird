@@ -148,6 +148,7 @@ export type Requete =
   | { type: "vueGrist"; relire?: boolean }
   | { type: "relierGrist"; appId: string; ligne: number; dossierId?: string; domaineId?: string }
   | { type: "delierGrist"; dossierId: string }
+  | { type: "ajouterContactGrist"; personne: import("./grist-commun").PersonneGrist }
   | { type: "gristDuDossier"; dossierId: string }
   /** Toutes les tâches des dossiers ouverts (export .ics). */
   | { type: "toutesLesTaches" }
@@ -340,6 +341,8 @@ export interface ProtagonistesDuDossier {
   protagonistes: Protagoniste[];
   /** Nombre d'adresses retirées à la main de ce dossier. */
   retirees: number;
+  /** Personnes de la ligne Grist reliée (fiche de l'annuaire si elle existe). */
+  grist?: { personne: import("./grist-commun").PersonneGrist; contact?: Contact }[];
 }
 
 /** Une ligne de l'annuaire : la personne, ses dossiers, son activité. */
@@ -369,6 +372,8 @@ export interface FicheEtablissement {
   contacts: Contact[];
   /** Dossiers dont un champ « Établissement » désigne cet établissement. */
   dossiers: { id: string; nom: string; domaineId: string }[];
+  /** Lignes des applications Grist qui désignent cet établissement. */
+  grist?: import("./grist-commun").LigneGristEtablissement[];
 }
 
 /** Résultat d'une modification de domaine (avec la conversion texte → établissement, s'il y en a eu une). */

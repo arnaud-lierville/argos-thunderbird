@@ -82,17 +82,44 @@ export interface AppGrist {
   domaineId?: string;
 }
 
+/** Une personne d'une ligne (référence vers une table avec une colonne e-mail, ou adresse écrite). */
+export interface PersonneGrist {
+  email: string;
+  /** Nom affiché (colonne affichée de la référence, sinon l'adresse). */
+  nom: string;
+  prenom?: string;
+  nomFamille?: string;
+  /** Libellé de la colonne (« Coordonnateur·trices »). */
+  libelle: string;
+  /** Rôle proposé pour l'annuaire : libellé de la colonne au singulier. */
+  fonction: string;
+  /** Établissement de la personne (sa propre référence), sinon celui de la ligne. */
+  uai?: string;
+}
+
+/** Une colonne d'une ligne : texte lisible, et les établissements ou personnes qu'elle désigne. */
+export interface ValeurGrist {
+  libelle: string;
+  valeur: string;
+  etabs?: { uai: string; nom: string }[];
+  gens?: PersonneGrist[];
+}
+
 /** Une ligne de la table principale, mise en forme (textes lisibles, rien d'autre n'est gardé). */
 export interface FicheGrist {
   ligne: number;
   titre: string;
   etat?: string;
   appoint: { libelle: string; valeur: string }[];
-  personnes: { email: string; nom: string; libelle: string }[];
+  /** Personnes des colonnes « personnes » de l'application (annuaire, interlocuteurs, suggestions). */
+  personnes: PersonneGrist[];
   uai?: string;
+  /** Département et position de l'établissement de la ligne (annuaire d'Argos). */
+  departement?: string;
+  position?: { lat: number; lon: number };
   lien?: string;
   /** Toutes les colonnes montrées (hors « jamais »), dans l'ordre de Grist. */
-  champs: { libelle: string; valeur: string }[];
+  champs: ValeurGrist[];
   liees: { table: string; colonnes: string[]; lignes: string[][] }[];
 }
 
@@ -103,6 +130,16 @@ export interface CopieGrist {
   fiches: FicheGrist[];
   /** Libellé de la colonne d'état et ses valeurs, dans l'ordre de Grist. */
   etat?: { libelle: string; valeurs: string[] };
+  /** Ce qui n'a pas pu être lu (table refusée, colonne e-mail masquée par une règle d'accès…). */
+  avertissements?: string[];
+}
+
+/** Une ligne Grist qui désigne un établissement (fiche de l'établissement). */
+export interface LigneGristEtablissement {
+  appId: string;
+  appNom: string;
+  ligne: number;
+  titre: string;
 }
 
 /** Dossier d'Argos relié à une ligne. */
