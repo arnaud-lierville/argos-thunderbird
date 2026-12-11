@@ -139,6 +139,11 @@ export type Requete =
   | { type: "oublierJournalAssistant" }
   /** Pendant une attente longue (Albert) : garde l'arrière-plan éveillé (Thunderbird le suspend après ~30 s sans événement). */
   | { type: "garderEveille" }
+  /** Applications Grist (import en lecture seule) : Options ; aperçu, puis import des lignes cochées. */
+  | { type: "etatGrist" }
+  | { type: "reglerGrist"; actif?: boolean; cle?: string; adresse?: string; domaineId?: string; ouvrirDans?: import("./grist-commun").OuvertureGrist }
+  | { type: "lireGrist" }
+  | { type: "importerGrist"; choix: import("./grist-commun").ChoixImport }
   /** Toutes les tâches des dossiers ouverts (export .ics). */
   | { type: "toutesLesTaches" }
   /** Toast « Annuler » : défait l'action dont la réponse portait ce jeton (une fois, quelques minutes). */
@@ -173,6 +178,18 @@ export type Requete =
   | { type: "liensDuDossier"; dossierId: string }
   /** Mails récents (réception et envoyés) hors des conversations suivies. */
   | { type: "aClasser" }
+  /**
+   * Repartir d'une base neuve (Options → Sauvegarde) : copie automatique, puis tout est effacé sauf les
+   * établissements et les copies ; `garderReglages` : les préférences de cet ordinateur restent.
+   */
+  | { type: "repartirDeZero"; garderReglages: boolean }
+  /** Dossiers de Thunderbird (1.6) : arborescence, aperçu, import, associations gardées (Options). */
+  | { type: "arborescenceTb" }
+  /** `depuis` : AAAA-MM-JJ, ou vide pour tous les mails. */
+  | { type: "analyserDossiersTb"; cles: string[]; depuis: string }
+  | { type: "importerDossiersTb"; choix: import("./dossiers-thunderbird").ChoixTb[]; depuis: string }
+  | { type: "listerCorrespondancesTb" }
+  | { type: "modifierCorrespondanceTb"; id: string; pause?: boolean; supprimer?: boolean }
   /** Rattache les conversations de ces mails à un dossier (« À classer »). */
   | { type: "classer"; headerMessageIds: string[]; dossierId: string; etat: EtatRattachement; proposees?: string[] }
   /** Suggestions d'« À classer » par sorte, sur les 90 derniers jours (Options → Règles). */
@@ -549,6 +566,8 @@ export interface MailAClasser {
   deMoi: boolean;
   /** Compte Thunderbird du mail (id), s'il est connu. */
   compte?: string;
+  /** Reçu et pas encore lu dans Thunderbird. */
+  nonLu?: boolean;
 }
 
 /** Dossier proposé pour un fil de « À classer », avec la raison en clair. */
@@ -607,6 +626,8 @@ export interface VueAClasser {
     propositions: (PropositionDeRegle & { nom: string })[];
     promotions: { regleId: string; nom: string; dossierId: string; acceptee: number }[];
   };
+  /** Dossiers Thunderbird associés (0 : l'encart « Reprendre vos dossiers Thunderbird » s'affiche). */
+  associationsTb: number;
 }
 
 /** Résultat d'un classement : nombre de conversations rattachées, mails en erreur. */
@@ -715,7 +736,9 @@ export type Avis =
   /** À l'onglet : une règle pré-remplie attend d'être ouverte (« Toujours classer ainsi… » de la popup). */
   | { type: "avis:regleDemandee" }
   /** Tâche créée ailleurs que dans l'onglet (bandeau) : relire les dossiers. */
-  | { type: "avis:tachesModifiees" };
+  | { type: "avis:tachesModifiees" }
+  /** Import depuis les dossiers Thunderbird : avancement (mails lus ou rattachés). */
+  | ({ type: "avis:progressionTb" } & import("./dossiers-thunderbird").ProgressionTb);
 
 /** Envoie une requête au script d'arrière-plan. */
 export function envoyer<T = unknown>(req: Requete): Promise<T> {

@@ -39,9 +39,11 @@ import {
 } from "./messages";
 import { toast } from "./toast";
 import { afficherStatistiques } from "./vue-statistiques";
+import { afficherDossiersTb } from "./vue-dossiers-thunderbird";
 import { verifierModeBase } from "./mode-base-page";
 import { messageErreur } from "./retours";
 import { assistantPour, ouvrirRapport, remplirRapports } from "./vue-assistant";
+import { estAdresseGrist } from "./grist-commun";
 import { definirActionsTaches, listeTachesAujourdhui, remplirTachesFiche } from "./vue-taches";
 import { afficherVueAgenda, blocAgendaAujourdhui, definirActionsRendezVous, encartRendezVousSupprimes, remplirRendezVousFiche } from "./vue-agenda";
 import journalArgos from "../CHANGELOG.md?raw";
@@ -117,6 +119,8 @@ const NOUVEAUTES = "nouveautes";
 const AGENDA = "agenda";
 /** Vue « Statistiques » (ouverte depuis Options → Stockage). */
 const STATISTIQUES = "statistiques";
+/** Vue « Depuis Thunderbird » : rattacher les fils des dossiers de rangement de Thunderbird (1.6). */
+const DOSSIERS_TB = "dossiersTb";
 let agendas: AgendaAffiche[] = [];
 let etablissements: Etablissement[] = [];
 let etablissementsMajLe: string | null = null;
@@ -1126,7 +1130,7 @@ function noteDeSaisie(c: ChampPropre, saisie: SaisieChamp): HTMLElement | null {
       else note.textContent = v.includes("@") ? "Adresse hors annuaire" : "Non reconnu : choisissez dans la liste ou tapez une adresse";
     } else {
       const url = lienOuvrable(v);
-      if (url) bouton("Ouvrir dans le navigateur", () => void messenger.windows.openDefaultBrowser(url));
+      if (url) bouton(estAdresseGrist(url) ? libelleOuvrirGrist() : "Ouvrir dans le navigateur", () => void envoyer({ type: "ouvrirDansNavigateur", url }).catch(erreur));
       else note.textContent = "Adresse web invalide (https://…)";
     }
   };
@@ -1212,6 +1216,34 @@ function barreFiltreEtat(): HTMLElement {
   return groupe;
 }
 
+/** Où s'ouvre Grist (réglage d'Options → Applications Grist), lu au chargement de l'onglet. */
+let ouvrirGristDans: "thunderbird" | "navigateur" = "thunderbird";
+
+// Réglage changé dans Options (vue-grist.ts) : les prochaines fiches prennent le bon libellé.
+document.addEventListener("argos-grist-ouverture", (e) => {
+  ouvrirGristDans = (e as CustomEvent<"thunderbird" | "navigateur">).detail;
+});
+
+function libelleOuvrirGrist(): string {
+  return ouvrirGristDans === "thunderbird" ? "Ouvrir l'application Grist dans un onglet" : "Ouvrir l'application Grist dans le navigateur";
+}
+
+/** Domaines repliés ou dépliés à la main dans l'arbre (id → replié) ; sans choix : replié au-delà du seuil. */
+const CLE_DOMAINES_REPLIES = "argos.domainesReplies";
+const SEUIL_REPLI = 10;
+
+function domainesReplies(): Record<string, boolean> {
+  try {
+    return JSON.parse(localStorage.getItem(CLE_DOMAINES_REPLIES) ?? "{}") as Record<string, boolean>;
+  } catch {
+    return {};
+  }
+}
+
+function retenirRepli(domaineId: string, replie: boolean): void {
+  localStorage.setItem(CLE_DOMAINES_REPLIES, JSON.stringify({ ...domainesReplies(), [domaineId]: replie }));
+}
+
 function afficherArbre(): void {
   if (selection === OPTIONS) return; // le sommaire des options est dessiné par la vue elle-même
   const t = q.value.trim().toLowerCase();
@@ -1278,25 +1310,60 @@ function afficherArbre(): void {
     plus.title = `Nouveau dossier dans ${dom.nom}`;
     plus.setAttribute("aria-label", `Nouveau dossier dans ${dom.nom}`);
     plus.addEventListener("click", () => ouvrirNouveau({ domaineId: dom.id, nom: "" }));
-    ligne.append(titre, plus);
+
+    const visibles = donnees.dossiers
+      .filter((x) => x.domaineId === dom.id)
+      .sort((a, b) => a.nom.localeCompare(b.nom, "fr"))
+      .filter((d) => {
+        if (d.id === dom.dossierGeneralId) return false; // présenté par le domaine lui-même
+        if (t && !d.nom.toLowerCase().includes(t)) return false;
+        if (d.etat === ARCHIVE && selection !== d.id) return false; // retrouvé par la recherche
+        // Filtre par état : sans effet pendant une recherche, ni sur le dossier ouvert.
+        if (!t && selection !== d.id) {
+          if (filtre === "actifs" && d.etat !== "actif") return false;
+          if (filtre === "ouverts" && d.etat === "clos") return false;
+        }
+        return true;
+      })
+      // Dossiers créés dans Argos d'abord, puis ceux importés de Grist (séparés par un trait).
+      .sort((a, b) => Number(!!a.source) - Number(!!b.source));
+    // Domaine replié : choix retenu, sinon replié au-delà de SEUIL_REPLI dossiers ; une recherche déplie tout.
+    const choixRepli = domainesReplies()[dom.id];
+    const replie = !t && (choixRepli ?? visibles.length > SEUIL_REPLI);
+    const fleche = avecIcone(el("button", "replier-domaine"), replie ? "droite" : "bas", 14);
+    fleche.type = "button";
+    fleche.setAttribute("aria-expanded", String(!replie));
+    fleche.setAttribute("aria-label", `${replie ? "Déplier" : "Replier"} ${dom.nom}`);
+    fleche.title = replie ? `Afficher les dossiers de ${dom.nom}` : `Masquer les dossiers de ${dom.nom}`;
+    fleche.disabled = !!t;
+    fleche.addEventListener("click", () => {
+      retenirRepli(dom.id, !replie);
+      afficherArbre();
+    });
+    if (replie) {
+      const n = el("span", "nombre-dossiers", String(visibles.length));
+      n.title = `${visibles.length} dossier${visibles.length > 1 ? "s" : ""}`;
+      titre.append(n);
+    }
+    ligne.append(fleche, titre, plus);
     items.push(ligne);
 
-    const dossiers = donnees.dossiers
-      .filter((x) => x.domaineId === dom.id)
-      .sort((a, b) => a.nom.localeCompare(b.nom, "fr"));
-    for (const d of dossiers) {
-      if (d.id === dom.dossierGeneralId) continue; // présenté par le domaine lui-même
-      if (t && !d.nom.toLowerCase().includes(t)) continue;
-      if (d.etat === ARCHIVE && selection !== d.id) continue; // retrouvé par la recherche
-      // Filtre par état : sans effet pendant une recherche, ni sur le dossier ouvert.
-      if (!t && selection !== d.id) {
-        if (filtre === "actifs" && d.etat !== "actif") continue;
-        if (filtre === "ouverts" && d.etat === "clos") continue;
+    let argosVus = false;
+    let separe = false;
+    for (const d of visibles) {
+      if (replie && selection !== d.id) continue; // replié : seul le dossier ouvert reste visible
+      if (!d.source) argosVus = true;
+      else if (argosVus && !separe) {
+        separe = true;
+        const sep = el("div", "separateur-arbre", "Importés de Grist");
+        sep.setAttribute("role", "separator");
+        items.push(sep);
       }
       // La classe « actif » désigne le nœud sélectionné : pas l'état « actif » du dossier.
       const cls = ["noeud", "dossier", d.etat === "actif" ? "" : d.etat, selection === d.id ? "actif" : ""].filter(Boolean).join(" ");
       const b = el("button", cls);
-      const nomDossierArbre = el("span", "", d.nom);
+      const nomDossierArbre = el("span", "nom-noeud", d.nom);
+      b.title = d.nom;
       if (selection === d.id) marquerCroquis(nomDossierArbre, "souligne", d.id);
       b.append(nomDossierArbre);
       if (d.etat !== "actif") b.append(el("span", "noeud-etat", { clos: "clos", veille: "en veille", archive: "archivé" }[d.etat]));
@@ -1353,6 +1420,7 @@ async function dessinerContenu(): Promise<void> {
       nouveautes: () => choisir(NOUVEAUTES),
       agendasChanges: (liste) => (agendas = liste),
       statistiques: () => choisir(STATISTIQUES),
+      dossiersTb: () => choisir(DOSSIERS_TB),
       donneesChangees: async () => {
         [donnees, contacts, comptes] = await Promise.all([
           envoyer<DomainesEtDossiers>({ type: "listerDomainesEtDossiers" }),
@@ -1370,6 +1438,16 @@ async function dessinerContenu(): Promise<void> {
   }
   if (selection === ETABLISSEMENTS) {
     afficherEtablissements();
+    return;
+  }
+  if (selection === DOSSIERS_TB) {
+    await afficherDossiersTb(contenu, {
+      donnees: () => donnees,
+      relire: relireDomaines,
+      apres: toutRedessiner,
+      ouvrirOptions: () => choisir(OPTIONS),
+      estAJour: () => monTour === tour,
+    });
     return;
   }
   if (selection === STATISTIQUES) {
@@ -1543,33 +1621,6 @@ function afficherDomaine(domaineId: string, resume: ResumeDossier[], aAttribuer:
       b.aTraiter - a.aTraiter ||
       a.dossier.nom.localeCompare(b.dossier.nom, "fr"),
   );
-  let tableau: HTMLElement;
-  if (!lignesTriees.length) {
-    tableau = el("p", "vide", "Aucun dossier dans ce domaine. Créez-en un avec « + Nouveau dossier ».");
-  } else {
-    const table = el("table", "resume");
-    const tete = el("tr");
-    for (const t of ["Dossier", "État", "À traiter", "En attente", "Conversations"]) tete.append(el("th", "", t));
-    table.append(el("thead"), el("tbody"));
-    table.tHead!.append(tete);
-    for (const r of lignesTriees) {
-      const tr = el("tr", r.dossier.etat);
-      const nom = el("button", "lien", r.dossier.nom);
-      nom.addEventListener("click", () => choisir(r.dossier.id));
-      const tdNom = el("td");
-      tdNom.append(nom);
-      const etat = ETATS_DOSSIER.find((e) => e.id === r.dossier.etat)?.label ?? r.dossier.etat;
-      tr.append(
-        tdNom,
-        el("td", "", etat),
-        celluleATraiter(r),
-        el("td", "nombre", String(r.enAttente)),
-        el("td", "nombre", String(r.total)),
-      );
-      table.tBodies[0].append(tr);
-    }
-    tableau = table;
-  }
 
   // Carte des dossiers du domaine qui ont un champ « Établissement » renseigné.
   const champsEtab = dom.champs.filter((c) => c.type === "etablissement" && !c.masque);
@@ -1583,29 +1634,190 @@ function afficherDomaine(domaineId: string, resume: ResumeDossier[], aAttribuer:
       }
     }
   }
-  const blocCarte = el("div");
-  if (pointsDossiers.length) {
-    blocCarte.append(el("h2", "", `Carte des dossiers (${pointsDossiers.length})`));
-    const zone = el("div", "carte");
-    blocCarte.append(zone);
-    void monterCarte(zone, pointsDossiers, { regrouper: true, surClic: (id) => choisir(id) });
-  }
+  // Dossiers : Tuiles (par défaut) | Tableau | Carte, filtrés par état et par origine (Grist / Argos).
+  const zoneDossiers = el("div", "dossiers-domaine");
+  const avecGrist = lignesTriees.some((r) => r.dossier.source);
+  const dessinerDossiers = () => {
+    let vue = localStorage.getItem(CLE_VUE_DOMAINE) ?? "tuiles";
+    if (vue === "carte" && !pointsDossiers.length) vue = "tuiles";
+    const etat = localStorage.getItem(CLE_ETAT_DOMAINE) ?? "tous";
+    const origine = avecGrist ? (localStorage.getItem(CLE_ORIGINE_DOMAINE) ?? "tous") : "tous";
+    const garder = (r: ResumeDossier) =>
+      (etat === "tous" || (etat === "actifs" ? r.dossier.etat === "actif" : r.dossier.etat !== "clos")) &&
+      (origine === "tous" || (origine === "grist") === !!r.dossier.source);
+    const lignes = lignesTriees.filter(garder);
 
+    const segments = (cle: string, actuel: string, choix: [string, string, NomIcone?][], aide: string) => {
+      const g = el("div", "segments");
+      g.setAttribute("role", "group");
+      g.setAttribute("aria-label", aide);
+      for (const [id, libelle, ic] of choix) {
+        const b = el("button", id === actuel ? "segment actif" : "segment", libelle);
+        if (ic) b.prepend(icone(ic, 14));
+        b.type = "button";
+        b.setAttribute("aria-pressed", String(id === actuel));
+        b.addEventListener("click", () => {
+          localStorage.setItem(cle, id);
+          dessinerDossiers();
+        });
+        g.append(b);
+      }
+      return g;
+    };
+    const barre = el("div", "barre-dossiers");
+    barre.append(
+      segments(CLE_ETAT_DOMAINE, etat, [["actifs", "Actifs"], ["ouverts", "+ en veille"], ["tous", "Tous"]], "Dossiers affichés selon leur état"),
+      ...(avecGrist ? [segments(CLE_ORIGINE_DOMAINE, origine, [["tous", "Toutes origines"], ["grist", "Grist"], ["argos", "Argos"]], "Origine des dossiers")] : []),
+      segments(
+        CLE_VUE_DOMAINE,
+        vue,
+        [["tuiles", "Tuiles", "tuiles"], ["tableau", "Tableau", "liste"], ...(pointsDossiers.length ? ([["carte", "Carte", "batiment"]] as [string, string, NomIcone][]) : [])],
+        "Affichage des dossiers",
+      ),
+    );
+    let corps: HTMLElement;
+    if (!lignesTriees.length) corps = el("p", "vide", "Aucun dossier dans ce domaine. Créez-en un avec « + Nouveau dossier ».");
+    else if (!lignes.length) corps = el("p", "vide", "Aucun dossier avec ces filtres.");
+    else if (vue === "tableau") corps = tableauDossiers(lignes);
+    else if (vue === "carte") {
+      corps = el("div", "carte");
+      const ids = new Set(lignes.map((r) => r.dossier.id));
+      void monterCarte(corps, pointsDossiers.filter((x) => ids.has(x.id)), { regrouper: true, surClic: (id) => choisir(id) });
+    } else {
+      corps = el("div", "tuiles-fiche tuiles-dossiers");
+      for (const r of lignes) corps.append(tuileDossier(r, dom));
+    }
+    zoneDossiers.replaceChildren(...(lignesTriees.length ? [barre] : []), corps);
+    if (zoneDossiers.isConnected) poserCroquis(contenu);
+  };
+
+  dessinerDossiers();
   contenu.replaceChildren(
     entete,
     ...(resume.length || aAttribuer.length ? [] : [pourCommencer()]),
     el("h2", "", "Description"),
     zoneDescription,
-    blocCarte,
     el("h2", "", `À attribuer à un dossier (${aAttribuer.length})`),
     listeConversations(aAttribuer, {
       dossier: false,
       vide: "Aucune conversation en attente d'attribution.",
     }),
     titreAvecAction(`Dossiers (${lignesTriees.length})`, "+ Nouveau dossier", () => ouvrirNouveau({ domaineId: dom.id, nom: "" })),
-    tableau,
+    zoneDossiers,
     ...(archives.length ? [blocArchives(archives.map((r) => r.dossier))] : []),
   );
+}
+
+/** Page du domaine : affichage des dossiers (tuiles, tableau, carte) et filtres, gardés pour tous les domaines. */
+const CLE_VUE_DOMAINE = "argos.vueDomaine";
+const CLE_ETAT_DOMAINE = "argos.etatDomaine";
+const CLE_ORIGINE_DOMAINE = "argos.origineDomaine";
+
+/** Tableau des dossiers d'un domaine (affichage « Tableau »). */
+function tableauDossiers(lignes: ResumeDossier[]): HTMLElement {
+  const table = el("table", "resume");
+  const tete = el("tr");
+  for (const t of ["Dossier", "État", "À traiter", "En attente", "Conversations"]) tete.append(el("th", "", t));
+  table.append(el("thead"), el("tbody"));
+  table.tHead!.append(tete);
+  for (const r of lignes) {
+    const tr = el("tr", r.dossier.etat);
+    const nom = el("button", "lien", r.dossier.nom);
+    nom.addEventListener("click", () => choisir(r.dossier.id));
+    const tdNom = el("td");
+    tdNom.append(nom);
+    const etat = ETATS_DOSSIER.find((e) => e.id === r.dossier.etat)?.label ?? r.dossier.etat;
+    tr.append(tdNom, el("td", "", etat), celluleATraiter(r), el("td", "nombre", String(r.enAttente)), el("td", "nombre", String(r.total)));
+    table.tBodies[0].append(tr);
+  }
+  return table;
+}
+
+/** Nom lisible d'une adresse (fiche de l'annuaire, sinon l'adresse). */
+function nomPersonne(email: string): string {
+  const c = contacts.find((x) => x.email === email.toLowerCase());
+  return (c && (`${c.prenom} ${c.nom}`.trim() || c.nomAffiche)) || email;
+}
+
+/** Valeur courte d'un champ pour une tuile (vide : rien à montrer ; certains types ne s'y prêtent pas). */
+function valeurCourte(c: ChampPropre, v: string): string {
+  if (!v) return "";
+  switch (c.type) {
+    case "personne":
+      return nomPersonne(v);
+    case "personnes":
+      try {
+        return (JSON.parse(v) as { email: string }[]).map((p) => nomPersonne(p.email)).join(", ");
+      } catch {
+        return "";
+      }
+    case "choix_multiple":
+      return v.split("\n").filter(Boolean).join(", ");
+    case "date":
+      return jourCourt(v);
+    case "texte":
+    case "choix":
+      return v;
+    default:
+      // Établissement (sa ligne à part), texte long, lien, oui / non : pas sur la tuile.
+      return "";
+  }
+}
+
+/**
+ * Tuile d'un dossier (page du domaine) : nom et état, établissement, deux champs remplis choisis
+ * d'office (ordre du domaine, hors échéances), ce qui attend, marque « Grist » si importé.
+ */
+function tuileDossier(r: ResumeDossier, dom: Domaine): HTMLElement {
+  const d = r.dossier;
+  const visibles = dom.champs.filter((c) => !c.masque && !d.champsMasques?.includes(c.id));
+  const b = el("button", `tuile-fiche tuile-dossier etat-${d.etat}`);
+  b.type = "button";
+  b.addEventListener("click", () => choisir(d.id));
+
+  const tete = el("span", "tuile-titre");
+  tete.append(el("span", "tuile-nom", d.nom));
+  const etat = ETATS_DOSSIER.find((e) => e.id === d.etat)?.label ?? d.etat;
+  tete.append(el("span", `pastille-etat ${d.etat}`, etat));
+  if (d.source) {
+    const g = el("span", "marque-grist", "Grist");
+    g.title = `Importé de Grist (table ${d.source.table}, ligne ${d.source.ligne}) : un nouvel import le met à jour`;
+    tete.append(g);
+  }
+  b.append(tete);
+
+  const champEtab = visibles.find((c) => c.type === "etablissement" && d.valeurs[c.id]);
+  const e = champEtab ? etabParUai.get(d.valeurs[champEtab.id]) : undefined;
+  if (champEtab) b.append(el("span", "tuile-resume", e ? `${e.nom}, ${e.commune}` : d.valeurs[champEtab.id]));
+
+  const cles = visibles
+    .filter((c) => !(c.type === "date" && c.echeance))
+    .map((c) => ({ c, v: valeurCourte(c, d.valeurs[c.id] ?? "") }))
+    .filter((x) => x.v)
+    .slice(0, 2);
+  if (cles.length) {
+    const l = el("span", "tuile-resume", cles.map((x) => x.v).join(" · "));
+    l.title = cles.map((x) => `${x.c.label} : ${x.v}`).join("\n");
+    b.append(l);
+  }
+
+  // Ce qui attend : conversations, prochaine échéance (champ échéance ou tâche à faire).
+  const jour = aujourdhuiAAAAMMJJ();
+  const echeances = [
+    ...visibles.filter((c) => c.type === "date" && c.echeance).map((c) => d.valeurs[c.id] ?? ""),
+    ...(d.taches ?? []).filter((t) => !t.faiteLe).map((t) => t.echeance ?? ""),
+  ].filter(Boolean).sort();
+  const prochaine = echeances.find((x) => x >= jour) ?? echeances.at(-1);
+  const enRetard = echeances.some((x) => x <= jour);
+  const parts = [
+    r.aTraiter ? `${r.aTraiter} à traiter` : "",
+    r.enAttente ? `${r.enAttente} en attente` : "",
+    prochaine ? `éch. ${jourCourt(prochaine)}` : "",
+  ].filter(Boolean);
+  const activite = el("span", "tuile-resume tuile-activite", parts.length ? parts.join(" · ") : r.total ? "Rien à traiter" : "Aucune conversation");
+  b.append(activite);
+  b.classList.toggle("alerte", r.aTraiter > 0 || enRetard);
+  return b;
 }
 
 /** Page du domaine : dossiers archivés, repliés, avec « Désarchiver ». */
@@ -1702,6 +1914,15 @@ function afficherFiche(d: Dossier, convs: LigneConversation[]): void {
       dessinerRapports();
     });
   rapport.addEventListener("click", nouveauRapport);
+  // Dossier importé de Grist : « Ouvrir l'application Grist… » (adresse du document, gardée dans un champ lien).
+  const adresseGrist = d.source
+    ? dom?.champs.filter((c) => c.type === "lien").map((c) => d.valeurs[c.id] ?? "").find(estAdresseGrist)
+    : undefined;
+  const ouvrirGrist = el("button", "secondaire petit", libelleOuvrirGrist());
+  ouvrirGrist.prepend(icone("tableur", 14));
+  ouvrirGrist.title = "Ouvre le document Grist d'où vient ce dossier";
+  ouvrirGrist.hidden = !adresseGrist;
+  if (adresseGrist) ouvrirGrist.addEventListener("click", () => void envoyer({ type: "ouvrirDansNavigateur", url: adresseGrist }).catch(erreur));
   // Grille des tuiles (affichage « tuiles ») : créée plus bas, mise à jour quand une section change.
   let grille: { element: HTMLElement; maj: () => void } | null = null;
   // Section « Rapports » : visible s'il y en a, ou si l'assistant sert pour ce domaine.
@@ -1736,7 +1957,7 @@ function afficherFiche(d: Dossier, convs: LigneConversation[]): void {
     assistantDispo = ok;
     dessinerRapports();
   });
-  ligneTitre.append(titreRenommable(d), etats, rapport, supprimer, el("span", "statut", ""));
+  ligneTitre.append(titreRenommable(d), etats, ouvrirGrist, rapport, supprimer, el("span", "statut", ""));
   (ligneTitre.lastChild as HTMLElement).id = "statut";
   (ligneTitre.lastChild as HTMLElement).setAttribute("aria-live", "polite");
   entete.append(sur, ligneTitre);
@@ -3221,6 +3442,7 @@ function libelleSelection(id: string): string {
   if (id === NOUVEAUTES) return "Quoi de neuf";
   if (id === AGENDA) return "Agenda";
   if (id === STATISTIQUES) return "Statistiques";
+  if (id === DOSSIERS_TB) return "Depuis Thunderbird";
   if (id.startsWith(DOMAINE)) return donnees.domaines.find((d) => DOMAINE + d.id === id)?.nom ?? "Domaine";
   if (id.startsWith(CONTACT)) {
     const c = contacts.find((x) => x.email === id.slice(CONTACT.length));
@@ -3270,6 +3492,7 @@ async function charger(): Promise<void> {
   definirEtablissements(liste);
   majListePersonnes();
   agendas = (await envoyer<AgendaAffiche[] | null>({ type: "listerAgendas" }).catch(() => null)) ?? [];
+  ouvrirGristDans = (await envoyer<{ ouvrirDans?: "thunderbird" | "navigateur" }>({ type: "etatGrist" }).catch(() => null))?.ouvrirDans ?? "thunderbird";
   // Installation neuve (aucun domaine) : l'accueil à la place de la vue Aujourd'hui.
   if (!donnees.domaines.length && selection === "aujourdhui") selection = ACCUEIL;
   afficherArbre();
@@ -3917,6 +4140,14 @@ function ligneAClasser(g: GroupeAClasser): HTMLElement {
   basculer(depliesAClasser.has(g.cle));
   haut.append(deplier);
 
+  const nonLus = g.mails.filter((m) => m.nonLu).length;
+  if (nonLus) {
+    li.classList.add("non-lu");
+    const point = el("span", "point-non-lu");
+    point.title = nonLus === 1 ? "1 mail non lu" : `${nonLus} mails non lus`;
+    point.setAttribute("aria-label", point.title);
+    haut.append(point);
+  }
   const sujet = el("button", "conv-sujet", g.sujet || "(sans objet)");
   sujet.title = "Ouvrir le dernier mail du fil dans Thunderbird";
   sujet.addEventListener("click", async () => {
@@ -4242,6 +4473,47 @@ function repliAClasser(cle: string): HTMLDetailsElement {
   return d;
 }
 
+/** « Plus tard » sur l'encart « Reprendre vos dossiers Thunderbird » d'« À classer ». */
+const CLE_ENCART_DOSSIERS_TB = "argos.encartDossiersTb";
+
+/**
+ * « À classer » : tant qu'aucun dossier Thunderbird n'est associé (et sans « Plus tard »), un encart
+ * en tête ; ensuite, un lien discret.
+ */
+function lienDossiersTb(vue: VueAClasser): HTMLElement {
+  if (!vue.associationsTb && localStorage.getItem(CLE_ENCART_DOSSIERS_TB) !== "plusTard") {
+    const zone = el("div", "encart-dossiers-tb");
+    zone.append(icone("boite", 22));
+    const texte = el("div", "encart-dossiers-tb-texte");
+    texte.append(
+      el("strong", "", "Vous rangez déjà vos mails dans des dossiers Thunderbird ?"),
+      el("span", "", "Argos peut les reprendre : chaque dossier Thunderbird rejoint un dossier d'Argos, puis les mails que vous y rangez suivent."),
+    );
+    const go = el("button", "primaire", "Reprendre vos dossiers");
+    go.type = "button";
+    go.addEventListener("click", () => choisir(DOSSIERS_TB));
+    const plusTard = el("button", "secondaire", "Plus tard");
+    plusTard.type = "button";
+    plusTard.title = "L'encart ne reviendra pas ; le lien reste ici, et dans Options → Dossiers Thunderbird";
+    plusTard.addEventListener("click", () => {
+      localStorage.setItem(CLE_ENCART_DOSSIERS_TB, "plusTard");
+      afficherAClasser();
+    });
+    const boutons = el("div", "encart-dossiers-tb-boutons");
+    boutons.append(go, plusTard);
+    zone.append(texte, boutons);
+    return zone;
+  }
+  const p = el("p", "lien-dossiers-tb");
+  const b = el("button", "lien");
+  b.type = "button";
+  b.append(icone("boite", 14), document.createTextNode(" Reprendre des dossiers Thunderbird…"));
+  b.title = "Les mails déjà rangés dans vos dossiers Thunderbird rejoignent des dossiers d'Argos, en une fois, puis au fil de l'eau";
+  b.addEventListener("click", () => choisir(DOSSIERS_TB));
+  p.append(b);
+  return p;
+}
+
 function afficherAClasser(): void {
   const vue = vueAClasser;
   if (!vue) return;
@@ -4262,6 +4534,7 @@ function afficherAClasser(): void {
         "Classer rattache le fil entier ; Écarter le retire de cette liste. Les mails ne sont jamais modifiés.",
     ),
     ligneDebutAClasser(vue),
+    lienDossiersTb(vue),
     ...barreComptes(() => afficherAClasser()),
   ];
   const avis = el("p", "message", avisAClasser);
@@ -4304,7 +4577,8 @@ function afficherAClasser(): void {
     });
     const barre = el("div", "barre-a-classer");
     const libelle = el("label", "tout-cocher");
-    libelle.append(tout, document.createTextNode(` ${fils.length} fil${fils.length > 1 ? "s" : ""}`));
+    const nonLus = fils.filter((g) => g.mails.some((m) => m.nonLu)).length;
+    libelle.append(tout, document.createTextNode(` ${fils.length} fil${fils.length > 1 ? "s" : ""}${nonLus ? `, dont ${nonLus} non lu${nonLus > 1 ? "s" : ""}` : ""}`));
     barre.append(libelle, barreAClasser.classer, barreAClasser.ecarter, el("span", "aide", "Clavier : ↑↓ · Entrée = dossier proposé · C = Classer… · E = Écarter"));
     const liste = listeAClasser(fils);
     elements.push(barre, liste);

@@ -109,6 +109,24 @@ import { conversationDesParents, etatApresDetachement, parentsProches } from "./
 import { MOTIF_ADRESSE_AGENDA, ORIGINE_GOOGLE_AGENDA, lireAgenda, type EvenementAgenda } from "./agenda";
 import { trierTaches } from "./taches";
 import { completer, modelesAlbert, type MessageAssistant } from "./assistant";
+import { CHAMPS_LABOMATH, lireTableGrist, planLabomath, trouverChamp, type PlanLabomath } from "./grist";
+import { ORIGINE_GRIST, estAdresseGrist, idDocumentGrist, type OuvertureGrist, type ApercuGrist, type BilanImportGrist, type ChoixImport, type EtatGrist } from "./grist-commun";
+import {
+  cleDossierTb,
+  etatImport,
+  proposerCible,
+  type AnalyseTb,
+  type BilanImportTb,
+  type ChoixTb,
+  type CompteTb,
+  type ContexteProposition,
+  type CorrespondanceAffichee,
+  type CorrespondanceTb,
+  type DossierTb,
+  type LigneAnalyseTb,
+  type NoeudTb,
+  type ProgressionTb,
+} from "./dossiers-thunderbird";
 import { ORIGINE_ALBERT, type EnvoiAssistant, type EnvoiPrepare, type EtatAssistant, type ModeleAssistant, type ReponseAssistant } from "./assistant-commun";
 
 // Nom d'espace : lettres, chiffres et « _ » uniquement (sinon spaces.create échoue).
@@ -484,7 +502,9 @@ interface EnteteMail {
   id: number;
   headerMessageId: string;
   /** Dossier du mail (présent avec la permission accountsRead). */
-  folder?: { accountId?: string; specialUse?: string[] };
+  folder?: { accountId?: string; path?: string; specialUse?: string[] };
+  /** Lu dans Thunderbird. */
+  read?: boolean;
   author: string;
   date: string | number;
   subject: string;
@@ -580,6 +600,10 @@ interface SuitesAnnulation {
   classementsDepuis?: string;
   /** Mails détachés à classer : à remettre tels quels (valeur) ou à retirer (null). */
   detachesAClasser?: Record<string, DetachesAClasser[string] | null>;
+  /** Dossiers créés par l'action : supprimés s'ils sont restés vides. */
+  dossiersCrees?: string[];
+  /** Associations des dossiers Thunderbird à remettre telles quelles. */
+  correspondancesTb?: CorrespondanceTb[];
 }
 
 const DUREE_ANNULATION_MS = 5 * 60 * 1000;
@@ -628,6 +652,12 @@ function annulable(avant: Photo, apres: Photo, suites: SuitesAnnulation = {}): s
           else delete d[id];
         }
         await ecrireDetachesAClasser(d);
+      }
+      if (suites.correspondancesTb) await ecrireCorrespondancesTb(suites.correspondancesTb);
+      for (const id of suites.dossiersCrees ?? []) {
+        const d = await get("dossiers", id);
+        if (!d || (await getByIndex("rattachements", "dossierId", id)).length || d.notes || d.taches?.length) continue;
+        await remove("dossiers", id);
       }
       annoncerMailsArrives();
       rafraichirBandeaux();
@@ -978,11 +1008,24 @@ messenger.messages.onNewMailReceived.addListener(async (_folder: unknown, liste:
   const moi = await adressesUtilisateur();
   await pourChaqueMessage<EnteteMail>(liste, async (m) => {
     // Un mail de soi-même arrivé en réception (copie, liste de diffusion) compte comme un envoi.
-    if (await suivreMail(m.id, moi.has(adresseDe(m.author)))) return;
+    if (await suivreMail(m.id, moi.has(adresseDe(m.author)))) {
+      // Arrivé dans un dossier Thunderbird associé : aussi dans son dossier d'Argos.
+      await suivreDossierTb(m);
+      return;
+    }
+    if (await suivreDossierTb(m)) return;
     // Pas d'une conversation suivie : une règle « classer » peut le rattacher.
     await appliquerRegles(m);
   });
   annoncerMailsArrives();
+});
+
+// Un mail lu ou remis non lu dans Thunderbird : « À classer » met en avant les non lus.
+let minuteurLu: ReturnType<typeof setTimeout> | undefined;
+messenger.messages.onUpdated.addListener((_m: unknown, change: { read?: boolean }) => {
+  if (change?.read === undefined) return;
+  clearTimeout(minuteurLu);
+  minuteurLu = setTimeout(annoncerMailsArrives, 2000);
 });
 
 /** Prévient l'onglet « Mes dossiers » (s'il est ouvert) que des mails sont arrivés ou partis. */
@@ -2078,6 +2121,8 @@ async function calculerAClasser(): Promise<VueAClasser> {
   const debutEffectif = parDebut && parDebut > parJours ? debut : "";
   const depuis = debutEffectif ? parDebut! : parJours;
   const moi = await adressesUtilisateur();
+  // Mails rangés dans un dossier Thunderbird associé pendant que Thunderbird était fermé.
+  await rattraperDossiersTb().catch((e) => console.warn("Argos : rattrapage des dossiers Thunderbird", e));
   const ecartes = await lireEcartes();
   const convs = new Map((await getAll("conversations")).map((c) => [c.id, c]));
   // Conversations suivies : rattachées à au moins un dossier non archivé.
@@ -2181,6 +2226,7 @@ async function calculerAClasser(): Promise<VueAClasser> {
       date: new Date(m.date).toISOString(),
       sujet: m.subject,
       deMoi: deMoi(m),
+      ...(m.read === false && !deMoi(m) ? { nonLu: true } : {}),
       ...(cles.has(m.folder?.accountId ?? "") ? { compte: cles.get(m.folder?.accountId ?? "") } : {}),
     }));
     // Pourquoi un mail est une diffusion (undefined : c'est un mail ordinaire).
@@ -2231,7 +2277,8 @@ async function calculerAClasser(): Promise<VueAClasser> {
     console.warn("Argos : propositions de règles", e);
     return { propositions: [], promotions: [] };
   });
-  return { groupes, jours, debut, debutEffectif, seuilDiffusion, apprentissage };
+  const associationsTb = (await lireCorrespondancesTb()).length;
+  return { groupes, jours, debut, debutEffectif, seuilDiffusion, apprentissage, associationsTb };
 }
 
 /**
@@ -2343,6 +2390,554 @@ async function classer(headerMessageIds: string[], dossierId: string, etat: Ratt
   const annulation = annulable(avant, await photographier(avant.keys()), { classementsDepuis: debut, detachesAClasser: detaches });
   return { conversations: conversations.size, erreurs, annulation };
 }
+
+// ---------------------------------------------------------------------------
+// Dossiers de Thunderbird (1.6) : le rangement fait dans Thunderbird (à la main ou par des filtres)
+// est jugé fiable. Une association « dossier Thunderbird → dossier d'Argos » (réglage
+// `correspondancesTb`, dans les sauvegardes : clé du compte + chemin, jamais l'id Thunderbird) :
+// - à l'import (vue « Depuis Thunderbird ») : les fils du dossier depuis une date y sont rattachés ;
+// - ensuite : un mail qui y arrive (filtre, déplacement à la main) y est rattaché ; au calcul
+//   d'« À classer », les mails rangés pendant que Thunderbird était fermé sont rattrapés.
+// Rien n'est écrit dans Thunderbird. Calculs purs dans dossiers-thunderbird.ts.
+// ---------------------------------------------------------------------------
+
+const CLE_CORRESPONDANCES_TB = "correspondancesTb";
+/** Rattrapage : mails datés jusqu'à ce délai avant le dernier passage (la date d'un mail est celle de l'envoi). */
+const MARGE_RATTRAPAGE_TB_MS = 3 * JOUR_MS;
+/** Dossiers jamais proposés (ni leurs sous-dossiers) : ce ne sont pas des rangements par sujet. */
+const USAGES_EXCLUS_TB = ["trash", "junk", "drafts", "templates", "outbox", "sent", "archives"];
+
+interface DossierTbConnu extends DossierTb {
+  id: string;
+}
+
+interface DossierThunderbird {
+  id: string;
+  name: string;
+  path: string;
+  accountId?: string;
+  specialUse?: string[];
+  isVirtual?: boolean;
+  isTag?: boolean;
+  isUnified?: boolean;
+  subFolders?: DossierThunderbird[];
+}
+
+/** Import en cours : le rattrapage attend (il toucherait les mêmes conversations). */
+let importTbEnCours = false;
+
+async function lireCorrespondancesTb(): Promise<CorrespondanceTb[]> {
+  const v = await reglage(CLE_CORRESPONDANCES_TB);
+  return Array.isArray(v) ? (v as CorrespondanceTb[]) : [];
+}
+
+async function ecrireCorrespondancesTb(l: CorrespondanceTb[]): Promise<void> {
+  await put("reglages", { cle: CLE_CORRESPONDANCES_TB, valeur: l });
+}
+
+/** Comptes qui ont des dossiers de mails, dossiers locaux compris (clé « local » : son nom dépend de la langue). */
+async function comptesAvecDossiers(): Promise<{ c: CompteThunderbird & { rootFolder?: DossierThunderbird }; cle: string }[]> {
+  const liste: (CompteThunderbird & { rootFolder?: DossierThunderbird })[] = await messenger.accounts.list(false);
+  return liste
+    .filter((c) => !["rss", "nntp", "im"].includes(c.type))
+    .map((c) => ({ c, cle: c.type === "none" ? "local" : cleCompte(c) }));
+}
+
+/** Tous les dossiers choisissables, par clé `compte|chemin` ; et l'arborescence pour la page. */
+async function arborescenceTb(): Promise<{ index: Map<string, DossierTbConnu>; comptes: CompteTb[] }> {
+  const index = new Map<string, DossierTbConnu>();
+  const comptesTb: CompteTb[] = [];
+  const associes = new Map((await lireCorrespondancesTb()).map((x) => [cleDossierTb(x.compte, x.chemin), x.dossierId]));
+  for (const { c, cle } of await comptesAvecDossiers()) {
+    if (!c.rootFolder) continue;
+    let sous: DossierThunderbird[] = [];
+    try {
+      sous = await messenger.folders.getSubFolders(c.rootFolder.id, true);
+    } catch (e) {
+      console.warn("Argos : dossiers du compte", c.name, e);
+      continue;
+    }
+    const noeuds: NoeudTb[] = [];
+    const parcourir = (f: DossierThunderbird, profondeur: number, ancetres: string[]) => {
+      if (f.isVirtual || f.isTag || f.isUnified || f.specialUse?.some((u) => USAGES_EXCLUS_TB.includes(u))) return;
+      const choisissable = !f.specialUse?.includes("inbox");
+      const k = cleDossierTb(cle, f.path);
+      if (choisissable) index.set(k, { id: f.id, cle: k, compte: cle, chemin: f.path, nom: f.name, ancetres });
+      noeuds.push({ cle: k, nom: f.name, chemin: f.path, profondeur, choisissable, ...(associes.has(k) ? { associeA: associes.get(k) } : {}) });
+      for (const s of f.subFolders ?? []) parcourir(s, profondeur + 1, [...ancetres, f.name]);
+    };
+    for (const f of sous) parcourir(f, 0, []);
+    // Même sans dossier de rangement : le compte est montré (et filtrable), avec une explication.
+    comptesTb.push({ cle, nom: c.type === "none" ? "Dossiers locaux" : c.name, noeuds });
+  }
+  return { index, comptes: comptesTb };
+}
+
+/** Id Thunderbird d'un compte → sa clé (dossiers locaux compris). */
+async function clesComptesTb(): Promise<Map<string, string>> {
+  return new Map((await comptesAvecDossiers()).map(({ c, cle }) => [c.id, cle]));
+}
+
+function progressionTb(p: ProgressionTb): void {
+  void messenger.runtime.sendMessage({ type: "avis:progressionTb", ...p } satisfies Avis).catch(() => {});
+}
+
+/** Mails d'un dossier Thunderbird depuis une date, ou tous (sans les indésirables), du plus ancien au plus récent. */
+async function mailsDuDossierTb(folderId: string, depuis?: Date): Promise<EnteteRecent[]> {
+  const res = new Map<string, EnteteRecent>();
+  await pourChaqueMessage<EnteteRecent>(await messenger.messages.query({ folderId, ...(depuis ? { fromDate: depuis } : {}) }), async (m) => {
+    if (!m.junk && m.headerMessageId && !res.has(m.headerMessageId)) res.set(m.headerMessageId, m);
+  });
+  return [...res.values()].sort((a, b) => new Date(a.date).getTime() - new Date(b.date).getTime());
+}
+
+/** Regroupe des mails en fils (l'un cite l'autre, ou ils citent un même mail). En-têtes lus au passage. */
+async function filsDe(mails: EnteteRecent[], avancer: () => void): Promise<EnteteRecent[][]> {
+  const refs = new Map<string, string[]>();
+  for (let i = 0; i < mails.length; i += 10) {
+    await Promise.all(
+      mails.slice(i, i + 10).map(async (m) => {
+        refs.set(m.headerMessageId, await entetesDe(m).then((e) => e.refs, () => []));
+        avancer();
+      }),
+    );
+  }
+  const parent = new Map(mails.map((m) => [m.headerMessageId, m.headerMessageId]));
+  const racine = (x: string): string => {
+    let r = x;
+    while (parent.get(r) !== r) r = parent.get(r)!;
+    parent.set(x, r);
+    return r;
+  };
+  const porteur = new Map<string, string>();
+  for (const m of mails) porteur.set(m.headerMessageId, m.headerMessageId);
+  for (const m of mails) {
+    for (const ref of refs.get(m.headerMessageId) ?? []) {
+      const autre = porteur.get(ref);
+      if (autre) parent.set(racine(m.headerMessageId), racine(autre));
+      else porteur.set(ref, m.headerMessageId);
+    }
+  }
+  const fils = new Map<string, EnteteRecent[]>();
+  for (const m of mails) {
+    const r = racine(m.headerMessageId);
+    fils.set(r, [...(fils.get(r) ?? []), m]);
+  }
+  return [...fils.values()];
+}
+
+/** Contexte des propositions : domaines, dossiers proposables (avec leur établissement), établissements. */
+async function contexteTb(): Promise<Omit<ContexteProposition, "correspondance" | "suggestion">> {
+  const domaines = await getAll("domaines");
+  const generaux = new Set(domaines.map((d) => d.dossierGeneralId));
+  const champsEtab = new Map(domaines.map((d) => [d.id, d.champs.filter((c) => c.type === "etablissement").map((c) => c.id)]));
+  return {
+    domaines: domaines.map((d) => ({ id: d.id, nom: d.nom, dossierGeneralId: d.dossierGeneralId })),
+    dossiers: (await getAll("dossiers"))
+      .filter((d) => d.etat !== "archive" && !generaux.has(d.id))
+      .map((d) => ({ id: d.id, nom: d.nom, domaineId: d.domaineId, uai: (champsEtab.get(d.domaineId) ?? []).map((c) => d.valeurs[c]).filter(Boolean) })),
+    etablissements: (await getAll("etablissements")).filter((e) => !e.section),
+  };
+}
+
+/** « AAAA-MM-JJ » → date locale à 0 h ; vide : pas de limite (« Tout »). */
+const dateDepuisTb = (iso: string) => (iso ? new Date(`${iso}T00:00`) : undefined);
+
+/** Aperçu : pour chaque dossier Thunderbird choisi, ses mails, ses fils et le dossier d'Argos proposé. */
+async function analyserDossiersTb(cles: string[], depuisIso: string): Promise<AnalyseTb> {
+  const depuis = dateDepuisTb(depuisIso);
+  const { index } = await arborescenceTb();
+  const correspondances = new Map((await lireCorrespondancesTb()).map((x) => [cleDossierTb(x.compte, x.chemin), x.dossierId]));
+  const { seuilDiffusion, reglesIntegrees: integrees } = await lireReglages();
+  const moi = await adressesUtilisateur();
+  const convs = new Map((await getAll("conversations")).map((c) => [c.id, c]));
+  const archives = await dossiersArchives();
+  const suivies = new Set((await getAll("rattachements")).filter((r) => !archives.has(r.dossierId)).map((r) => r.conversationId));
+  const suiviParId = new Set<string>();
+  for (const c of convs.values()) if (suivies.has(c.id)) for (const id of c.messageIds) suiviParId.add(id);
+  const ctx = await contexteSuggestions(convs);
+  const base = await contexteTb();
+  const ecarteesSources = new Set((await lireSuggestionsEcartees()).filter((x) => x.source).map((x) => `${x.source}>${x.dossierId}`));
+
+  // D'abord la liste des mails de chaque dossier (rapide), pour annoncer le total.
+  const lus: { f: DossierTbConnu; mails: EnteteRecent[]; erreur?: string }[] = [];
+  for (const cle of cles) {
+    const f = index.get(cle);
+    if (!f) continue;
+    try {
+      lus.push({ f, mails: await mailsDuDossierTb(f.id, depuis) });
+    } catch (e) {
+      lus.push({ f, mails: [], erreur: e instanceof Error ? e.message : String(e) });
+    }
+  }
+  const total = lus.reduce((n, x) => n + x.mails.length, 0);
+  let fait = 0;
+  progressionTb({ etape: "analyse", fait, total });
+
+  const lignes: LigneAnalyseTb[] = [];
+  for (const { f, mails, erreur } of lus) {
+    const fils = await filsDe(mails, () => {
+      if (++fait % 20 === 0) progressionTb({ etape: "analyse", fait, total });
+    });
+    // Correspondants pondérés comme dans « À classer », sur tous les mails du dossier.
+    const correspondants = new Map<string, number>();
+    const compter = (brut: string, poids: number) => {
+      const a = analyserAdresse(brut);
+      if (!a || moi.has(a.email) || NE_PAS_REPONDRE.test(a.email) || ctx.contacts.get(a.email)?.ignore) return;
+      correspondants.set(a.email, (correspondants.get(a.email) ?? 0) + poids);
+    };
+    for (const m of mails) {
+      const deMoi = moi.has(adresseDe(m.author));
+      const destinataires = [...(m.recipients ?? []), ...(m.ccList ?? [])];
+      if (!deMoi) compter(m.author, 2);
+      if (destinataires.length <= seuilDiffusion && !entetesLus.get(m.headerMessageId)?.liste) for (const d of destinataires) compter(d, deMoi ? 2 : 1);
+    }
+    // Plafonné : un dossier de 300 mails ne doit pas rendre « sûre » la moindre personne.
+    for (const [k, v] of correspondants) correspondants.set(k, Math.min(v, 4));
+    const s = suggerer(correspondants, ctx, new Set([f.compte]), ecarteesSources, integrees)[0];
+    const proposition = proposerCible(f, {
+      ...base,
+      ...(correspondances.has(f.cle) ? { correspondance: correspondances.get(f.cle) } : {}),
+      ...(s && !base.domaines.some((d) => d.dossierGeneralId === s.dossierId) ? { suggestion: { dossierId: s.dossierId, force: s.force, raison: s.raison } } : {}),
+    });
+    const dernierDe = (fil: EnteteRecent[]) => new Date(fil[fil.length - 1].date).toISOString();
+    lignes.push({
+      dossier: { cle: f.cle, compte: f.compte, chemin: f.chemin, nom: f.nom, ancetres: f.ancetres },
+      mails: mails.length,
+      fils: fils.length,
+      dejaSuivis: fils.filter((fil) => fil.some((m) => suiviParId.has(m.headerMessageId))).length,
+      anciens: fils.filter((fil) => etatImport(dernierDe(fil), false) === "fait").length,
+      ...(mails.length ? { dernier: new Date(mails[mails.length - 1].date).toISOString() } : {}),
+      proposition,
+      ...(erreur ? { erreur } : {}),
+    });
+  }
+  progressionTb({ etape: "analyse", fait: total, total });
+  return { depuis: depuisIso, lignes };
+}
+
+/** Dossier d'Argos visé par un choix ; crée le dossier demandé (nom, domaine, établissement). */
+async function dossierDuChoix(cible: ChoixTb["cible"], crees: string[]): Promise<Dossier> {
+  if (cible.type === "dossier") {
+    const d = await get("dossiers", cible.dossierId);
+    if (!d) throw new Error("Dossier introuvable : relancez l'analyse.");
+    return d;
+  }
+  const dom = await get("domaines", cible.domaineId);
+  if (!dom) throw new Error("Domaine introuvable : relancez l'analyse.");
+  if (cible.type === "general") return assurerDossierGeneral(dom);
+  const nom = cible.nom.trim();
+  if (!nom) throw new Error("Un nouveau dossier doit avoir un nom.");
+  // Même nom dans le domaine (deux dossiers Thunderbird vers le même nouveau dossier) : le même.
+  const existant = (await getByIndex("dossiers", "domaineId", dom.id)).find((d) => d.nom === nom && d.etat !== "archive" && d.id !== dom.dossierGeneralId);
+  if (existant) return existant;
+  const champEtab = dom.champs.find((c) => c.type === "etablissement" && !c.masque);
+  const maintenant = new Date().toISOString();
+  const d: Dossier = {
+    id: newId(),
+    domaineId: dom.id,
+    nom,
+    etat: "actif",
+    valeurs: cible.uai && champEtab ? { [champEtab.id]: cible.uai } : {},
+    notes: "",
+    creeLe: maintenant,
+    modifieLe: maintenant,
+  };
+  await put("dossiers", d);
+  crees.push(d.id);
+  return d;
+}
+
+/**
+ * Rattache un mail à un dossier par une association. Déjà dans ce dossier : le mail rejoint sa
+ * conversation, l'état ne bouge pas. Sinon : rattaché, état d'après le dernier mail du fil.
+ * Renvoie la conversation si un rattachement a été créé.
+ */
+async function rattacherParTb(m: EnteteMail, d: Dossier, moi: Set<string>): Promise<{ conversationId: string; nouveau: boolean }> {
+  const conv = await conversationDuMail(m.id).catch(() => undefined);
+  if (conv && (await getByIndex("rattachements", "conversationId", conv.id)).some((r) => r.dossierId === d.id)) {
+    if (!conv.messageIds.includes(m.headerMessageId)) await creerOuCompleterConversation(m.id);
+    return { conversationId: conv.id, nouveau: false };
+  }
+  const r = await rattacherMail(m.id, d, "a_traiter");
+  const c = await get("conversations", r.conversationId);
+  const dateMail = new Date(m.date).toISOString();
+  const deMoi = moi.has(adresseDe(m.author)) || !!m.folder?.specialUse?.includes("sent");
+  r.etat = etatImport(c && c.dernierMail > dateMail ? c.dernierMail : dateMail, c && c.dernierMail > dateMail ? false : deMoi);
+  await put("rattachements", r);
+  return { conversationId: r.conversationId, nouveau: true };
+}
+
+/** Import : rattache les fils des dossiers Thunderbird choisis, garde les associations. */
+async function importerDossiersTb(choix: ChoixTb[], depuisIso: string): Promise<BilanImportTb> {
+  if (importTbEnCours) throw new Error("Un import est déjà en cours.");
+  importTbEnCours = true;
+  try {
+    const depuis = dateDepuisTb(depuisIso);
+    const { index } = await arborescenceTb();
+    await prendreInstantane("avant un import depuis les dossiers Thunderbird");
+    const debut = new Date().toISOString();
+    const moi = await adressesUtilisateur();
+    // Photo de toutes les conversations avant (pour « Annuler ») : on ne sait pas encore lesquelles seront touchées.
+    const ratts = await getAll("rattachements");
+    const avantTout: Photo = new Map((await getAll("conversations")).map((c) => [c.id, { conv: c, ratts: [] as Rattachement[] }]));
+    for (const r of ratts) avantTout.get(r.conversationId)?.ratts.push(r);
+    const correspondancesAvant = await lireCorrespondancesTb();
+
+    const crees: string[] = [];
+    const aRattacher: { m: EnteteRecent; d: Dossier }[] = [];
+    /** Dossier Thunderbird → dossier d'Argos. */
+    const vise = new Map<string, { f: DossierTbConnu; d: Dossier }>();
+    let erreurs = 0;
+    for (const x of choix) {
+      const f = index.get(x.cle);
+      if (!f) {
+        erreurs++;
+        continue;
+      }
+      const d = await dossierDuChoix(x.cible, crees);
+      vise.set(x.cle, { f, d });
+      for (const m of await mailsDuDossierTb(f.id, depuis)) aRattacher.push({ m, d });
+    }
+    // Tous dossiers confondus, du plus ancien au plus récent : chaque réponse retrouve sa conversation.
+    aRattacher.sort((a, b) => new Date(a.m.date).getTime() - new Date(b.m.date).getTime());
+    const touchees = new Set<string>();
+    const nouvelles = new Map<string, Map<string, EnteteMail[]>>(); // dossier → conversation → mails
+    let fait = 0;
+    progressionTb({ etape: "import", fait, total: aRattacher.length });
+    for (const { m, d } of aRattacher) {
+      try {
+        const { conversationId, nouveau } = await rattacherParTb(m, d, moi);
+        touchees.add(conversationId);
+        const parConv = nouvelles.get(d.id) ?? new Map<string, EnteteMail[]>();
+        if (nouveau || parConv.has(conversationId)) parConv.set(conversationId, [...(parConv.get(conversationId) ?? []), m]);
+        nouvelles.set(d.id, parConv);
+      } catch (e) {
+        erreurs++;
+        console.error("Argos : import d'un mail depuis Thunderbird", m.headerMessageId, e);
+      }
+      if (++fait % 10 === 0) progressionTb({ etape: "import", fait, total: aRattacher.length });
+    }
+    // État final de chaque nouveau rattachement, d'après le dernier mail du fil (tous dossiers lus).
+    let conversations = 0;
+    let faites = 0;
+    for (const [dossierId, parConv] of nouvelles) {
+      for (const [conversationId, mails] of parConv) {
+        const r = (await getByIndex("rattachements", "conversationId", conversationId)).find((x) => x.dossierId === dossierId);
+        const c = await get("conversations", conversationId);
+        if (!r || !c) continue;
+        const dernier = mails[mails.length - 1];
+        const dernierDeMoi = new Date(dernier.date).toISOString() >= c.dernierMail && (moi.has(adresseDe(dernier.author)) || !!dernier.folder?.specialUse?.includes("sent"));
+        r.etat = etatImport(c.dernierMail, dernierDeMoi);
+        r.etatDepuis = new Date().toISOString();
+        await put("rattachements", r);
+        conversations++;
+        if (r.etat === "fait") faites++;
+      }
+      const cle = [...vise].find(([, v]) => v.d.id === dossierId)?.[0] ?? "";
+      await noterClassements(parConv, dossierId, { par: `dossier-tb:${cle}` });
+    }
+    // Associations gardées (une par dossier Thunderbird ; la dernière l'emporte).
+    const liste = await lireCorrespondancesTb();
+    const maintenant = new Date().toISOString();
+    for (const { f, d } of vise.values()) {
+      const i = liste.findIndex((c) => c.compte === f.compte && c.chemin === f.chemin);
+      const c: CorrespondanceTb = { id: i >= 0 ? liste[i].id : newId(), compte: f.compte, chemin: f.chemin, nom: f.nom, dossierId: d.id, creeLe: i >= 0 ? liste[i].creeLe : maintenant, vuLe: maintenant };
+      if (i >= 0) liste[i] = c;
+      else liste.push(c);
+    }
+    await ecrireCorrespondancesTb(liste);
+    progressionTb({ etape: "import", fait: aRattacher.length, total: aRattacher.length });
+
+    const avant: Photo = new Map([...touchees].map((id) => [id, avantTout.get(id) ?? { ratts: [] }]));
+    const annulation = touchees.size
+      ? annulable(avant, await photographier(touchees), { classementsDepuis: debut, dossiersCrees: crees, correspondancesTb: correspondancesAvant })
+      : undefined;
+    annoncerMailsArrives();
+    rafraichirBandeaux();
+    return { dossiersCrees: crees.length, conversations, faites, erreurs, correspondances: vise.size, ...(annulation ? { annulation } : {}) };
+  } finally {
+    importTbEnCours = false;
+  }
+}
+
+/** Association active d'un dossier Thunderbird (dossier d'Argos existant et non archivé), sinon rien. */
+async function correspondanceActive(folder: { accountId?: string; path?: string } | undefined): Promise<{ c: CorrespondanceTb; d: Dossier } | undefined> {
+  if (!folder?.accountId || !folder.path) return undefined;
+  const liste = await lireCorrespondancesTb();
+  if (!liste.length) return undefined;
+  const compte = (await clesComptesTb()).get(folder.accountId);
+  const c = liste.find((x) => x.compte === compte && x.chemin === folder.path && !x.pause && !x.introuvable);
+  const d = c ? await get("dossiers", c.dossierId) : undefined;
+  return c && d && d.etat !== "archive" ? { c, d } : undefined;
+}
+
+/** Un mail qui arrive dans un dossier associé (filtre, déplacement, nouveau mail) : rattaché. */
+async function suivreDossierTb(m: EnteteMail & { folder?: { accountId?: string; path?: string; specialUse?: string[] } }): Promise<boolean> {
+  if (importTbEnCours) return false;
+  const a = await correspondanceActive(m.folder);
+  if (!a) return false;
+  const { conversationId, nouveau } = await rattacherParTb(m, a.d, await adressesUtilisateur());
+  if (nouveau) await noterClassements(new Map([[conversationId, [m]]]), a.d.id, { par: `dossier-tb:${cleDossierTb(a.c.compte, a.c.chemin)}` });
+  return nouveau;
+}
+
+/**
+ * Rattrapage (calcul d'« À classer ») : mails rangés dans un dossier associé pendant que Thunderbird
+ * était fermé, depuis le dernier passage (moins une marge). Un mail déjà dans une conversation est
+ * laissé : une conversation retirée d'un dossier à la main n'y revient pas.
+ */
+async function rattraperDossiersTb(): Promise<number> {
+  if (importTbEnCours) return 0;
+  const liste = await lireCorrespondancesTb();
+  if (!liste.length) return 0;
+  const { index } = await arborescenceTb();
+  const connus = new Set<string>();
+  for (const c of await getAll("conversations")) for (const id of c.messageIds) connus.add(id);
+  const moi = await adressesUtilisateur();
+  let n = 0;
+  let change = false;
+  for (const c of liste) {
+    const f = index.get(cleDossierTb(c.compte, c.chemin));
+    if (!f) {
+      change ||= !c.introuvable;
+      c.introuvable = true;
+      continue;
+    }
+    if (c.introuvable) {
+      delete c.introuvable;
+      change = true;
+    }
+    const d = await get("dossiers", c.dossierId);
+    if (c.pause || !d || d.etat === "archive") continue;
+    const debut = new Date();
+    const depuis = new Date(new Date(c.vuLe ?? c.creeLe).getTime() - MARGE_RATTRAPAGE_TB_MS);
+    for (const m of await mailsDuDossierTb(f.id, depuis)) {
+      if (connus.has(m.headerMessageId)) continue;
+      try {
+        const { conversationId, nouveau } = await rattacherParTb(m, d, moi);
+        if (nouveau) {
+          n++;
+          await noterClassements(new Map([[conversationId, [m]]]), d.id, { par: `dossier-tb:${f.cle}` });
+        }
+        connus.add(m.headerMessageId);
+      } catch (e) {
+        console.error("Argos : rattrapage d'un dossier Thunderbird", m.headerMessageId, e);
+      }
+    }
+    c.vuLe = debut.toISOString();
+    change = true;
+  }
+  // Relu juste avant d'écrire : une association a pu être modifiée entre-temps (Options).
+  if (change) {
+    const actuelles = await lireCorrespondancesTb();
+    for (const a of actuelles) {
+      const x = liste.find((y) => y.id === a.id);
+      if (!x) continue;
+      if (x.vuLe) a.vuLe = x.vuLe;
+      if (x.introuvable) a.introuvable = true;
+      else delete a.introuvable;
+    }
+    await ecrireCorrespondancesTb(actuelles);
+  }
+  return n;
+}
+
+/** Options : les associations, avec ce qui les arrête. */
+async function listerCorrespondancesTb(): Promise<CorrespondanceAffichee[]> {
+  const domaines = new Map((await getAll("domaines")).map((d) => [d.id, d]));
+  const res: CorrespondanceAffichee[] = [];
+  for (const c of await lireCorrespondancesTb()) {
+    const d = await get("dossiers", c.dossierId);
+    const dom = d ? domaines.get(d.domaineId) : undefined;
+    const general = !!dom && dom.dossierGeneralId === d?.id;
+    const arret = !d
+      ? "dossier d'Argos supprimé"
+      : d.etat === "archive"
+        ? "dossier d'Argos archivé"
+        : c.introuvable
+          ? "dossier Thunderbird introuvable (supprimé, ou renommé Thunderbird fermé)"
+          : c.pause
+            ? "en pause"
+            : undefined;
+    res.push({ ...c, dossierNom: d ? (general ? `${dom!.nom} (à attribuer plus tard)` : d.nom) : "", domaineNom: dom?.nom ?? "", ...(arret ? { arret } : {}) });
+  }
+  return res.sort((a, b) => `${a.compte}|${a.chemin}`.localeCompare(`${b.compte}|${b.chemin}`, "fr"));
+}
+
+async function modifierCorrespondanceTb(id: string, m: { pause?: boolean; supprimer?: boolean }): Promise<CorrespondanceAffichee[]> {
+  const liste = await lireCorrespondancesTb();
+  const i = liste.findIndex((x) => x.id === id);
+  if (i >= 0) {
+    if (m.supprimer) liste.splice(i, 1);
+    else if (m.pause !== undefined) {
+      if (m.pause) liste[i].pause = true;
+      else {
+        delete liste[i].pause;
+        // Reprise : on repart de maintenant (pas de rattrapage de ce qui est arrivé pendant la pause).
+        liste[i].vuLe = new Date().toISOString();
+      }
+    }
+    await ecrireCorrespondancesTb(liste);
+  }
+  return listerCorrespondancesTb();
+}
+
+// Dossier renommé ou déplacé dans Thunderbird : l'association suit (sous-dossiers compris).
+async function dossierTbDeplace(avant: DossierThunderbird, apres: DossierThunderbird): Promise<void> {
+  await donneesPretes;
+  const liste = await lireCorrespondancesTb();
+  if (!liste.length) return;
+  const cles = await clesComptesTb();
+  const ca = cles.get(avant.accountId ?? "");
+  const cb = cles.get(apres.accountId ?? "");
+  let change = false;
+  for (const c of liste) {
+    if (c.compte !== ca || !cb) continue;
+    if (c.chemin === avant.path) {
+      Object.assign(c, { compte: cb, chemin: apres.path, nom: apres.name });
+      delete c.introuvable;
+      change = true;
+    } else if (c.chemin.startsWith(`${avant.path}/`)) {
+      Object.assign(c, { compte: cb, chemin: apres.path + c.chemin.slice(avant.path.length) });
+      change = true;
+    }
+  }
+  if (change) await ecrireCorrespondancesTb(liste);
+}
+messenger.folders.onRenamed.addListener((a: DossierThunderbird, b: DossierThunderbird) => void dossierTbDeplace(a, b).catch((e) => console.error("Argos : dossier renommé", e)));
+messenger.folders.onMoved.addListener((a: DossierThunderbird, b: DossierThunderbird) => void dossierTbDeplace(a, b).catch((e) => console.error("Argos : dossier déplacé", e)));
+messenger.folders.onDeleted.addListener((f: DossierThunderbird) =>
+  void (async () => {
+    await donneesPretes;
+    const liste = await lireCorrespondancesTb();
+    const compte = (await clesComptesTb()).get(f.accountId ?? "");
+    let change = false;
+    for (const c of liste) {
+      if (c.compte === compte && (c.chemin === f.path || c.chemin.startsWith(`${f.path}/`))) {
+        c.introuvable = true;
+        change = true;
+      }
+    }
+    if (change) await ecrireCorrespondancesTb(liste);
+  })().catch((e) => console.error("Argos : dossier supprimé", e)),
+);
+
+// Mails déplacés ou copiés (à la main ou par un filtre) dans un dossier associé : rattachés.
+async function mailsRanges(liste: unknown): Promise<void> {
+  await donneesPretes;
+  if (!(await lireCorrespondancesTb()).length) return;
+  let n = 0;
+  await pourChaqueMessage<EnteteMail>(liste, async (m) => {
+    if (await suivreDossierTb(m)) n++;
+  });
+  if (n) {
+    annoncerMailsArrives();
+    rafraichirBandeaux();
+  }
+}
+messenger.messages.onMoved.addListener((_avant: unknown, apres: unknown) => void mailsRanges(apres).catch((e) => console.error("Argos : mails déplacés", e)));
+messenger.messages.onCopied.addListener((_avant: unknown, apres: unknown) => void mailsRanges(apres).catch((e) => console.error("Argos : mails copiés", e)));
 
 // ---------------------------------------------------------------------------
 // Requêtes des pages
@@ -2534,6 +3129,9 @@ async function traiter(req: Requete, sender: { tab?: { id: number } }): Promise<
     case "importer":
       return importer(req.contenu);
 
+    case "repartirDeZero":
+      return repartirDeZero(req.garderReglages);
+
     case "lireReglages":
       return lireReglages();
 
@@ -2562,7 +3160,8 @@ async function traiter(req: Requete, sender: { tab?: { id: number } }): Promise<
       // Seulement des liens web (OpenStreetMap, site ou fiche ONISEP d'un établissement), et le mail
       // de retour (« Un problème, une idée ? ») si la fenêtre de rédaction n'a pas pu s'ouvrir.
       if (!/^https?:\/\//.test(req.url) && !req.url.startsWith(`mailto:${CONTACT}?`)) throw new Error("Lien refusé");
-      await messenger.windows.openDefaultBrowser(req.url);
+      // Grist : un onglet de Thunderbird si c'est le réglage (Options → Applications Grist).
+      await ouvrirAdresse(req.url);
       return null;
 
     case "protagonistesDuDossier":
@@ -2809,6 +3408,21 @@ async function traiter(req: Requete, sender: { tab?: { id: number } }): Promise<
     case "classer":
       return classer(req.headerMessageIds, req.dossierId, req.etat, req.proposees);
 
+    case "arborescenceTb":
+      return (await arborescenceTb()).comptes;
+
+    case "analyserDossiersTb":
+      return analyserDossiersTb(req.cles, req.depuis);
+
+    case "importerDossiersTb":
+      return importerDossiersTb(req.choix, req.depuis);
+
+    case "listerCorrespondancesTb":
+      return listerCorrespondancesTb();
+
+    case "modifierCorrespondanceTb":
+      return modifierCorrespondanceTb(req.id, req);
+
     case "ecarter":
       await ecarter(req.headerMessageIds, req.ecarter);
       return null;
@@ -3035,6 +3649,18 @@ async function traiter(req: Requete, sender: { tab?: { id: number } }): Promise<
 
     case "garderEveille":
       return true;
+
+    case "etatGrist":
+      return etatGrist();
+
+    case "reglerGrist":
+      return reglerGrist(req);
+
+    case "lireGrist":
+      return lireGrist();
+
+    case "importerGrist":
+      return importerGrist(req.choix);
 
     case "oublierJournalAssistant":
       await put("reglages", { cle: CLE_JOURNAL_ASSISTANT, valeur: [] });
@@ -3393,7 +4019,7 @@ async function ficheContact(email: string): Promise<FicheContact> {
 const CLE_AGENDAS = "agendas";
 const CLE_CACHE_AGENDAS = "agendaCache";
 /** Réglages propres à cet ordinateur : hors des sauvegardes, gardés lors d'un import ou d'une restauration. */
-const REGLAGES_LOCAUX = [CLE_AGENDAS, CLE_CACHE_AGENDAS, "assistant", "assistantJournal"];
+const REGLAGES_LOCAUX = [CLE_AGENDAS, CLE_CACHE_AGENDAS, "assistant", "assistantJournal", "grist"];
 /** Relecture au plus toutes les 30 minutes (à la demande d'une vue), ou sur « Actualiser ». */
 const FRAICHEUR_AGENDA_MS = 30 * 60 * 1000;
 /** Période gardée : de 60 jours avant aujourd'hui à 180 jours après. */
@@ -4111,6 +4737,212 @@ async function envoyerAssistant(jeton: string): Promise<ReponseAssistant> {
 }
 
 // ---------------------------------------------------------------------------
+// Applications Grist (import en lecture seule, LaboMath d'abord). Aperçu (`lireGrist`), puis import des
+// lignes cochées (`importerGrist`, qui relit Grist : rien n'est gardé entre les deux, l'arrière-plan peut
+// être suspendu). Seuls les champs venus de Grist changent ; notes, tâches, conversations, rapports jamais.
+// Réglage propre à cet ordinateur (REGLAGES_LOCAUX) : la clé ne quitte pas l'ordinateur.
+// ---------------------------------------------------------------------------
+
+const CLE_GRIST = "grist";
+
+interface ReglageGrist {
+  actif: boolean;
+  cle: string;
+  adresse: string;
+  domaineId: string;
+  importeLe?: string;
+  ouvrirDans?: OuvertureGrist;
+}
+
+async function lireReglageGrist(): Promise<ReglageGrist> {
+  const v = (await reglage(CLE_GRIST)) as Partial<ReglageGrist> | undefined;
+  return { actif: false, cle: "", adresse: "", domaineId: "", ...(v ?? {}) };
+}
+
+async function etatGrist(): Promise<EtatGrist> {
+  const g = await lireReglageGrist();
+  // Domaine par défaut : celui qui s'appelle Labomaths.
+  const domaineId = g.domaineId || (await getAll("domaines")).find((d) => /labo ?maths?/i.test(d.nom))?.id || "";
+  return {
+    actif: g.actif,
+    permission: await messenger.permissions.contains({ origins: [ORIGINE_GRIST] }),
+    ...(g.cle ? { cle: `…${g.cle.slice(-4)}` } : {}),
+    adresse: g.adresse,
+    domaineId,
+    ...(g.importeLe ? { importeLe: g.importeLe } : {}),
+    ouvrirDans: g.ouvrirDans ?? "thunderbird",
+  };
+}
+
+/**
+ * Ouvre une adresse web : celles de Grist dans un onglet de Thunderbird (réglage, par défaut ; la
+ * session Grist y est propre à Thunderbird), les autres dans le navigateur. Repli : le navigateur.
+ */
+async function ouvrirAdresse(url: string): Promise<void> {
+  if (estAdresseGrist(url) && ((await lireReglageGrist()).ouvrirDans ?? "thunderbird") === "thunderbird") {
+    try {
+      await messenger.tabs.create({ url });
+      return;
+    } catch (e) {
+      console.warn("Argos : onglet Grist impossible, ouverture dans le navigateur", e);
+    }
+  }
+  await messenger.windows.openDefaultBrowser(url);
+}
+
+async function reglerGrist(r: { actif?: boolean; cle?: string; adresse?: string; domaineId?: string; ouvrirDans?: OuvertureGrist }): Promise<EtatGrist> {
+  const g = await lireReglageGrist();
+  if (r.ouvrirDans === "thunderbird" || r.ouvrirDans === "navigateur") g.ouvrirDans = r.ouvrirDans;
+  if (r.cle !== undefined) g.cle = r.cle.trim();
+  if (r.adresse !== undefined) {
+    if (r.adresse.trim() && !idDocumentGrist(r.adresse)) throw new Error("Adresse non reconnue : collez l'adresse du document tel qu'il s'affiche dans Grist (grist.numerique.gouv.fr).");
+    g.adresse = r.adresse.trim();
+  }
+  if (r.domaineId !== undefined) g.domaineId = r.domaineId;
+  if (r.actif !== undefined) g.actif = r.actif;
+  await put("reglages", { cle: CLE_GRIST, valeur: g });
+  return etatGrist();
+}
+
+/** Lit LaboMath dans Grist et calcule ce que l'import ferait (rien n'est écrit). */
+async function calculerImportGrist(): Promise<{ plan: PlanLabomath; domaine: Domaine; doc: string; avertissements: string[] }> {
+  const g = await lireReglageGrist();
+  if (!g.actif) throw new Error("Les applications Grist ne sont pas activées (Options → Applications Grist).");
+  const doc = idDocumentGrist(g.adresse);
+  if (!doc) throw new Error("Indiquez l'adresse du document LaboMath (Options → Applications Grist).");
+  const etat = await etatGrist();
+  const domaine = etat.domaineId ? await get("domaines", etat.domaineId) : undefined;
+  if (!domaine) throw new Error("Choisissez le domaine qui reçoit les laboratoires (Options → Applications Grist).");
+  const [labos, personnes, etablissements] = await Promise.all(
+    ["Laboratoires", "Personnes", "Etablissements"].map((t) => lireTableGrist(g.cle, doc, t)),
+  );
+  const avertissements: string[] = [];
+  const rapports = await lireTableGrist(g.cle, doc, "Rapports").catch((e: Error) => {
+    avertissements.push(`Rapports non lus (${e.message}) : le champ « Rapports (Grist) » ne sera pas rempli.`);
+    return null;
+  });
+  const etabs = new Map((await getAll("etablissements")).map((e) => [e.uai, e]));
+  const dossiers = (await getByIndex("dossiers", "domaineId", domaine.id)).filter((d) => d.id !== domaine.dossierGeneralId);
+  const plan = planLabomath(
+    { labos, personnes, etablissements, rapports },
+    {
+      doc,
+      adresse: g.adresse,
+      domaine,
+      dossiers,
+      contacts: new Map((await getAll("contacts")).map((c) => [c.email, c])),
+      nomEtablissement: (uai) => etabs.get(uai)?.nom,
+      communeEtablissement: (uai) => etabs.get(uai)?.commune,
+    },
+  );
+  return { plan, domaine, doc, avertissements };
+}
+
+async function lireGrist(): Promise<ApercuGrist> {
+  const { plan, domaine, avertissements } = await calculerImportGrist();
+  return {
+    domaine: { id: domaine.id, nom: domaine.nom },
+    champsAjoutes: plan.champsAjoutes,
+    labos: plan.labos.map((l) => l.apercu),
+    personnes: plan.personnes.map((p) => p.apercu),
+    avertissements,
+  };
+}
+
+async function importerGrist(choix: ChoixImport): Promise<BilanImportGrist> {
+  const { plan, domaine, doc } = await calculerImportGrist();
+  await prendreInstantane("avant un import Grist");
+  const maintenant = new Date().toISOString();
+
+  // Champs du domaine : ajoutés s'ils manquent (ou remis s'ils avaient été masqués), jamais retirés.
+  const dom = (await get("domaines", domaine.id))!;
+  const ids = new Map<string, string>();
+  const ajoutes: string[] = [];
+  for (const spec of CHAMPS_LABOMATH) {
+    let c = trouverChamp(dom.champs, spec);
+    if (c?.masque) delete c.masque;
+    if (!c) {
+      const base = idDeLibelle(spec.label);
+      let id = base;
+      for (let i = 2; dom.champs.some((x) => x.id === id); i++) id = `${base}_${i}`;
+      c = { id, label: spec.label, type: spec.type, ...("options" in spec ? { options: [...spec.options] } : {}) };
+      dom.champs.push(c);
+      ajoutes.push(spec.label);
+    }
+    ids.set(spec.cle, c.id);
+  }
+  await put("domaines", dom);
+
+  const coches = new Set(choix.labos);
+  const etats = new Set(choix.etats);
+  let crees = 0;
+  let misAJour = 0;
+  for (const l of plan.labos) {
+    const source = { doc, table: "Laboratoires", ligne: l.ligne };
+    const valeurs: Record<string, string> = {};
+    for (const [cle, v] of Object.entries(l.valeurs)) if (v !== undefined) valeurs[ids.get(cle)!] = v;
+    if (!l.dossierId) {
+      if (!coches.has(l.cle)) continue;
+      await put("dossiers", { id: newId(), domaineId: dom.id, nom: l.nom, etat: l.etat, valeurs, notes: "", source, creeLe: maintenant, modifieLe: maintenant });
+      crees++;
+      continue;
+    }
+    const d = await get("dossiers", l.dossierId);
+    if (!d) continue;
+    const appliquer = coches.has(l.cle) && l.apercu.action === "maj";
+    // Lien à sa ligne Grist posé même sans changement : le prochain import le retrouvera.
+    if (!appliquer && !etats.has(l.cle) && d.source) continue;
+    d.source = source;
+    if (appliquer) {
+      d.nom = l.nom;
+      d.valeurs = { ...d.valeurs, ...valeurs };
+      misAJour++;
+    }
+    if (etats.has(l.cle) && d.etat !== "archive") {
+      d.etat = l.etat;
+      if (!appliquer) misAJour++;
+    }
+    d.modifieLe = maintenant;
+    await put("dossiers", d);
+  }
+
+  const personnes = new Set(choix.personnes);
+  let personnesAjoutees = 0;
+  let personnesCompletees = 0;
+  for (const p of plan.personnes) {
+    if (!personnes.has(p.cle) || p.apercu.action === "inchange") continue;
+    const source = { doc, table: "Personnes", ligne: p.ligne };
+    const c = await get("contacts", p.email);
+    if (!c) {
+      await put("contacts", {
+        email: p.email,
+        nomAffiche: `${p.prenom} ${p.nom}`.trim(),
+        nom: p.nom,
+        prenom: p.prenom,
+        telephone: "",
+        roles: p.role ? [p.role] : [],
+        source,
+        creeLe: maintenant,
+        modifieLe: maintenant,
+      });
+      personnesAjoutees++;
+      continue;
+    }
+    // Complétée, jamais écrasée : prénom et nom s'ils sont vides, rôle ajouté s'il manque.
+    if (!c.prenom) c.prenom = p.prenom;
+    if (!c.nom) c.nom = p.nom;
+    if (p.apercu.changements.some((x) => x.champ === "Rôle") && p.role) c.roles = [...c.roles, p.role];
+    c.source ??= source;
+    c.modifieLe = maintenant;
+    await put("contacts", c);
+    personnesCompletees++;
+  }
+  const g = await lireReglageGrist();
+  await put("reglages", { cle: CLE_GRIST, valeur: { ...g, importeLe: maintenant } });
+  return { crees, misAJour, personnesAjoutees, personnesCompletees, champsAjoutes: ajoutes };
+}
+
+// ---------------------------------------------------------------------------
 // Stockage et statistiques (Options → Stockage, vue « Statistiques ») : lecture seule, sauf le ménage
 // ---------------------------------------------------------------------------
 
@@ -4678,6 +5510,31 @@ async function restaurerInstantane(id: string): Promise<BilanImport> {
 // ---------------------------------------------------------------------------
 // Import d'une sauvegarde
 // ---------------------------------------------------------------------------
+
+/** Réglages liés aux données (règles, journaux, écartés, associations) : toujours effacés en repartant de zéro. */
+const REGLAGES_DE_DONNEES = [
+  CLE_REGLES, CLE_JOURNAL_REGLES, CLE_JOURNAL_CLASSEMENT, CLE_PROPOSITIONS_REGLES, CLE_SUGGESTIONS_ECARTEES, CLE_ECARTES,
+  CLE_DETACHES_A_CLASSER, CLE_CORRESPONDANCES_TB, "derniereSauvegarde", "rappelSauvegardeReporte", "nouveautesAVoir",
+];
+/** Gardés dans tous les cas : format des données, premier lancement, date de la liste des établissements (gardée). */
+const REGLAGES_TOUJOURS = [CLE_SCHEMA, "initialise", "etablissementsMajLe"];
+
+/**
+ * Repartir d'une base neuve : copie automatique (Options → copies : « Restaurer » annule), puis domaines,
+ * dossiers, conversations, rattachements et annuaire effacés en une transaction. Restent : établissements,
+ * copies automatiques et, si demandé, les préférences de cet ordinateur (apparence, comptes, agendas,
+ * clés, délais…). Les mails ne sont pas touchés.
+ */
+async function repartirDeZero(garderReglages: boolean): Promise<void> {
+  await prendreInstantane("avant de repartir de zéro");
+  const reglages = (await getAll("reglages")).filter((r) =>
+    REGLAGES_TOUJOURS.includes(r.cle) || (garderReglages && !REGLAGES_DE_DONNEES.includes(r.cle)),
+  );
+  await toutRemplacer({ domaines: [], dossiers: [], conversations: [], rattachements: [], contacts: [], reglages });
+  // Caches de la session : plus rien ne s'y rapporte.
+  annoncerMailsArrives();
+  rafraichirBandeaux();
+}
 
 /** Vérifie une sauvegarde et la met au format de la base ; lève une erreur lisible sinon. */
 function verifierSauvegarde(contenu: unknown): Donnees {

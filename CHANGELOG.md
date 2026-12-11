@@ -6,7 +6,39 @@ Format inspiré de [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/) ; nu
 
 Rubriques : **Ajouté**, **Modifié**, **Corrigé**, **Retiré**, **Données** (format, migrations : ce qui touche vos données), **Confidentialité** (ce qui sort de l'ordinateur, permissions).
 
-## [Non publié]
+## [1.6.0-rc.1] — 2026-12-11 (manifest 1.5.99.1)
+
+### En bref
+- [tableur] **Import depuis LaboMath (Grist)** : vos laboratoires deviennent des dossiers et leurs personnes rejoignent l'annuaire, en un clic, après un aperçu.
+- [tuiles] **Dossiers en tuiles** : la page d'un domaine montre ses dossiers en tuiles, avec ce qui attend chacun.
+- [liste] **Arbre plus lisible** : domaines repliables, une ligne par dossier.
+- [dossier] **Depuis vos dossiers Thunderbird** : les mails que vous rangez déjà dans Thunderbird rejoignent vos dossiers d'Argos, en une fois puis au fil de l'eau.
+
+### Ajouté
+- Options → Données → **Applications Grist** : désactivé par défaut. Clé d'API Grist (gardée sur cet ordinateur, hors des sauvegardes), adresse du document LaboMath, domaine qui reçoit les laboratoires (Labomaths par défaut). « Lire Grist… » montre un **aperçu** à cocher : laboratoires à créer ou à mettre à jour (avec les changements, avant → après), personnes à ajouter à l'annuaire ou à compléter, lignes inchangées repliées. « Importer » fait d'abord une copie automatique.
+- Un laboratoire devient un dossier nommé d'après son établissement, « Nom (Commune) » (ex. « Marguerite de Navarre (Bourges) ») : établissement, coordonnateur·trices, thématique, date de création, établissements associés, années et statuts des rapports (jamais leur contenu), lien vers le document Grist ; ces champs sont ajoutés au domaine s'ils manquent. État : Actif → actif, En projet → en veille, Inactif → clos (à la création ; ensuite proposé sans être coché). Une personne devient une fiche de l'annuaire (nom, prénom, fonction et établissement), complétée sans rien écraser.
+- Page d'un domaine : les dossiers s'affichent **en tuiles** (par défaut), en **tableau** ou sur la **carte** (le choix est retenu). Une tuile : nom, état, établissement, deux champs remplis du domaine, conversations à traiter et en attente, prochaine échéance (en rouge si quelque chose attend), marque « Grist » pour un dossier importé. Filtres par état (Actifs, + en veille, Tous) et, si le domaine a des dossiers importés, par origine (Grist, Argos).
+- Arbre : chaque domaine se **replie** (flèche devant son nom, choix retenu) ; replié, il montre son nombre de dossiers et seul le dossier ouvert reste visible. Un domaine de plus de 10 dossiers est replié tant que vous ne l'avez pas déplié. Une recherche déplie tout. Dans un domaine, les dossiers créés dans Argos viennent d'abord, puis, sous un trait « Importés de Grist », ceux venus de Grist.
+- **Ouvrir l'application Grist** (dans un onglet ou dans le navigateur, selon le réglage) : bouton de la fiche d'un dossier importé, et lien du champ « Grist ». Grist s'ouvre dans un onglet de Thunderbird (connectez-vous une première fois dans cet onglet), ou dans le navigateur (réglage « Ouvrir Grist » d'Options → Applications Grist ; repli automatique si l'onglet ne peut pas s'ouvrir).
+- Un nouvel import **met à jour sans dupliquer** : chaque dossier et chaque fiche garde sa ligne Grist ; un dossier créé à la main est retrouvé par son établissement ou son nom. Notes, tâches, conversations et rapports ne sont jamais touchés.
+
+- **Depuis vos dossiers Thunderbird** (encart en tête d'« À classer » tant qu'aucun dossier n'est associé, puis un lien ; ou Options → Suivi des mails → Dossiers Thunderbird) : deux colonnes. À gauche, vos dossiers Thunderbird (dossiers locaux compris) : un clic en prend un (et ses sous-dossiers), qui est lu aussitôt (mails, fils, déjà suivis) et reçoit une destination proposée : le dossier de même nom, celui de l'établissement nommé, celui des personnes de ces mails, « à attribuer plus tard » pour un dossier qui porte le nom d'un domaine, sinon un nouveau dossier dans le domaine du dossier parent (établissement rempli s'il est reconnu). À droite, ce que ça donne dans Argos, mis à jour à chaque choix : dossiers qui reçoivent des fils (+N fils, et d'où ils viennent), dossiers à créer en pointillés (renommables). Un clic sur la destination ouvre un menu : recherche, dossiers par domaine, **nouveau dossier** (créé au rattachement), **nouveau domaine** (créé tout de suite), « Ne pas rattacher ». Période : 3 mois, 6 mois, 12 mois (par défaut), 2 ans ou tout. Rien n'est enregistré avant « Rattacher ». Les fils sont rattachés entiers ; ceux dont le dernier mail a plus de 30 jours passent « Fait », les autres « À traiter » (ou « En attente » si vous avez écrit le dernier). Copie automatique avant ; « Annuler » défait tout (et retire les dossiers créés restés vides).
+- Depuis vos dossiers Thunderbird : filtre par compte au-dessus des dossiers (avec le nombre de dossiers pris dans chacun), retenu d'une fois sur l'autre.
+- **À classer** : les fils qui ont des mails non lus sont mis en avant (point bleu, objet en gras) et comptés en tête de liste ; un mail lu dans Thunderbird met la vue à jour.
+- Ensuite, chaque dossier Thunderbird reste **associé** à son dossier d'Argos : un mail qui y arrive (filtre) ou que vous y rangez rejoint le dossier d'Argos ; ceux rangés pendant que Thunderbird était fermé sont rattrapés à la prochaine lecture d'« À classer ». Un dossier renommé ou déplacé dans Thunderbird reste associé. Options → Dossiers Thunderbird : liste des associations, « Mettre en pause », « Retirer » (les fils déjà rattachés restent).
+- Options → Sauvegarde → **Ouvrir le dossier des sauvegardes** : montre la dernière sauvegarde dans le Finder ou l'Explorateur (sinon le dossier des téléchargements).
+- Options → Sauvegarde → **Repartir de zéro…** : efface domaines, dossiers, conversations, annuaire, tâches, règles et dossiers Thunderbird associés pour repartir d'une base neuve. Une sauvegarde est d'abord téléchargée et une copie automatique faite (« Restaurer » annule) ; case « Garder les réglages de cet ordinateur » (apparence, comptes, agendas, clés, délais) ; confirmation en tapant EFFACER. La liste des établissements reste.
+
+### Modifié
+- Arbre : un dossier tient sur une ligne ; un nom trop long est coupé et s'affiche en entier au survol.
+
+### Données
+- Nouveau réglage `correspondancesTb` : les dossiers Thunderbird associés (adresse du compte, chemin du dossier, dossier d'Argos), inclus dans les sauvegardes. Pas de conversion.
+- Les dossiers et les fiches de l'annuaire importés gardent leur origine Grist (`source` : document, table, ligne), incluse dans les sauvegardes. Pas de conversion.
+
+### Confidentialité
+- Nouvelle permission **facultative** « Téléchargements » (`downloads`), demandée au premier clic sur « Ouvrir le dossier des sauvegardes » : Argos enregistre ensuite ses sauvegardes par elle pour pouvoir les montrer dans le dossier. Aucune connexion.
+- Nouvelle connexion, **seulement si vous activez l'import** et seulement quand vous cliquez « Lire Grist… » ou « Importer » : Argos lit les tables Laboratoires, Personnes, Etablissements et Rapports de votre document sur grist.numerique.gouv.fr, avec votre clé ; il n'y écrit jamais et n'envoie rien d'Argos. Les colonnes chiffrées de LaboMath ne sont pas lues. Grist ouvert dans un onglet de Thunderbird : votre session Grist est gardée par Thunderbird, comme par un navigateur ; Argos n'y a pas accès. Nouvelle permission **facultative** d'accès à grist.numerique.gouv.fr, demandée à l'activation et rendue à la désactivation.
 
 ## [1.5.0-rc.1] — 2026-12-07 (manifest 1.4.99.1)
 

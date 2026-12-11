@@ -23,10 +23,59 @@ export function telecharger(nomFichier: string, contenu: string, type: string): 
   setTimeout(() => URL.revokeObjectURL(url), 10_000);
 }
 
+/** Dernier fichier de sauvegarde téléchargé par l'API downloads (pour « Ouvrir le dossier »). */
+const CLE_DERNIER_TELECHARGEMENT = "argos.dernierTelechargementSauvegarde";
+const PERMISSION_TELECHARGEMENTS = { permissions: ["downloads"] };
+
 /** Télécharge toutes les données Argos dans un fichier JSON. */
 export async function exporter(prefixe = "argos-sauvegarde"): Promise<void> {
   const sauvegarde = await envoyer<unknown>({ type: "exporter" });
-  telecharger(`${nomHorodate(prefixe)}.json`, JSON.stringify(sauvegarde, null, 2), "application/json");
+  const nom = `${nomHorodate(prefixe)}.json`;
+  const contenu = JSON.stringify(sauvegarde, null, 2);
+  // Permission « downloads » accordée (« Ouvrir le dossier des sauvegardes ») : le fichier est suivi.
+  if (await messenger.permissions.contains(PERMISSION_TELECHARGEMENTS).catch(() => false)) {
+    const url = URL.createObjectURL(new Blob([contenu], { type: "application/json" }));
+    try {
+      const id: number = await messenger.downloads.download({ url, filename: nom, conflictAction: "uniquify" });
+      localStorage.setItem(CLE_DERNIER_TELECHARGEMENT, String(id));
+      setTimeout(() => URL.revokeObjectURL(url), 60_000);
+      return;
+    } catch (e) {
+      URL.revokeObjectURL(url);
+      console.warn("Argos : téléchargement par l'API, repli", e);
+    }
+  }
+  telecharger(nom, contenu, "application/json");
+}
+
+/**
+ * « Ouvrir le dossier des sauvegardes » : montre la dernière sauvegarde dans le Finder / l'Explorateur,
+ * sinon le dossier des téléchargements. Demande la permission facultative « downloads » au premier clic
+ * (à appeler directement depuis le clic : Thunderbird n'accorde une permission qu'à la suite d'un geste).
+ */
+export async function ouvrirDossierSauvegardes(): Promise<string> {
+  const accordee = await messenger.permissions.request(PERMISSION_TELECHARGEMENTS).catch(() => false);
+  if (!accordee) return "Sans l'autorisation « Téléchargements », Argos ne peut pas ouvrir le dossier.";
+  const dl = messenger.downloads;
+  const essayer = async (id: number) => {
+    const [x] = await dl.search({ id });
+    if (!x?.exists) return false;
+    await dl.show(id);
+    return true;
+  };
+  try {
+    const memo = Number(localStorage.getItem(CLE_DERNIER_TELECHARGEMENT));
+    if (memo && (await essayer(memo))) return "";
+    // Sauvegarde téléchargée avant la permission : retrouvée par son nom, si Thunderbird l'a gardée en mémoire.
+    const recents: { id: number; filename: string; exists: boolean }[] = await dl.search({ orderBy: ["-startTime"], limit: 50 });
+    const x = recents.find((r) => r.exists && /argos-(sauvegarde|avant)[^/\\]*\.json$/.test(r.filename));
+    if (x && (await essayer(x.id))) return "";
+    await dl.showDefaultFolder();
+    return "Dossier des téléchargements ouvert (la dernière sauvegarde n'y a pas été retrouvée).";
+  } catch (e) {
+    console.error("Argos : ouverture du dossier des sauvegardes", e);
+    return "Le dossier n'a pas pu être ouvert.";
+  }
 }
 
 /**

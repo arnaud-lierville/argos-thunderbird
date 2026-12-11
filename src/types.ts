@@ -84,8 +84,19 @@ export interface Dossier {
   taches?: Tache[];
   /** Rapports d'activité rédigés par l'assistant (Albert), du plus récent au plus ancien. */
   rapports?: RapportIA[];
+  /** Ligne d'une application Grist d'où vient ce dossier (import) : un nouvel import le met à jour. */
+  source?: SourceGrist;
   creeLe: string;
   modifieLe: string;
+}
+
+/** Origine d'un dossier ou d'une fiche importés d'une application Grist (lecture seule). */
+export interface SourceGrist {
+  /** Identifiant du document Grist. */
+  doc: string;
+  table: string;
+  /** Numéro de ligne dans la table. */
+  ligne: number;
 }
 
 /** Un rapport d'activité rédigé par l'assistant (Albert), enregistré dans le dossier. */
@@ -192,6 +203,8 @@ export interface Contact {
   roles: Role[];
   /** « Toujours ignorer » : n'apparaît plus dans les dossiers ni dans l'annuaire. */
   ignore?: boolean;
+  /** Fiche importée d'une application Grist (complétée, jamais écrasée). */
+  source?: SourceGrist;
   creeLe: string;
   modifieLe: string;
 }

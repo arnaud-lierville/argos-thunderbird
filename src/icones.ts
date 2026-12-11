@@ -62,6 +62,12 @@ const TRACES = {
     ["rect", { x: "4", y: "2", width: "16", height: "20", rx: "2" }],
     ["path", { d: "M9 22v-4h6v4M8 6h.01M12 6h.01M16 6h.01M8 10h.01M12 10h.01M16 10h.01M8 14h.01M12 14h.01M16 14h.01" }],
   ],
+  pause: [
+    ["rect", { x: "14", y: "4", width: "4", height: "16", rx: "1" }],
+    ["rect", { x: "6", y: "4", width: "4", height: "16", rx: "1" }],
+  ],
+  lecture: [["path", { d: "M6 3 20 12 6 21Z" }]],
+  fleche: [["path", { d: "M5 12h14M12 5l7 7-7 7" }]],
   dossier: [
     ["path", { d: "M20 20a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.69-.9L9.6 3.9A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2Z" }],
   ],

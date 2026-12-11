@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "Argos",
-  "version": "1.4.99.1",
+  "version": "1.5.99.1",
   "description": "Suivi de dossiers à partir des mails : rattacher les conversations à des dossiers et voir ce qui reste à traiter.",
   "author": "Arnaud",
   "homepage_url": "https://arnaud-lierville.github.io/argos-thunderbird/",
@@ -26,9 +26,13 @@
     "scripting",
     "menus"
   ],
+  "optional_permissions": [
+    "downloads"
+  ],
   "optional_host_permissions": [
     "https://calendar.google.com/*",
-    "https://albert.api.etalab.gouv.fr/*"
+    "https://albert.api.etalab.gouv.fr/*",
+    "https://grist.numerique.gouv.fr/*"
   ],
   "options_ui": {
     "page": "options.html",
