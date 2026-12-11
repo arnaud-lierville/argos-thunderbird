@@ -139,11 +139,16 @@ export type Requete =
   | { type: "oublierJournalAssistant" }
   /** Pendant une attente longue (Albert) : garde l'arrière-plan éveillé (Thunderbird le suspend après ~30 s sans événement). */
   | { type: "garderEveille" }
-  /** Applications Grist (import en lecture seule) : Options ; aperçu, puis import des lignes cochées. */
+  /** Applications Grist (lecture seule) : Options (réglage des applications), vue, liaison ligne ↔ dossier. */
   | { type: "etatGrist" }
-  | { type: "reglerGrist"; actif?: boolean; cle?: string; adresse?: string; domaineId?: string; ouvrirDans?: import("./grist-commun").OuvertureGrist }
-  | { type: "lireGrist" }
-  | { type: "importerGrist"; choix: import("./grist-commun").ChoixImport }
+  | { type: "reglerGrist"; actif?: boolean; cle?: string; ouvrirDans?: import("./grist-commun").OuvertureGrist }
+  | { type: "structureGrist"; adresse: string }
+  | { type: "enregistrerAppGrist"; app: import("./grist-commun").AppGrist }
+  | { type: "supprimerAppGrist"; id: string }
+  | { type: "vueGrist"; relire?: boolean }
+  | { type: "relierGrist"; appId: string; ligne: number; dossierId?: string; domaineId?: string }
+  | { type: "delierGrist"; dossierId: string }
+  | { type: "gristDuDossier"; dossierId: string }
   /** Toutes les tâches des dossiers ouverts (export .ics). */
   | { type: "toutesLesTaches" }
   /** Toast « Annuler » : défait l'action dont la réponse portait ce jeton (une fois, quelques minutes). */

@@ -47,6 +47,8 @@ export interface ActionsOptions {
   statistiques(): void;
   /** Vue « Depuis Thunderbird » (associer des dossiers Thunderbird). */
   dossiersTb(): void;
+  /** Vue « Applications Grist ». */
+  applisGrist(): void;
   /** Agendas ajoutés, modifiés ou supprimés (entrée « Agenda » de l'arbre, Aujourd'hui). */
   agendasChanges(agendas: AgendaAffiche[]): void;
   /** Après un import ou une restauration : l'onglet relit ses données. */
@@ -129,7 +131,7 @@ export function afficherOptions(zoneSommaire: HTMLElement, zoneContenu: HTMLElem
   installerOptionsAgendas(actions.agendasChanges);
   installerOptionsRetours((message) => toast({ message }));
   installerOptionsAssistant();
-  installerOptionsGrist();
+  installerOptionsGrist(actions.applisGrist);
   installerOptionsDossiersTb(actions.dossiersTb);
   installerOptionsStockage({ statistiques: actions.statistiques, confirmer: (m, t) => confirmer(m, { titre: t, ok: "Continuer" }) });
   document.getElementById("site-argos")?.addEventListener("click", () => {

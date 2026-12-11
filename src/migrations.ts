@@ -17,9 +17,10 @@ import type { Donnees } from "./db";
 /**
  * Format actuel des données.
  * 1 = format des RC 1 à 4 (sauvegardes « version: 1 ») ;
- * 2 = champs « Établissement » toujours de type Établissement (1.0.0-rc.5).
+ * 2 = champs « Établissement » toujours de type Établissement (1.0.0-rc.5) ;
+ * 3 = dossiers importés de Grist sans rien d'Argos retirés (1.7).
  */
-export const SCHEMA_DONNEES = 2;
+export const SCHEMA_DONNEES = 3;
 
 /** Clé du réglage qui retient le format des données de la base locale. */
 export const CLE_SCHEMA = "schemaDonnees";
@@ -58,6 +59,19 @@ const MIGRATIONS: Migration[] = [
           }
         }
       }
+      return d;
+    },
+  },
+  {
+    vers: 3,
+    description: "dossiers importés de Grist sans conversation, note, tâche, rendez-vous ni rapport retirés",
+    // Décidé le 11/12/2026 (1.7) : Grist a sa propre vue ; un dossier importé n'était qu'une copie de
+    // sa ligne. Ceux qui portent quelque chose d'Argos restent, reliés à leur ligne (`source`).
+    appliquer(d) {
+      const rattaches = new Set(d.rattachements.map((r) => r.dossierId));
+      const vide = (x: (typeof d.dossiers)[number]) =>
+        !!x.source && !rattaches.has(x.id) && !x.notes?.trim() && !x.taches?.length && !x.rendezVous?.length && !x.rapports?.length;
+      d.dossiers = d.dossiers.filter((x) => !vide(x));
       return d;
     },
   },

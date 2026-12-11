@@ -1,10 +1,10 @@
-// Applications Grist, côté pages : carte « Applications Grist » d'Options et fenêtre d'aperçu de
-// l'import (cases à cocher), puis import des lignes cochées. Voir src/grist.ts et src/grist-commun.ts.
+// Applications Grist, côté Options : activation, clé, ouverture, et réglage de chaque application
+// (document, table, colonnes ; modèle LaboMath). La vue elle-même est dans src/vue-applis-grist.ts.
 
 import { envoyer, type DomainesEtDossiers } from "./messages";
-import { ORIGINE_GRIST, type ApercuGrist, type BilanImportGrist, type EtatGrist, type LigneImport } from "./grist-commun";
+import { MODELES_GRIST, ORIGINE_GRIST, type AppGrist, type ColonneGrist, type EtatGrist, type TableGrist } from "./grist-commun";
 import { messageErreur } from "./retours";
-import { alerte } from "./ui";
+import { confirmer } from "./ui";
 
 function el<K extends keyof HTMLElementTagNameMap>(tag: K, cls = "", txt = ""): HTMLElementTagNameMap[K] {
   const e = document.createElement(tag);
@@ -25,8 +25,8 @@ function garderEveille(): () => void {
   return () => clearInterval(garde);
 }
 
-/** Carte « Applications Grist » d'Options (groupe Données). */
-export function installerOptionsGrist(): void {
+/** Carte « Applications Grist » d'Options (groupe Données). `ouvrirVue` : la vue « Applications Grist ». */
+export function installerOptionsGrist(ouvrirVue?: () => void): void {
   const zone = document.getElementById("zone-grist");
   if (!zone) return;
   const statut = el("p", "statut assistant-statut");
@@ -39,7 +39,7 @@ export function installerOptionsGrist(): void {
   const actif = el("input");
   actif.type = "checkbox";
   const ligneActif = el("label", "case");
-  ligneActif.append(actif, el("strong", "", "Activer l'import depuis Grist"));
+  ligneActif.append(actif, el("strong", "", "Activer les applications Grist"));
 
   const cle = el("input");
   cle.type = "password";
@@ -50,19 +50,6 @@ export function installerOptionsGrist(): void {
   const ligneCle = el("div", "ligne-reglage assistant-cle");
   ligneCle.append(cle, enregistrerCle);
 
-  const adresse = el("input");
-  adresse.type = "url";
-  adresse.spellcheck = false;
-  adresse.placeholder = "https://grist.numerique.gouv.fr/o/…/…";
-  adresse.setAttribute("aria-label", "Adresse du document LaboMath");
-  const ligneAdresse = el("label", "ligne-reglage assistant-cle");
-  ligneAdresse.append(el("span", "", "Document LaboMath"), adresse);
-
-  const domaine = el("select");
-  domaine.setAttribute("aria-label", "Domaine qui reçoit les laboratoires");
-  const ligneDomaine = el("label", "ligne-reglage");
-  ligneDomaine.append(el("span", "", "Domaine des laboratoires"), domaine);
-
   const ouvrir = el("select");
   ouvrir.setAttribute("aria-label", "Où ouvrir Grist");
   for (const [v, t] of [["thunderbird", "dans un onglet de Thunderbird"], ["navigateur", "dans le navigateur"]]) {
@@ -71,17 +58,19 @@ export function installerOptionsGrist(): void {
     ouvrir.append(o);
   }
   const ligneOuvrir = el("label", "ligne-reglage");
-  ligneOuvrir.title = "Champ « Grist » d'un dossier, bouton « Ouvrir l'application Grist… » de la fiche. Dans Thunderbird, connectez-vous une première fois à Grist dans l'onglet ouvert.";
+  ligneOuvrir.title = "Bouton « Ouvrir dans Grist » de la vue et des fiches. Dans Thunderbird, connectez-vous une première fois à Grist dans l'onglet ouvert.";
   ligneOuvrir.append(el("span", "", "Ouvrir Grist"), ouvrir);
 
-  const lire = bouton("secondaire", "Lire Grist…");
-  lire.title = "Lit le document dans Grist et montre ce que l'import ferait : rien n'est enregistré avant votre accord";
-  const dernier = el("span", "aide");
-  const ligneLire = el("div", "ligne-reglage");
-  ligneLire.append(lire, dernier);
+  const listeApps = el("ul", "grist-apps");
+  const ajouter = bouton("secondaire", "Ajouter une application…");
+  const voir = bouton("lien", "Voir les applications");
+  voir.hidden = !ouvrirVue;
+  voir.addEventListener("click", () => ouvrirVue?.());
+  const ligneApps = el("div", "ligne-reglage");
+  ligneApps.append(ajouter, voir);
 
   const reglages = el("div", "assistant-reglages");
-  reglages.append(ligneCle, ligneAdresse, ligneDomaine, ligneOuvrir, ligneLire);
+  reglages.append(ligneCle, ligneOuvrir, el("h4", "", "Applications"), listeApps, ligneApps);
 
   let etat: EtatGrist;
   let domaines: DomainesEtDossiers["domaines"] = [];
@@ -91,22 +80,31 @@ export function installerOptionsGrist(): void {
     reglages.hidden = !actif.checked;
     cle.value = "";
     cle.placeholder = etat.cle ? `Clé enregistrée (${etat.cle}) : en coller une autre pour la remplacer` : "Clé d'API Grist";
-    if (document.activeElement !== adresse) adresse.value = etat.adresse;
-    domaine.replaceChildren(
-      el("option", "", "Choisir un domaine…"),
-      ...domaines.map((d) => {
-        const o = el("option", "", d.nom);
-        o.value = d.id;
-        return o;
-      }),
-    );
-    (domaine.firstChild as HTMLOptionElement).value = "";
-    domaine.value = etat.domaineId;
     ouvrir.value = etat.ouvrirDans;
-    lire.disabled = !etat.cle || !etat.adresse || !etat.domaineId;
-    dernier.textContent = etat.importeLe
-      ? `Dernier import : ${new Date(etat.importeLe).toLocaleString("fr-FR", { dateStyle: "short", timeStyle: "short" })}`
-      : "";
+    ajouter.disabled = !etat.cle;
+    ajouter.title = etat.cle ? "" : "Enregistrez d'abord votre clé d'API";
+    listeApps.replaceChildren(
+      ...(etat.apps.length
+        ? etat.apps.map((a) => {
+            const li = el("li", "grist-app");
+            const modifier = bouton("secondaire petit", "Modifier…");
+            modifier.disabled = !etat.cle;
+            modifier.addEventListener("click", () => ouvrirReglageApp(a, domaines, (e) => ((etat = e), dessiner())));
+            const retirer = bouton("lien", "Retirer");
+            retirer.addEventListener("click", async () => {
+              const ok = await confirmer(`Retirer « ${a.nom} » d'Argos ? Les dossiers reliés à ses lignes sont déliés ; ils ne sont pas supprimés. Rien ne change dans Grist.`, {
+                titre: "Retirer une application",
+                ok: "Retirer",
+              });
+              if (!ok) return;
+              etat = await envoyer<EtatGrist>({ type: "supprimerAppGrist", id: a.id });
+              dessiner();
+            });
+            li.append(el("strong", "", a.nom), el("span", "aide", ` table ${a.table}`), modifier, retirer);
+            return li;
+          })
+        : [el("li", "aide", "Aucune application pour l'instant.")]),
+    );
   };
 
   const charger = async () => {
@@ -117,7 +115,7 @@ export function installerOptionsGrist(): void {
     dessiner();
   };
 
-  const regler = async (r: { actif?: boolean; cle?: string; adresse?: string; domaineId?: string; ouvrirDans?: EtatGrist["ouvrirDans"] }, message: string) => {
+  const regler = async (r: { actif?: boolean; cle?: string; ouvrirDans?: EtatGrist["ouvrirDans"] }, message: string) => {
     try {
       etat = await envoyer<EtatGrist>({ type: "reglerGrist", ...r });
       dessiner();
@@ -139,7 +137,7 @@ export function installerOptionsGrist(): void {
       }
       if (!accordee) {
         actif.checked = false;
-        return dire("Sans l'autorisation de lire grist.numerique.gouv.fr, l'import ne peut pas fonctionner.", true);
+        return dire("Sans l'autorisation de lire grist.numerique.gouv.fr, les applications Grist ne peuvent pas fonctionner.", true);
       }
       await regler({ actif: true }, "Activé.");
     } else {
@@ -148,118 +146,98 @@ export function installerOptionsGrist(): void {
       etat.permission = false;
       dessiner();
     }
+    document.dispatchEvent(new CustomEvent("argos-grist-change"));
   });
   enregistrerCle.addEventListener("click", () => {
     if (!cle.value.trim()) return dire("Collez d'abord la clé.", true);
     void regler({ cle: cle.value }, "Clé enregistrée sur cet ordinateur.");
   });
-  adresse.addEventListener("change", () => void regler({ adresse: adresse.value }, "Adresse enregistrée."));
-  domaine.addEventListener("change", () => void regler({ domaineId: domaine.value }, "Domaine enregistré."));
   ouvrir.addEventListener("change", () => {
     void regler({ ouvrirDans: ouvrir.value as EtatGrist["ouvrirDans"] }, "Enregistré.");
     document.dispatchEvent(new CustomEvent("argos-grist-ouverture", { detail: ouvrir.value }));
   });
-
-  lire.addEventListener("click", async () => {
-    lire.disabled = true;
-    dire("Lecture de Grist…");
-    const arreter = garderEveille();
-    try {
-      const apercu = await envoyer<ApercuGrist>({ type: "lireGrist" });
-      dire("");
-      ouvrirApercu(apercu);
-    } catch (e) {
-      dire(e instanceof Error ? e.message : String(e), true);
-    } finally {
-      arreter();
-      lire.disabled = false;
-    }
-  });
+  ajouter.addEventListener("click", () => ouvrirReglageApp(null, domaines, (e) => ((etat = e), dessiner())));
 
   zone.replaceChildren(ligneActif, reglages, statut);
-  void charger().catch((e) => zone.replaceChildren(messageErreur("L'état de l'import Grist n'a pas pu être lu.", e)));
+  void charger().catch((e) => zone.replaceChildren(messageErreur("L'état des applications Grist n'a pas pu être lu.", e)));
 }
 
-const pluriel = (n: number, mot: string) => `${n} ${mot}${n > 1 ? "s" : ""}`;
+/** Liste déroulante de colonnes (« — » : aucune). */
+function choixColonne(colonnes: ColonneGrist[], valeur: string | undefined, vide: string | null): HTMLSelectElement {
+  const s = el("select");
+  if (vide !== null) {
+    const o = el("option", "", vide);
+    o.value = "";
+    s.append(o);
+  }
+  for (const c of colonnes) {
+    const o = el("option", "", c.libelle === c.id ? c.id : `${c.libelle} (${c.id})`);
+    o.value = c.id;
+    s.append(o);
+  }
+  s.value = valeur && colonnes.some((c) => c.id === valeur) ? valeur : vide !== null ? "" : (colonnes[0]?.id ?? "");
+  return s;
+}
 
-/** Fenêtre d'aperçu : ce qui sera créé ou mis à jour, à cocher ; « Importer » applique. */
-function ouvrirApercu(a: ApercuGrist): void {
-  const dlg = el("dialog", "dialogue boite apercu-grist");
+function ligne(libelle: string, controle: HTMLElement, aide = ""): HTMLElement {
+  const l = el("label", "ligne-reglage grist-ligne");
+  l.append(el("span", "", libelle), controle);
+  if (aide) l.title = aide;
+  return l;
+}
+
+/** Fenêtre de réglage d'une application (nouvelle si `app` est nul). */
+function ouvrirReglageApp(app: AppGrist | null, domaines: DomainesEtDossiers["domaines"], apres: (e: EtatGrist) => void): void {
+  const dlg = el("dialog", "dialogue boite reglage-grist");
   const form = el("form");
   form.method = "dialog";
-  form.append(el("h2", "", `Import depuis Grist : ${a.domaine.nom}`));
+  form.append(el("h2", "", app ? `Application « ${app.nom} »` : "Ajouter une application Grist"));
   form.append(
-    el("p", "aide", "Rien n'est encore enregistré. Cochez ce qu'Argos doit importer ; vos notes, tâches, conversations et rapports ne sont jamais modifiés. Une copie automatique est faite juste avant."),
+    el("p", "aide", "Argos montre les lignes d'une table du document (une tuile par ligne) et ne garde que ce qui est montré. Rien n'est jamais écrit dans Grist."),
   );
-  if (a.champsAjoutes.length) form.append(el("p", "aide", `Champs ajoutés au domaine « ${a.domaine.nom} » : ${a.champsAjoutes.join(", ")}.`));
-  for (const x of a.avertissements) form.append(el("p", "aide conv-erreur", x));
 
-  const cases = new Map<string, HTMLInputElement>();
-  const casesEtat = new Map<string, HTMLInputElement>();
+  const nom = el("input");
+  nom.value = app?.nom ?? "";
+  nom.required = true;
+  const adresse = el("input");
+  adresse.type = "url";
+  adresse.spellcheck = false;
+  adresse.placeholder = "https://grist.numerique.gouv.fr/o/…/…";
+  adresse.value = app?.adresse ?? "";
+  const modele = el("select");
+  for (const [v, t] of [["", "Aucun (choisir les colonnes)"], ...Object.entries(MODELES_GRIST).map(([k, m]) => [k, m.libelle])]) {
+    const o = el("option", "", t);
+    o.value = v;
+    modele.append(o);
+  }
+  modele.value = app?.modele ?? "";
+  const domaine = el("select");
+  domaine.append(Object.assign(el("option", "", "À choisir au moment de relier"), { value: "" }));
+  for (const d of domaines) domaine.append(Object.assign(el("option", "", d.nom), { value: d.id }));
+  domaine.value = app?.domaineId ?? "";
+  const lire = bouton("secondaire", app ? "Relire le document" : "Lire le document");
+  const etatLecture = el("span", "aide");
+  const ligneLire = el("div", "ligne-reglage");
+  ligneLire.append(lire, etatLecture);
 
-  const bloc = (titre: string, lignes: LigneImport[], avecEtat: boolean) => {
-    const section = el("section", "apercu-bloc");
-    const actives = lignes.filter((l) => l.action !== "inchange" || l.etat);
-    const inchangees = lignes.filter((l) => l.action === "inchange" && !l.etat);
-    const n = (act: LigneImport["action"]) => lignes.filter((l) => l.action === act).length;
-    section.append(el("h3", "", `${titre} : ${n("creer")} à créer, ${n("maj")} à mettre à jour, ${n("inchange")} inchangé${n("inchange") > 1 ? "s" : ""}`));
-    const ul = el("ul", "apercu-lignes");
-    for (const l of actives) {
-      const li = el("li", `apercu-ligne ${l.action}`);
-      if (l.action !== "inchange") {
-        const lab = el("label", "case");
-        const cb = el("input");
-        cb.type = "checkbox";
-        cb.checked = true;
-        cases.set(l.cle, cb);
-        lab.append(cb, el("span", "apercu-action", l.action === "creer" ? "Nouveau" : "Modifié"), el("strong", "", l.libelle));
-        li.append(lab);
-      } else li.append(el("strong", "", l.libelle));
-      if (l.detail) li.append(el("span", "aide", ` ${l.detail}`));
-      if (l.action === "maj" && l.changements.length) {
-        const ch = el("ul", "apercu-changements");
-        for (const c of l.changements) ch.append(el("li", "", c.avant ? `${c.champ} : ${c.avant} → ${c.apres}` : `${c.champ} : ${c.apres}`));
-        li.append(ch);
-      }
-      if (avecEtat && l.etat) {
-        const lab = el("label", "case apercu-etat");
-        const cb = el("input");
-        cb.type = "checkbox";
-        cb.checked = false;
-        casesEtat.set(l.cle, cb);
-        lab.append(cb, `État du dossier : ${l.etat.avant} → ${l.etat.apres} (comme dans Grist)`);
-        li.append(lab);
-      }
-      ul.append(li);
-    }
-    section.append(ul);
-    if (inchangees.length) {
-      const d = el("details", "apercu-inchanges");
-      d.append(el("summary", "", `${pluriel(inchangees.length, "ligne")} sans changement`));
-      const l2 = el("ul", "apercu-lignes");
-      for (const l of inchangees) l2.append(el("li", "", l.libelle + (l.detail ? ` — ${l.detail}` : "")));
-      d.append(l2);
-      section.append(d);
-    }
-    return section;
-  };
-  const corps = el("div", "apercu-corps");
-  corps.append(bloc("Laboratoires", a.labos, true), bloc("Personnes (annuaire)", a.personnes, false));
-  form.append(corps);
-
-  const etatTexte = el("p", "statut");
-  etatTexte.setAttribute("aria-live", "polite");
-  const annuler = bouton("secondaire", "Annuler");
-  annuler.type = "submit";
-  const importer = bouton("primaire", "Importer");
-  const rien = !cases.size && !casesEtat.size;
-  importer.disabled = rien;
-  if (rien) etatTexte.textContent = "Tout est déjà à jour.";
+  const colonnesZone = el("div", "grist-colonnes");
+  form.append(
+    ligne("Nom", nom),
+    ligne("Document", adresse, "Adresse du document tel qu'il s'affiche dans Grist"),
+    ligne("Modèle", modele, "Pré-remplit le choix des colonnes ; tout reste modifiable"),
+    ligne("Domaine des dossiers créés", domaine, "Proposé quand vous créez un dossier relié à une ligne"),
+    ligneLire,
+    colonnesZone,
+  );
+  const message = el("p", "statut");
+  message.setAttribute("aria-live", "polite");
+  const annuler = Object.assign(bouton("secondaire", "Annuler"), { type: "submit" as const });
+  const enregistrer = bouton("primaire", "Enregistrer");
+  enregistrer.disabled = true;
   const actions = el("div", "actions");
-  actions.append(annuler, importer);
-  form.append(etatTexte, actions);
+  actions.append(annuler, enregistrer);
+  form.append(message, actions);
   dlg.append(form);
-  // Fenêtre ouverte : l'arrière-plan reste éveillé (il relit Grist à l'import).
   const arreter = garderEveille();
   dlg.addEventListener("close", () => {
     arreter();
@@ -268,31 +246,146 @@ function ouvrirApercu(a: ApercuGrist): void {
   document.body.append(dlg);
   dlg.showModal();
 
-  importer.addEventListener("click", async () => {
-    const coches = (prefixe: string, m: Map<string, HTMLInputElement>) => [...m].filter(([k, cb]) => cb.checked && k.startsWith(prefixe)).map(([k]) => k);
-    importer.disabled = annuler.disabled = true;
-    etatTexte.textContent = "Import en cours…";
-    try {
-      const b = await envoyer<BilanImportGrist>({
-        type: "importerGrist",
-        choix: { labos: coches("labo:", cases), personnes: coches("personne:", cases), etats: coches("labo:", casesEtat) },
-      });
-      dlg.close();
-      await alerte(
-        [
-          `Laboratoires : ${b.crees} créé${b.crees > 1 ? "s" : ""}, ${b.misAJour} mis à jour.`,
-          `Annuaire : ${b.personnesAjoutees} personne${b.personnesAjoutees > 1 ? "s" : ""} ajoutée${b.personnesAjoutees > 1 ? "s" : ""}, ${b.personnesCompletees} complétée${b.personnesCompletees > 1 ? "s" : ""}.`,
-          b.champsAjoutes.length ? `Champs ajoutés : ${b.champsAjoutes.join(", ")}.` : "",
-        ]
-          .filter(Boolean)
-          .join("\n"),
-        "Import terminé",
+  let structure: TableGrist[] = [];
+  // Réglage en cours (partant de l'application, ou d'un modèle).
+  let brouillon: Omit<AppGrist, "id" | "nom" | "adresse"> = app ?? { table: "", titre: "", appoint: [], personnes: [], liees: [], jamais: [] };
+  let lire_colonnes: () => Omit<AppGrist, "id" | "nom" | "adresse"> = () => brouillon;
+
+  const dessinerColonnes = () => {
+    const tables = structure;
+    const table = el("select");
+    for (const t of tables) table.append(Object.assign(el("option", "", t.id), { value: t.id }));
+    table.value = tables.some((t) => t.id === brouillon.table) ? brouillon.table : (tables[0]?.id ?? "");
+    const zone = el("div");
+    const remplir = () => {
+      const t = tables.find((x) => x.id === table.value);
+      const cols = t?.colonnes ?? [];
+      const refs = cols.filter((c) => c.ref);
+      const titre = choixColonne(cols, brouillon.titre, null);
+      const etab = choixColonne(cols, brouillon.etablissement, "—");
+      const titreEtab = el("input");
+      titreEtab.type = "checkbox";
+      titreEtab.checked = !!brouillon.titreEtablissement;
+      const caseTitreEtab = el("label", "case");
+      caseTitreEtab.append(titreEtab, " Titre = nom de l'établissement (Commune), d'après l'annuaire d'Argos");
+      const etatC = choixColonne(cols, brouillon.etat, "—");
+      const lien = choixColonne(cols, brouillon.lien, "—");
+      const appoint = [0, 1, 2].map((i) => choixColonne(cols, brouillon.appoint[i], "—"));
+      const boiteAppoint = el("div", "grist-appoint");
+      boiteAppoint.append(...appoint);
+      const cases = (liste: { id: string; libelle: string }[], coches: string[]) => {
+        const boite = el("div", "grist-cases");
+        const m = new Map<string, HTMLInputElement>();
+        for (const x of liste) {
+          const cb = el("input");
+          cb.type = "checkbox";
+          cb.checked = coches.includes(x.id);
+          const l = el("label", "case");
+          l.append(cb, ` ${x.libelle}`);
+          boite.append(l);
+          m.set(x.id, cb);
+        }
+        if (!liste.length) boite.append(el("span", "aide", "aucune"));
+        return { boite, coches: () => [...m].filter(([, cb]) => cb.checked).map(([k]) => k) };
+      };
+      const personnes = cases(
+        refs.map((c) => ({ id: c.id, libelle: `${c.libelle} → ${c.ref}` })),
+        brouillon.personnes,
       );
-      location.reload();
+      // Tables liées : celles qui ont une référence vers la table principale.
+      const candidates = tables.filter((x) => x.id !== table.value && x.colonnes.some((c) => c.type === `Ref:${table.value}`));
+      const liees = cases(
+        candidates.map((x) => ({ id: x.id, libelle: x.id })),
+        brouillon.liees,
+      );
+      // Colonnes jamais lues : table principale et tables liées.
+      const jamaisListe = [t, ...candidates].filter((x): x is TableGrist => !!x).flatMap((x) => x.colonnes.map((c) => ({ id: `${x.id}.${c.id}`, libelle: `${x.id} · ${c.libelle}` })));
+      const jamais = cases(jamaisListe, brouillon.jamais);
+      const detailsJamais = el("details", "grist-jamais");
+      detailsJamais.append(el("summary", "", "Colonnes jamais gardées ni montrées"), jamais.boite);
+      if (brouillon.jamais.length) detailsJamais.open = true;
+
+      zone.replaceChildren(
+        ligne("Titre de la tuile", titre),
+        ligne("Établissement", etab, "Référence vers une table avec une colonne UAI, ou texte contenant l'UAI"),
+        caseTitreEtab,
+        ligne("État", etatC, "Pastille et filtre de la vue"),
+        ligne("Sur la tuile", boiteAppoint, "Jusqu'à trois colonnes d'appoint"),
+        ligne("Adresse d'une ligne", lien, "Colonne contenant l'adresse propre à chaque ligne ; sinon le bouton ouvre le document"),
+        el("p", "grist-sous-titre", "Personnes (annuaire, suggestions de classement)"),
+        personnes.boite,
+        el("p", "grist-sous-titre", "Tables liées montrées dans le détail"),
+        liees.boite,
+        detailsJamais,
+      );
+      lire_colonnes = () => ({
+        ...(brouillon.modele ? { modele: brouillon.modele } : {}),
+        ...(brouillon.colonnesLiees ? { colonnesLiees: brouillon.colonnesLiees } : {}),
+        table: table.value,
+        titre: titre.value,
+        appoint: appoint.map((s) => s.value).filter(Boolean),
+        ...(etatC.value ? { etat: etatC.value } : {}),
+        personnes: personnes.coches(),
+        ...(etab.value ? { etablissement: etab.value } : {}),
+        ...(titreEtab.checked ? { titreEtablissement: true } : {}),
+        ...(lien.value ? { lien: lien.value } : {}),
+        liees: liees.coches(),
+        jamais: jamais.coches(),
+      });
+    };
+    table.addEventListener("change", () => {
+      brouillon = { ...lire_colonnes(), table: table.value };
+      remplir();
+    });
+    remplir();
+    colonnesZone.replaceChildren(ligne("Table", table, "Une tuile par ligne de cette table"), zone);
+    enregistrer.disabled = !tables.length;
+  };
+
+  const appliquerModele = () => {
+    const m = MODELES_GRIST[modele.value];
+    if (!m) return;
+    brouillon = { ...m.app };
+    if (!nom.value.trim()) nom.value = m.app.nom;
+    if (!domaine.value) domaine.value = domaines.find((d) => /labo ?maths?/i.test(d.nom))?.id ?? "";
+  };
+  modele.addEventListener("change", () => {
+    appliquerModele();
+    if (structure.length) dessinerColonnes();
+  });
+
+  lire.addEventListener("click", async () => {
+    lire.disabled = true;
+    etatLecture.textContent = "Lecture du document…";
+    message.textContent = "";
+    try {
+      structure = await envoyer<TableGrist[]>({ type: "structureGrist", adresse: adresse.value });
+      etatLecture.textContent = `${structure.length} table${structure.length > 1 ? "s" : ""}`;
+      if (!app && modele.value && !brouillon.table) appliquerModele();
+      dessinerColonnes();
     } catch (e) {
-      etatTexte.textContent = "";
-      etatTexte.append(messageErreur(e instanceof Error ? e.message : "Import impossible.", e));
-      importer.disabled = annuler.disabled = false;
+      etatLecture.textContent = "";
+      message.textContent = e instanceof Error ? e.message : String(e);
+    } finally {
+      lire.disabled = false;
     }
   });
+
+  enregistrer.addEventListener("click", async () => {
+    if (!nom.value.trim()) return void (message.textContent = "Donnez un nom à l'application.");
+    const r: AppGrist = { id: app?.id ?? "", nom: nom.value.trim(), adresse: adresse.value.trim(), ...lire_colonnes(), ...(domaine.value ? { domaineId: domaine.value } : {}) };
+    if (!domaine.value) delete r.domaineId;
+    enregistrer.disabled = true;
+    try {
+      const e = await envoyer<EtatGrist>({ type: "enregistrerAppGrist", app: r });
+      dlg.close();
+      apres(e);
+      document.dispatchEvent(new CustomEvent("argos-grist-change"));
+    } catch (e) {
+      message.textContent = e instanceof Error ? e.message : String(e);
+      enregistrer.disabled = false;
+    }
+  });
+  // Application existante : le document est relu tout de suite pour montrer ses colonnes.
+  if (app) lire.click();
 }

@@ -109,8 +109,8 @@ import { conversationDesParents, etatApresDetachement, parentsProches } from "./
 import { MOTIF_ADRESSE_AGENDA, ORIGINE_GOOGLE_AGENDA, lireAgenda, type EvenementAgenda } from "./agenda";
 import { trierTaches } from "./taches";
 import { completer, modelesAlbert, type MessageAssistant } from "./assistant";
-import { CHAMPS_LABOMATH, lireTableGrist, planLabomath, trouverChamp, type PlanLabomath } from "./grist";
-import { ORIGINE_GRIST, estAdresseGrist, idDocumentGrist, type OuvertureGrist, type ApercuGrist, type BilanImportGrist, type ChoixImport, type EtatGrist } from "./grist-commun";
+import { fichesGrist, lireStructureGrist, lireTableGrist, tablesALire } from "./grist";
+import { FRAICHEUR_GRIST_MS, MODELES_GRIST, ORIGINE_GRIST, estAdresseGrist, idDocumentGrist, type AppGrist, type AppVueGrist, type CopieGrist, type EtatGrist, type FicheGrist, type GristDuDossier, type LienDossierGrist, type OuvertureGrist, type TableGrist, type VueGrist } from "./grist-commun";
 import {
   cleDossierTb,
   etatImport,
@@ -2027,6 +2027,16 @@ async function contexteSuggestions(convs: Map<string, Conversation>): Promise<Co
       }
     }
   }
+  // Lignes Grist reliées : leurs personnes (coordonnateurs d'un labo…) comptent comme celles des champs.
+  for (const [dossierId, gens] of await personnesGristDesDossiers()) {
+    if (!ouverts.has(dossierId)) continue;
+    const retirees = ouverts.get(dossierId)!.adressesRetirees ?? [];
+    for (const p of gens) {
+      if (retirees.includes(p.email)) continue;
+      const l = parChamp.get(p.email) ?? [];
+      if (!l.some((x) => x.dossierId === dossierId)) parChamp.set(p.email, [...l, { dossierId, role: p.libelle }]);
+    }
+  }
   const parUai = new Map<string, string[]>();
   for (const d of ouverts.values()) {
     for (const champ of champsEtab.get(d.domaineId) ?? []) {
@@ -3687,11 +3697,26 @@ async function traiter(req: Requete, sender: { tab?: { id: number } }): Promise<
     case "reglerGrist":
       return reglerGrist(req);
 
-    case "lireGrist":
-      return lireGrist();
+    case "structureGrist":
+      return structureGrist(req.adresse);
 
-    case "importerGrist":
-      return importerGrist(req.choix);
+    case "enregistrerAppGrist":
+      return enregistrerAppGrist(req.app);
+
+    case "supprimerAppGrist":
+      return supprimerAppGrist(req.id);
+
+    case "vueGrist":
+      return vueGrist(req.relire);
+
+    case "relierGrist":
+      return relierGrist(req);
+
+    case "delierGrist":
+      return delierGrist(req.dossierId);
+
+    case "gristDuDossier":
+      return gristDuDossier(req.dossierId);
 
     case "oublierJournalAssistant":
       await put("reglages", { cle: CLE_JOURNAL_ASSISTANT, valeur: [] });
@@ -4050,7 +4075,7 @@ async function ficheContact(email: string): Promise<FicheContact> {
 const CLE_AGENDAS = "agendas";
 const CLE_CACHE_AGENDAS = "agendaCache";
 /** Réglages propres à cet ordinateur : hors des sauvegardes, gardés lors d'un import ou d'une restauration. */
-const REGLAGES_LOCAUX = [CLE_AGENDAS, CLE_CACHE_AGENDAS, "assistant", "assistantJournal", "grist"];
+const REGLAGES_LOCAUX = [CLE_AGENDAS, CLE_CACHE_AGENDAS, "assistant", "assistantJournal", "grist", "gristCopies"];
 /** Relecture au plus toutes les 30 minutes (à la demande d'une vue), ou sur « Actualiser ». */
 const FRAICHEUR_AGENDA_MS = 30 * 60 * 1000;
 /** Période gardée : de 60 jours avant aujourd'hui à 180 jours après. */
@@ -4768,40 +4793,49 @@ async function envoyerAssistant(jeton: string): Promise<ReponseAssistant> {
 }
 
 // ---------------------------------------------------------------------------
-// Applications Grist (import en lecture seule, LaboMath d'abord). Aperçu (`lireGrist`), puis import des
-// lignes cochées (`importerGrist`, qui relit Grist : rien n'est gardé entre les deux, l'arrière-plan peut
-// être suspendu). Seuls les champs venus de Grist changent ; notes, tâches, conversations, rapports jamais.
-// Réglage propre à cet ordinateur (REGLAGES_LOCAUX) : la clé ne quitte pas l'ordinateur.
+// Applications Grist (lecture seule). Vue « Applications Grist » : une copie par application (réglage
+// `gristCopies`, sur cet ordinateur), relue si elle a plus de 30 minutes ou sur « Relire ». Une ligne
+// peut être reliée à un dossier (`Dossier.source`, un dossier par ligne). Les personnes des lignes
+// reliées servent aux suggestions de classement (`personnesGristDesDossiers`).
+// Réglages propres à cet ordinateur (REGLAGES_LOCAUX) : la clé ne quitte pas l'ordinateur.
 // ---------------------------------------------------------------------------
 
 const CLE_GRIST = "grist";
+const CLE_COPIES_GRIST = "gristCopies";
 
 interface ReglageGrist {
   actif: boolean;
   cle: string;
-  adresse: string;
-  domaineId: string;
-  importeLe?: string;
   ouvrirDans?: OuvertureGrist;
+  apps?: AppGrist[];
+  /** Avant la 1.7 : document LaboMath importé (repris en application). */
+  adresse?: string;
+  domaineId?: string;
+  importeLe?: string;
 }
 
-async function lireReglageGrist(): Promise<ReglageGrist> {
-  const v = (await reglage(CLE_GRIST)) as Partial<ReglageGrist> | undefined;
-  return { actif: false, cle: "", adresse: "", domaineId: "", ...(v ?? {}) };
+async function lireReglageGrist(): Promise<ReglageGrist & { apps: AppGrist[] }> {
+  const v = ((await reglage(CLE_GRIST)) as Partial<ReglageGrist> | undefined) ?? {};
+  const g = { actif: false, cle: "", ...v, apps: v.apps ?? [] };
+  // 1.6 → 1.7 : le document LaboMath importé devient une application (modèle LaboMath).
+  if (!v.apps && v.adresse) {
+    g.apps = [{ ...MODELES_GRIST.labomath.app, id: newId(), adresse: v.adresse, ...(v.domaineId ? { domaineId: v.domaineId } : {}) }];
+    delete g.adresse;
+    delete g.domaineId;
+    delete g.importeLe;
+    await put("reglages", { cle: CLE_GRIST, valeur: g });
+  }
+  return g;
 }
 
 async function etatGrist(): Promise<EtatGrist> {
   const g = await lireReglageGrist();
-  // Domaine par défaut : celui qui s'appelle Labomaths.
-  const domaineId = g.domaineId || (await getAll("domaines")).find((d) => /labo ?maths?/i.test(d.nom))?.id || "";
   return {
     actif: g.actif,
     permission: await messenger.permissions.contains({ origins: [ORIGINE_GRIST] }),
     ...(g.cle ? { cle: `…${g.cle.slice(-4)}` } : {}),
-    adresse: g.adresse,
-    domaineId,
-    ...(g.importeLe ? { importeLe: g.importeLe } : {}),
     ouvrirDans: g.ouvrirDans ?? "thunderbird",
+    apps: g.apps,
   };
 }
 
@@ -4821,158 +4855,199 @@ async function ouvrirAdresse(url: string): Promise<void> {
   await messenger.windows.openDefaultBrowser(url);
 }
 
-async function reglerGrist(r: { actif?: boolean; cle?: string; adresse?: string; domaineId?: string; ouvrirDans?: OuvertureGrist }): Promise<EtatGrist> {
+async function reglerGrist(r: { actif?: boolean; cle?: string; ouvrirDans?: OuvertureGrist }): Promise<EtatGrist> {
   const g = await lireReglageGrist();
   if (r.ouvrirDans === "thunderbird" || r.ouvrirDans === "navigateur") g.ouvrirDans = r.ouvrirDans;
   if (r.cle !== undefined) g.cle = r.cle.trim();
-  if (r.adresse !== undefined) {
-    if (r.adresse.trim() && !idDocumentGrist(r.adresse)) throw new Error("Adresse non reconnue : collez l'adresse du document tel qu'il s'affiche dans Grist (grist.numerique.gouv.fr).");
-    g.adresse = r.adresse.trim();
-  }
-  if (r.domaineId !== undefined) g.domaineId = r.domaineId;
   if (r.actif !== undefined) g.actif = r.actif;
   await put("reglages", { cle: CLE_GRIST, valeur: g });
   return etatGrist();
 }
 
-/** Lit LaboMath dans Grist et calcule ce que l'import ferait (rien n'est écrit). */
-async function calculerImportGrist(): Promise<{ plan: PlanLabomath; domaine: Domaine; doc: string; avertissements: string[] }> {
+function docDeApp(app: AppGrist): string {
+  const doc = idDocumentGrist(app.adresse);
+  if (!doc) throw new Error(`Adresse du document « ${app.nom} » non reconnue (Options → Applications Grist).`);
+  return doc;
+}
+
+async function cleGristActive(): Promise<string> {
   const g = await lireReglageGrist();
   if (!g.actif) throw new Error("Les applications Grist ne sont pas activées (Options → Applications Grist).");
-  const doc = idDocumentGrist(g.adresse);
-  if (!doc) throw new Error("Indiquez l'adresse du document LaboMath (Options → Applications Grist).");
-  const etat = await etatGrist();
-  const domaine = etat.domaineId ? await get("domaines", etat.domaineId) : undefined;
-  if (!domaine) throw new Error("Choisissez le domaine qui reçoit les laboratoires (Options → Applications Grist).");
-  const [labos, personnes, etablissements] = await Promise.all(
-    ["Laboratoires", "Personnes", "Etablissements"].map((t) => lireTableGrist(g.cle, doc, t)),
-  );
-  const avertissements: string[] = [];
-  const rapports = await lireTableGrist(g.cle, doc, "Rapports").catch((e: Error) => {
-    avertissements.push(`Rapports non lus (${e.message}) : le champ « Rapports (Grist) » ne sera pas rempli.`);
-    return null;
-  });
-  const etabs = new Map((await getAll("etablissements")).map((e) => [e.uai, e]));
-  const dossiers = (await getByIndex("dossiers", "domaineId", domaine.id)).filter((d) => d.id !== domaine.dossierGeneralId);
-  const plan = planLabomath(
-    { labos, personnes, etablissements, rapports },
-    {
-      doc,
-      adresse: g.adresse,
-      domaine,
-      dossiers,
-      contacts: new Map((await getAll("contacts")).map((c) => [c.email, c])),
-      nomEtablissement: (uai) => etabs.get(uai)?.nom,
-      communeEtablissement: (uai) => etabs.get(uai)?.commune,
-    },
-  );
-  return { plan, domaine, doc, avertissements };
+  return g.cle;
 }
 
-async function lireGrist(): Promise<ApercuGrist> {
-  const { plan, domaine, avertissements } = await calculerImportGrist();
-  return {
-    domaine: { id: domaine.id, nom: domaine.nom },
-    champsAjoutes: plan.champsAjoutes,
-    labos: plan.labos.map((l) => l.apercu),
-    personnes: plan.personnes.map((p) => p.apercu),
-    avertissements,
-  };
+/** Réglage d'une application : tables et colonnes du document (adresse collée). */
+async function structureGrist(adresse: string): Promise<TableGrist[]> {
+  const doc = idDocumentGrist(adresse);
+  if (!doc) throw new Error("Adresse non reconnue : collez l'adresse du document tel qu'il s'affiche dans Grist (grist.numerique.gouv.fr).");
+  return lireStructureGrist(await cleGristActive(), doc);
 }
 
-async function importerGrist(choix: ChoixImport): Promise<BilanImportGrist> {
-  const { plan, domaine, doc } = await calculerImportGrist();
-  await prendreInstantane("avant un import Grist");
-  const maintenant = new Date().toISOString();
-
-  // Champs du domaine : ajoutés s'ils manquent (ou remis s'ils avaient été masqués), jamais retirés.
-  const dom = (await get("domaines", domaine.id))!;
-  const ids = new Map<string, string>();
-  const ajoutes: string[] = [];
-  for (const spec of CHAMPS_LABOMATH) {
-    let c = trouverChamp(dom.champs, spec);
-    if (c?.masque) delete c.masque;
-    if (!c) {
-      const base = idDeLibelle(spec.label);
-      let id = base;
-      for (let i = 2; dom.champs.some((x) => x.id === id); i++) id = `${base}_${i}`;
-      c = { id, label: spec.label, type: spec.type, ...("options" in spec ? { options: [...spec.options] } : {}) };
-      dom.champs.push(c);
-      ajoutes.push(spec.label);
-    }
-    ids.set(spec.cle, c.id);
-  }
-  await put("domaines", dom);
-
-  const coches = new Set(choix.labos);
-  const etats = new Set(choix.etats);
-  let crees = 0;
-  let misAJour = 0;
-  for (const l of plan.labos) {
-    const source = { doc, table: "Laboratoires", ligne: l.ligne };
-    const valeurs: Record<string, string> = {};
-    for (const [cle, v] of Object.entries(l.valeurs)) if (v !== undefined) valeurs[ids.get(cle)!] = v;
-    if (!l.dossierId) {
-      if (!coches.has(l.cle)) continue;
-      await put("dossiers", { id: newId(), domaineId: dom.id, nom: l.nom, etat: l.etat, valeurs, notes: "", source, creeLe: maintenant, modifieLe: maintenant });
-      crees++;
-      continue;
-    }
-    const d = await get("dossiers", l.dossierId);
-    if (!d) continue;
-    const appliquer = coches.has(l.cle) && l.apercu.action === "maj";
-    // Lien à sa ligne Grist posé même sans changement : le prochain import le retrouvera.
-    if (!appliquer && !etats.has(l.cle) && d.source) continue;
-    d.source = source;
-    if (appliquer) {
-      d.nom = l.nom;
-      d.valeurs = { ...d.valeurs, ...valeurs };
-      misAJour++;
-    }
-    if (etats.has(l.cle) && d.etat !== "archive") {
-      d.etat = l.etat;
-      if (!appliquer) misAJour++;
-    }
-    d.modifieLe = maintenant;
-    await put("dossiers", d);
-  }
-
-  const personnes = new Set(choix.personnes);
-  let personnesAjoutees = 0;
-  let personnesCompletees = 0;
-  for (const p of plan.personnes) {
-    if (!personnes.has(p.cle) || p.apercu.action === "inchange") continue;
-    const source = { doc, table: "Personnes", ligne: p.ligne };
-    const c = await get("contacts", p.email);
-    if (!c) {
-      await put("contacts", {
-        email: p.email,
-        nomAffiche: `${p.prenom} ${p.nom}`.trim(),
-        nom: p.nom,
-        prenom: p.prenom,
-        telephone: "",
-        roles: p.role ? [p.role] : [],
-        source,
-        creeLe: maintenant,
-        modifieLe: maintenant,
-      });
-      personnesAjoutees++;
-      continue;
-    }
-    // Complétée, jamais écrasée : prénom et nom s'ils sont vides, rôle ajouté s'il manque.
-    if (!c.prenom) c.prenom = p.prenom;
-    if (!c.nom) c.nom = p.nom;
-    if (p.apercu.changements.some((x) => x.champ === "Rôle") && p.role) c.roles = [...c.roles, p.role];
-    c.source ??= source;
-    c.modifieLe = maintenant;
-    await put("contacts", c);
-    personnesCompletees++;
-  }
+async function enregistrerAppGrist(app: AppGrist): Promise<EtatGrist> {
+  if (!app.nom.trim() || !app.table || !app.titre) throw new Error("Nom, table et colonne titre sont nécessaires.");
+  docDeApp(app);
   const g = await lireReglageGrist();
-  await put("reglages", { cle: CLE_GRIST, valeur: { ...g, importeLe: maintenant } });
-  return { crees, misAJour, personnesAjoutees, personnesCompletees, champsAjoutes: ajoutes };
+  const i = g.apps.findIndex((x) => x.id === app.id);
+  const propre = { ...app, id: app.id || newId(), nom: app.nom.trim(), appoint: app.appoint.slice(0, 3) };
+  if (i >= 0) g.apps[i] = propre;
+  else g.apps.push(propre);
+  await put("reglages", { cle: CLE_GRIST, valeur: g });
+  // Réglage changé : la copie sera relue.
+  const copies = await lireCopiesGrist();
+  delete copies[propre.id];
+  await put("reglages", { cle: CLE_COPIES_GRIST, valeur: copies });
+  return etatGrist();
 }
 
+/** Retire une application ; les dossiers reliés à ses lignes sont déliés (rien d'autre ne change). */
+async function supprimerAppGrist(id: string): Promise<EtatGrist> {
+  const g = await lireReglageGrist();
+  const app = g.apps.find((x) => x.id === id);
+  if (!app) return etatGrist();
+  const doc = idDocumentGrist(app.adresse);
+  const autres = g.apps.filter((x) => x.id !== id);
+  for (const d of await getAll("dossiers")) {
+    if (d.source && d.source.doc === doc && d.source.table === app.table && !autres.some((x) => idDocumentGrist(x.adresse) === doc && x.table === app.table)) {
+      delete d.source;
+      d.modifieLe = new Date().toISOString();
+      await put("dossiers", d);
+    }
+  }
+  g.apps = autres;
+  await put("reglages", { cle: CLE_GRIST, valeur: g });
+  const copies = await lireCopiesGrist();
+  delete copies[id];
+  await put("reglages", { cle: CLE_COPIES_GRIST, valeur: copies });
+  return etatGrist();
+}
+
+async function lireCopiesGrist(): Promise<Record<string, CopieGrist>> {
+  return ((await reglage(CLE_COPIES_GRIST)) as Record<string, CopieGrist> | undefined) ?? {};
+}
+
+/** Relit une application dans Grist et garde sa copie (une erreur est gardée avec l'ancienne copie). */
+async function relireAppGrist(app: AppGrist, cle: string): Promise<CopieGrist> {
+  const copies = await lireCopiesGrist();
+  let copie: CopieGrist;
+  try {
+    const doc = docDeApp(app);
+    const structure = await lireStructureGrist(cle, doc);
+    const aLire = tablesALire(app, structure);
+    const lignes = new Map(await Promise.all(aLire.map(async (t) => [t, await lireTableGrist(cle, doc, t, app.jamais)] as const)));
+    const etabs = new Map((await getAll("etablissements")).map((e) => [e.uai, e]));
+    copie = { ...fichesGrist(app, structure, lignes, { etablissement: (uai) => etabs.get(uai) }), luLe: new Date().toISOString() };
+  } catch (e) {
+    copie = { ...(copies[app.id] ?? { fiches: [] }), erreur: e instanceof Error ? e.message : String(e) };
+  }
+  copies[app.id] = copie;
+  await put("reglages", { cle: CLE_COPIES_GRIST, valeur: copies });
+  return copie;
+}
+
+/** Dossiers reliés à une application, par numéro de ligne. */
+async function liensGrist(app: AppGrist): Promise<Record<number, LienDossierGrist>> {
+  const doc = idDocumentGrist(app.adresse);
+  const aTraiter = new Map<string, number>();
+  for (const r of await getAll("rattachements")) if (r.etat === "a_traiter") aTraiter.set(r.dossierId, (aTraiter.get(r.dossierId) ?? 0) + 1);
+  const res: Record<number, LienDossierGrist> = {};
+  for (const d of await getAll("dossiers")) {
+    if (d.etat === "archive" || !d.source || d.source.doc !== doc || d.source.table !== app.table) continue;
+    res[d.source.ligne] = { dossierId: d.id, nom: d.nom, domaineId: d.domaineId, aTraiter: aTraiter.get(d.id) ?? 0 };
+  }
+  return res;
+}
+
+/** Vue « Applications Grist » : copies (relues si trop anciennes, ou toutes avec `relire`) et dossiers reliés. */
+async function vueGrist(relire = false): Promise<VueGrist> {
+  const g = await lireReglageGrist();
+  const permission = await messenger.permissions.contains({ origins: [ORIGINE_GRIST] });
+  const copies = await lireCopiesGrist();
+  const peutLire = g.actif && permission && !!g.cle;
+  const apps: AppVueGrist[] = [];
+  for (const app of g.apps) {
+    let copie = copies[app.id];
+    const age = copie?.luLe ? Date.now() - new Date(copie.luLe).getTime() : Infinity;
+    if (peutLire && (relire || !copie || age > FRAICHEUR_GRIST_MS)) copie = await relireAppGrist(app, g.cle);
+    apps.push({ app, copie: copie ?? { fiches: [] }, liens: await liensGrist(app) });
+  }
+  return { actif: g.actif, permission, cle: !!g.cle, ouvrirDans: g.ouvrirDans ?? "thunderbird", apps };
+}
+
+/**
+ * Relie une ligne à un dossier existant ou à un nouveau (nommé d'après la ligne, champ Établissement
+ * rempli s'il y en a un). Un dossier par ligne, une ligne par dossier : l'ancien lien est remplacé.
+ */
+async function relierGrist(r: { appId: string; ligne: number; dossierId?: string; domaineId?: string }): Promise<{ dossierId: string }> {
+  const g = await lireReglageGrist();
+  const app = g.apps.find((x) => x.id === r.appId);
+  if (!app) throw new Error("Application Grist inconnue.");
+  const source = { doc: docDeApp(app), table: app.table, ligne: r.ligne };
+  const maintenant = new Date().toISOString();
+  let dossier: Dossier | undefined;
+  if (r.dossierId) dossier = await get("dossiers", r.dossierId);
+  else if (r.domaineId) {
+    const dom = await get("domaines", r.domaineId);
+    if (!dom) throw new Error("Domaine introuvable.");
+    const fiche = (await lireCopiesGrist())[app.id]?.fiches.find((f) => f.ligne === r.ligne);
+    const valeurs: Record<string, string> = {};
+    const champEtab = dom.champs.find((c) => c.type === "etablissement" && !c.masque);
+    if (champEtab && fiche?.uai) valeurs[champEtab.id] = fiche.uai;
+    dossier = { id: newId(), domaineId: dom.id, nom: fiche?.titre ?? `${app.nom} ${r.ligne}`, etat: "actif", valeurs, notes: "", creeLe: maintenant, modifieLe: maintenant };
+  }
+  if (!dossier) throw new Error("Dossier introuvable.");
+  // Une ligne n'a qu'un dossier : un autre dossier relié à cette ligne est délié.
+  for (const d of await getAll("dossiers")) {
+    if (d.id !== dossier.id && d.source && d.source.doc === source.doc && d.source.table === source.table && d.source.ligne === source.ligne) {
+      delete d.source;
+      d.modifieLe = maintenant;
+      await put("dossiers", d);
+    }
+  }
+  dossier.source = source;
+  dossier.modifieLe = maintenant;
+  await put("dossiers", dossier);
+  return { dossierId: dossier.id };
+}
+
+async function delierGrist(dossierId: string): Promise<void> {
+  const d = await get("dossiers", dossierId);
+  if (!d?.source) return;
+  delete d.source;
+  d.modifieLe = new Date().toISOString();
+  await put("dossiers", d);
+}
+
+/** Application d'un dossier relié, et sa ligne d'après la copie (relue si trop ancienne). */
+async function gristDuDossier(dossierId: string): Promise<GristDuDossier | null> {
+  const d = await get("dossiers", dossierId);
+  if (!d?.source) return null;
+  const g = await lireReglageGrist();
+  const app = g.apps.find((x) => idDocumentGrist(x.adresse) === d.source!.doc && x.table === d.source!.table);
+  if (!app) return null;
+  let copie = (await lireCopiesGrist())[app.id];
+  const age = copie?.luLe ? Date.now() - new Date(copie.luLe).getTime() : Infinity;
+  if (g.actif && g.cle && age > FRAICHEUR_GRIST_MS && (await messenger.permissions.contains({ origins: [ORIGINE_GRIST] }))) copie = await relireAppGrist(app, g.cle);
+  const fiche = copie?.fiches.find((f) => f.ligne === d.source!.ligne);
+  return { app, ...(fiche ? { fiche } : {}), ...(copie?.luLe ? { luLe: copie.luLe } : {}), ...(copie?.erreur ? { erreur: copie.erreur } : {}) };
+}
+
+/** Personnes des lignes reliées (copie seule, sans réseau) : dossier → personnes, pour les suggestions. */
+async function personnesGristDesDossiers(): Promise<Map<string, { email: string; libelle: string }[]>> {
+  const res = new Map<string, { email: string; libelle: string }[]>();
+  const g = (await reglage(CLE_GRIST)) as Partial<ReglageGrist> | undefined;
+  if (!g?.apps?.length) return res;
+  const copies = await lireCopiesGrist();
+  const parSource = new Map<string, FicheGrist>();
+  for (const app of g.apps) {
+    const doc = idDocumentGrist(app.adresse);
+    for (const f of copies[app.id]?.fiches ?? []) parSource.set(`${doc}|${app.table}|${f.ligne}`, f);
+  }
+  for (const d of await getAll("dossiers")) {
+    const f = d.source && parSource.get(`${d.source.doc}|${d.source.table}|${d.source.ligne}`);
+    if (f?.personnes.length) res.set(d.id, f.personnes);
+  }
+  return res;
+}
 // ---------------------------------------------------------------------------
 // Stockage et statistiques (Options → Stockage, vue « Statistiques ») : lecture seule, sauf le ménage
 // ---------------------------------------------------------------------------

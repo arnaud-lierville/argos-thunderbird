@@ -1,12 +1,22 @@
-// Applications Grist (import en lecture seule) : ce que l'arrière-plan et les pages partagent.
+// Applications Grist (lecture seule) : ce que l'arrière-plan et les pages partagent.
 //
-// Décidé le 07/12/2026 (1.6) : Argos lit, à la demande, les tables d'un document Grist de
-// l'utilisateur (grist.numerique.gouv.fr) avec sa clé d'API, et n'y écrit jamais. Désactivé par
-// défaut ; clé gardée sur cet ordinateur (hors sauvegardes). Première application : LaboMath.
+// Décidé le 07/12/2026 (1.6) : Argos lit les tables d'un document Grist de l'utilisateur
+// (grist.numerique.gouv.fr) avec sa clé d'API, et n'y écrit jamais. Désactivé par défaut ; clé gardée
+// sur cet ordinateur (hors sauvegardes).
+// Décidé le 11/12/2026 (1.7) : plus d'import en dossiers. Une vue « Applications Grist » montre les
+// lignes d'une table (tuiles, liste), avec une copie relue si elle a plus de 30 minutes ; une ligne peut
+// être reliée à un dossier d'Argos (`Dossier.source`). Générique : chaque application est décrite par
+// un réglage (`AppGrist`) ; LaboMath est un modèle qui le pré-remplit.
 
 export const ADRESSE_GRIST = "https://grist.numerique.gouv.fr";
 /** Permission facultative, demandée à l'activation, rendue à la désactivation. */
 export const ORIGINE_GRIST = "https://grist.numerique.gouv.fr/*";
+
+/** Copie relue à l'ouverture de la vue au-delà de ce délai. */
+export const FRAICHEUR_GRIST_MS = 30 * 60 * 1000;
+
+/** « thunderbird » : un onglet de Thunderbird (par défaut) ; « navigateur » : le navigateur par défaut. */
+export type OuvertureGrist = "thunderbird" | "navigateur";
 
 /** Options → Applications Grist ; la clé n'est jamais renvoyée entière aux pages. */
 export interface EtatGrist {
@@ -14,18 +24,139 @@ export interface EtatGrist {
   permission: boolean;
   /** Fin de la clé (« …a1b2 »), ou absente. */
   cle?: string;
-  /** Adresse du document LaboMath, telle que collée. */
-  adresse: string;
-  /** Domaine qui reçoit les laboratoires. */
-  domaineId: string;
-  /** Dernier import (ISO). */
-  importeLe?: string;
-  /** Où s'ouvrent les adresses de Grist (champ, lien, bouton de la fiche). */
+  /** Où s'ouvrent les adresses de Grist (champ, lien, bouton). */
   ouvrirDans: OuvertureGrist;
+  apps: AppGrist[];
 }
 
-/** « thunderbird » : un onglet de Thunderbird (par défaut) ; « navigateur » : le navigateur par défaut. */
-export type OuvertureGrist = "thunderbird" | "navigateur";
+/** Une colonne d'une table Grist (d'après l'API `/columns`). */
+export interface ColonneGrist {
+  id: string;
+  libelle: string;
+  /** Type Grist : Text, Choice, ChoiceList, Date, DateTime:…, Bool, Int, Numeric, Ref:T, RefList:T, Attachments, Any. */
+  type: string;
+  /** Table visée par une référence (Ref ou RefList). */
+  ref?: string;
+  /** Numéro interne de la colonne (`colRef`) et de la colonne affichée d'une référence (`visibleCol`). */
+  colRef?: number;
+  visible?: number;
+  /** Choix proposés (Choice, ChoiceList), dans l'ordre de Grist. */
+  choix?: string[];
+}
+
+export interface TableGrist {
+  id: string;
+  colonnes: ColonneGrist[];
+}
+
+/** Une application Grist suivie par Argos (réglage de cet ordinateur). Les colonnes sont désignées par leur id. */
+export interface AppGrist {
+  id: string;
+  nom: string;
+  /** Modèle d'origine (« labomath ») : simple mémo, le réglage peut être modifié ensuite. */
+  modele?: string;
+  /** Adresse du document, telle que collée. */
+  adresse: string;
+  /** Table principale : une tuile par ligne. */
+  table: string;
+  titre: string;
+  /** Colonnes d'appoint montrées sur la tuile (3 au plus). */
+  appoint: string[];
+  /** Colonne d'état (pastille, filtre). */
+  etat?: string;
+  /** Références vers une table de personnes (avec une colonne e-mail) : annuaire, suggestions de classement. */
+  personnes: string[];
+  /** Référence vers une table d'établissements (colonne UAI) ou texte contenant l'UAI. */
+  etablissement?: string;
+  /** Colonne d'adresse propre à chaque ligne (sinon : l'adresse du document). */
+  lien?: string;
+  /** Tables liées montrées dans le détail (elles ont une référence vers la table principale). */
+  liees: string[];
+  /** Colonnes montrées par table liée ; absentes : les 3 premières. */
+  colonnesLiees?: Record<string, string[]>;
+  /** « Table.Colonne » jamais gardées ni montrées. */
+  jamais: string[];
+  /** Titre = « Nom (Commune) » de l'établissement (annuaire d'Argos), à défaut la colonne titre. */
+  titreEtablissement?: boolean;
+  /** Domaine proposé pour créer un dossier relié. */
+  domaineId?: string;
+}
+
+/** Une ligne de la table principale, mise en forme (textes lisibles, rien d'autre n'est gardé). */
+export interface FicheGrist {
+  ligne: number;
+  titre: string;
+  etat?: string;
+  appoint: { libelle: string; valeur: string }[];
+  personnes: { email: string; nom: string; libelle: string }[];
+  uai?: string;
+  lien?: string;
+  /** Toutes les colonnes montrées (hors « jamais »), dans l'ordre de Grist. */
+  champs: { libelle: string; valeur: string }[];
+  liees: { table: string; colonnes: string[]; lignes: string[][] }[];
+}
+
+/** Copie gardée sur cet ordinateur (réglage `gristCopies`, hors sauvegardes). */
+export interface CopieGrist {
+  luLe?: string;
+  erreur?: string;
+  fiches: FicheGrist[];
+  /** Libellé de la colonne d'état et ses valeurs, dans l'ordre de Grist. */
+  etat?: { libelle: string; valeurs: string[] };
+}
+
+/** Dossier d'Argos relié à une ligne. */
+export interface LienDossierGrist {
+  dossierId: string;
+  nom: string;
+  domaineId: string;
+  aTraiter: number;
+}
+
+export interface AppVueGrist {
+  app: AppGrist;
+  copie: CopieGrist;
+  /** Numéro de ligne → dossier relié. */
+  liens: Record<number, LienDossierGrist>;
+}
+
+export interface VueGrist {
+  actif: boolean;
+  permission: boolean;
+  cle: boolean;
+  ouvrirDans: OuvertureGrist;
+  apps: AppVueGrist[];
+}
+
+/** Bloc « Grist » de la fiche d'un dossier relié. */
+export interface GristDuDossier {
+  app: AppGrist;
+  fiche?: FicheGrist;
+  luLe?: string;
+  erreur?: string;
+}
+
+/** Modèles : réglage pré-rempli (les colonnes absentes du document sont ignorées). */
+export const MODELES_GRIST: Record<string, { libelle: string; app: Omit<AppGrist, "id" | "adresse" | "domaineId"> }> = {
+  labomath: {
+    libelle: "LaboMath",
+    app: {
+      nom: "LaboMath",
+      modele: "labomath",
+      table: "Laboratoires",
+      titre: "Libelle",
+      appoint: ["Ville", "Thematique", "Date_creation"],
+      etat: "Etat",
+      personnes: ["Coordonnateurs"],
+      etablissement: "Etablissement",
+      liees: ["Rapports"],
+      colonnesLiees: { Rapports: ["Annee", "Statut", "Date_depot"] },
+      // Rémunération et commentaire : chiffrés dans LaboMath ; position : inutile ici.
+      jamais: ["Rapports.Remuneration", "Rapports.Commentaire", "Laboratoires.Lat", "Laboratoires.Lon"],
+      titreEtablissement: true,
+    },
+  },
+};
 
 /** Adresse sur grist.numerique.gouv.fr ? */
 export function estAdresseGrist(url: string): boolean {
@@ -35,52 +166,6 @@ export function estAdresseGrist(url: string): boolean {
   } catch {
     return false;
   }
-}
-
-/** Un changement montré dans l'aperçu : champ, ancienne et nouvelle valeur (texte lisible). */
-export interface ChangementImport {
-  champ: string;
-  avant: string;
-  apres: string;
-}
-
-/** Une ligne de l'aperçu (laboratoire ou personne). */
-export interface LigneImport {
-  /** Clé stable : « labo:<ligne Grist> », « personne:<adresse> ». */
-  cle: string;
-  action: "creer" | "maj" | "inchange";
-  libelle: string;
-  /** Précision (établissement, fonction…). */
-  detail?: string;
-  changements: ChangementImport[];
-  /** Laboratoire existant dont l'état Grist diffère : proposé, pas coché par défaut. */
-  etat?: { avant: string; apres: string };
-}
-
-export interface ApercuGrist {
-  domaine: { id: string; nom: string };
-  /** Champs ajoutés au domaine à l'import (libellés). */
-  champsAjoutes: string[];
-  labos: LigneImport[];
-  personnes: LigneImport[];
-  /** Tables illisibles (droits) : l'import se fait sans elles. */
-  avertissements: string[];
-}
-
-/** Ce que l'utilisateur a coché dans l'aperçu (clés des lignes). */
-export interface ChoixImport {
-  labos: string[];
-  personnes: string[];
-  /** Laboratoires existants dont l'état Grist est appliqué. */
-  etats: string[];
-}
-
-export interface BilanImportGrist {
-  crees: number;
-  misAJour: number;
-  personnesAjoutees: number;
-  personnesCompletees: number;
-  champsAjoutes: string[];
 }
 
 /** Identifiant du document Grist tiré de l'adresse collée (ou l'identifiant lui-même). */

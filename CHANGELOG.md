@@ -9,14 +9,28 @@ Rubriques : **Ajouté**, **Modifié**, **Corrigé**, **Retiré**, **Données** (
 ## [Non publié]
 
 ### En bref
+- [tableur] **Applications Grist** : vos labos LaboMath (ou toute autre application Grist) en tuiles, à jour, ouverts dans Grist d'un clic, et reliés à vos dossiers si vous le voulez.
 - [personnes] **Suggestions d'après les fiches** : un mail d'une personne inscrite dans un dossier (coordonnateur d'un labo…) propose ce dossier.
 - [liste] **Classer dans un grand domaine** : les domaines de plus de 10 dossiers tiennent sur une ligne dans la liste, à déplier ou à chercher.
 
 ### Ajouté
+- Vue **Applications Grist** (arbre, sous Agenda ; aussi depuis Options) : les lignes d'une table de vos applications Grist en tuiles ou en liste, avec recherche, filtre par état et copie relue à l'ouverture si elle a plus de 30 minutes (« Relire » pour forcer ; consultable sans réseau). Un clic montre toute la ligne : ses colonnes, ses personnes, ses tables liées (les rapports annuels d'un labo…). « Ouvrir dans Grist » (onglet de Thunderbird ou navigateur, selon le réglage).
+- **Relier une ligne à un dossier** d'Argos (existant ou créé d'un clic, nommé d'après la ligne, établissement rempli) : la tuile montre le dossier et ce qu'il a à traiter ; la fiche du dossier montre un bandeau Grist à jour (détails, ouvrir, délier). Les personnes de la ligne (coordonnateurs d'un labo…) font proposer ce dossier pour leurs mails.
+- **N'importe quelle application Grist** : Options → Applications Grist → « Ajouter une application… » : adresse du document, puis table, colonne titre, état, établissement, colonnes d'appoint, personnes, tables liées, colonnes jamais gardées. Le modèle **LaboMath** pré-remplit tout.
 - Suggestions de classement (« À classer », bandeau, fenêtre de rattachement, rendez-vous) : une personne inscrite dans un champ « Personne » ou « Liste de personnes » d'un dossier (par exemple les coordonnateurs d'un laboratoire importé de Grist) le fait proposer : sûr si elle écrit ou si vous lui écrivez, probable si elle est seulement en copie. Même sans aucune conversation encore rattachée. Comptée dans les statistiques des suggestions (Options → Règles) ; désactivable avec « Personne déjà dans le dossier ».
 
 ### Modifié
 - Fenêtre de rattachement (bandeau, clic droit) et « Classer… » : sans recherche, un domaine de plus de 10 dossiers tient sur une ligne (« Labomaths · 112 dossiers ▸ »), à déplier d'un clic ou d'Entrée, puis à replier de la même façon ; taper un nom cherche dans tous. Même chose dans le menu de destination de « Depuis vos dossiers Thunderbird » (le domaine de la destination choisie reste déplié). Dans un domaine, les dossiers créés dans Argos viennent avant ceux importés de Grist (marqués « Grist »).
+
+### Retiré
+- L'**import Grist en dossiers** (aperçu à cocher) : remplacé par la vue Applications Grist et la liaison ligne ↔ dossier. Le document LaboMath déjà réglé devient une application, sans rien refaire.
+
+### Données
+- Format des données 3 : les dossiers importés de Grist qui ne portent rien d'Argos (ni conversation, ni note, ni tâche, ni rendez-vous, ni rapport) sont retirés ; les autres restent, reliés à leur ligne. Copie automatique avant. Les fiches de l'annuaire importées restent.
+- Nouveau réglage `gristCopies` (copie des applications, sur cet ordinateur, hors sauvegardes) ; le réglage `grist` garde la liste des applications.
+
+### Confidentialité
+- Applications Grist : Argos lit les tables choisies à l'ouverture de la vue (ou d'un dossier relié) si sa copie a plus de 30 minutes, et sur « Relire », plus seulement sur un clic d'import. Toujours en lecture seule, avec votre clé, seulement si vous l'avez activé. Les colonnes exclues sont retirées dès réception.
 
 ## [1.6.0-rc.1] — 2026-12-11 (manifest 1.5.99.1)
 

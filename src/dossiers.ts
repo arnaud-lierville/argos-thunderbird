@@ -43,7 +43,8 @@ import { afficherDossiersTb } from "./vue-dossiers-thunderbird";
 import { verifierModeBase } from "./mode-base-page";
 import { messageErreur } from "./retours";
 import { assistantPour, ouvrirRapport, remplirRapports } from "./vue-assistant";
-import { estAdresseGrist } from "./grist-commun";
+import { estAdresseGrist, type EtatGrist } from "./grist-commun";
+import { afficherVueGrist, blocGristDossier } from "./vue-applis-grist";
 import { definirActionsTaches, listeTachesAujourdhui, remplirTachesFiche } from "./vue-taches";
 import { afficherVueAgenda, blocAgendaAujourdhui, definirActionsRendezVous, encartRendezVousSupprimes, remplirRendezVousFiche } from "./vue-agenda";
 import journalArgos from "../CHANGELOG.md?raw";
@@ -117,6 +118,10 @@ const ETAB = "etab:";
 const NOUVEAUTES = "nouveautes";
 /** Agendas Google (lecture seule) : la vue (son état est dans vue-agenda.ts), la liste des agendas. */
 const AGENDA = "agenda";
+/** Vue « Applications Grist » (1.7). */
+const APPLIS_GRIST = "applisGrist";
+/** Applications Grist réglées et activées : entrée de l'arbre. */
+let gristVisible = false;
 /** Vue « Statistiques » (ouverte depuis Options → Stockage). */
 const STATISTIQUES = "statistiques";
 /** Vue « Depuis Thunderbird » : rattacher les fils des dossiers de rangement de Thunderbird (1.6). */
@@ -1219,6 +1224,15 @@ function barreFiltreEtat(): HTMLElement {
 /** Où s'ouvre Grist (réglage d'Options → Applications Grist), lu au chargement de l'onglet. */
 let ouvrirGristDans: "thunderbird" | "navigateur" = "thunderbird";
 
+/** Où s'ouvre Grist et si l'entrée « Applications Grist » de l'arbre est montrée. */
+async function lireEtatGrist(): Promise<void> {
+  const e = await envoyer<EtatGrist>({ type: "etatGrist" }).catch(() => null);
+  ouvrirGristDans = e?.ouvrirDans ?? "thunderbird";
+  gristVisible = !!e && e.actif && e.permission && (e.apps?.length ?? 0) > 0;
+}
+// Applications ajoutées, retirées, activation (Options) : l'arbre suit.
+document.addEventListener("argos-grist-change", () => void lireEtatGrist().then(afficherArbre));
+
 // Réglage changé dans Options (vue-grist.ts) : les prochaines fiches prennent le bon libellé.
 document.addEventListener("argos-grist-ouverture", (e) => {
   ouvrirGristDans = (e as CustomEvent<"thunderbird" | "navigateur">).detail;
@@ -1264,6 +1278,12 @@ function afficherArbre(): void {
     ag.title = agendas.length ? "Vos agendas Google (lecture seule) et vos tâches" : "Vos tâches à échéance";
     ag.addEventListener("click", () => choisir(AGENDA));
     items.push(ag);
+  }
+  if (gristVisible || selection === APPLIS_GRIST) {
+    const gr = el("button", selection === APPLIS_GRIST ? "noeud actif" : "noeud", "Applications Grist");
+    gr.title = "Vos applications Grist (lecture seule) et les dossiers qui y sont reliés";
+    gr.addEventListener("click", () => choisir(APPLIS_GRIST));
+    items.push(gr);
   }
 
   const dansAnnuaire = selection === ANNUAIRE || selection.startsWith(CONTACT);
@@ -1355,7 +1375,7 @@ function afficherArbre(): void {
       if (!d.source) argosVus = true;
       else if (argosVus && !separe) {
         separe = true;
-        const sep = el("div", "separateur-arbre", "Importés de Grist");
+        const sep = el("div", "separateur-arbre", "Reliés à Grist");
         sep.setAttribute("role", "separator");
         items.push(sep);
       }
@@ -1421,6 +1441,7 @@ async function dessinerContenu(): Promise<void> {
       agendasChanges: (liste) => (agendas = liste),
       statistiques: () => choisir(STATISTIQUES),
       dossiersTb: () => choisir(DOSSIERS_TB),
+      applisGrist: () => choisir(APPLIS_GRIST),
       donneesChangees: async () => {
         [donnees, contacts, comptes] = await Promise.all([
           envoyer<DomainesEtDossiers>({ type: "listerDomainesEtDossiers" }),
@@ -1452,6 +1473,20 @@ async function dessinerContenu(): Promise<void> {
   }
   if (selection === STATISTIQUES) {
     await afficherStatistiques(contenu, { ouvrirDossier: (id) => choisir(id), estAJour: () => monTour === tour });
+    return;
+  }
+  if (selection === APPLIS_GRIST) {
+    await afficherVueGrist(contenu, {
+      donnees: () => donnees,
+      choisirDossier: choisirDossierPour,
+      ouvrirDossier: (id) => choisir(id),
+      ouvrirOptions: () => choisir(OPTIONS),
+      relire: async () => {
+        await relireDomaines();
+        afficherArbre();
+      },
+      estAJour: () => monTour === tour,
+    });
     return;
   }
   if (selection === AGENDA) {
@@ -1781,7 +1816,7 @@ function tuileDossier(r: ResumeDossier, dom: Domaine): HTMLElement {
   tete.append(el("span", `pastille-etat ${d.etat}`, etat));
   if (d.source) {
     const g = el("span", "marque-grist", "Grist");
-    g.title = `Importé de Grist (table ${d.source.table}, ligne ${d.source.ligne}) : un nouvel import le met à jour`;
+    g.title = `Relié à une ligne Grist (table ${d.source.table}, ligne ${d.source.ligne}) : voir Applications Grist`;
     tete.append(g);
   }
   b.append(tete);
@@ -1914,15 +1949,6 @@ function afficherFiche(d: Dossier, convs: LigneConversation[]): void {
       dessinerRapports();
     });
   rapport.addEventListener("click", nouveauRapport);
-  // Dossier importé de Grist : « Ouvrir l'application Grist… » (adresse du document, gardée dans un champ lien).
-  const adresseGrist = d.source
-    ? dom?.champs.filter((c) => c.type === "lien").map((c) => d.valeurs[c.id] ?? "").find(estAdresseGrist)
-    : undefined;
-  const ouvrirGrist = el("button", "secondaire petit", libelleOuvrirGrist());
-  ouvrirGrist.prepend(icone("tableur", 14));
-  ouvrirGrist.title = "Ouvre le document Grist d'où vient ce dossier";
-  ouvrirGrist.hidden = !adresseGrist;
-  if (adresseGrist) ouvrirGrist.addEventListener("click", () => void envoyer({ type: "ouvrirDansNavigateur", url: adresseGrist }).catch(erreur));
   // Grille des tuiles (affichage « tuiles ») : créée plus bas, mise à jour quand une section change.
   let grille: { element: HTMLElement; maj: () => void } | null = null;
   // Section « Rapports » : visible s'il y en a, ou si l'assistant sert pour ce domaine.
@@ -1957,10 +1983,12 @@ function afficherFiche(d: Dossier, convs: LigneConversation[]): void {
     assistantDispo = ok;
     dessinerRapports();
   });
-  ligneTitre.append(titreRenommable(d), etats, ouvrirGrist, rapport, supprimer, el("span", "statut", ""));
+  ligneTitre.append(titreRenommable(d), etats, rapport, supprimer, el("span", "statut", ""));
   (ligneTitre.lastChild as HTMLElement).id = "statut";
   (ligneTitre.lastChild as HTMLElement).setAttribute("aria-live", "polite");
   entete.append(sur, ligneTitre);
+  // Dossier relié à une ligne Grist : son résumé, à jour (copie de moins de 30 minutes).
+  if (d.source) entete.append(blocGristDossier(d.id, () => void relireDomaines().then(toutRedessiner).catch(erreur)));
 
   // Champs propres au domaine, enregistrés au fil de la saisie.
   const champs = el("div", "champs souples");
@@ -3441,6 +3469,7 @@ function libelleSelection(id: string): string {
   if (id === ETABLISSEMENTS) return "Établissements";
   if (id === NOUVEAUTES) return "Quoi de neuf";
   if (id === AGENDA) return "Agenda";
+  if (id === APPLIS_GRIST) return "Applications Grist";
   if (id === STATISTIQUES) return "Statistiques";
   if (id === DOSSIERS_TB) return "Depuis Thunderbird";
   if (id.startsWith(DOMAINE)) return donnees.domaines.find((d) => DOMAINE + d.id === id)?.nom ?? "Domaine";
@@ -3492,7 +3521,7 @@ async function charger(): Promise<void> {
   definirEtablissements(liste);
   majListePersonnes();
   agendas = (await envoyer<AgendaAffiche[] | null>({ type: "listerAgendas" }).catch(() => null)) ?? [];
-  ouvrirGristDans = (await envoyer<{ ouvrirDans?: "thunderbird" | "navigateur" }>({ type: "etatGrist" }).catch(() => null))?.ouvrirDans ?? "thunderbird";
+  await lireEtatGrist();
   // Installation neuve (aucun domaine) : l'accueil à la place de la vue Aujourd'hui.
   if (!donnees.domaines.length && selection === "aujourdhui") selection = ACCUEIL;
   afficherArbre();

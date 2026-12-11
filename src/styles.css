@@ -872,17 +872,41 @@ div.accueil-modele { cursor: default; }
 .section-fiche.hors-tuile { display: none; }
 
 /* Import Grist : aperçu */
-.dialogue.boite.apercu-grist { width: min(760px, calc(100vw - 32px)); }
-.apercu-corps { max-height: 55vh; overflow: auto; display: flex; flex-direction: column; gap: 14px; }
-.apercu-bloc h3 { margin: 0 0 6px; font-size: 14px; }
-.apercu-lignes { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
-.apercu-ligne { padding: 6px 8px; border: 1px solid var(--ligne); border-radius: var(--rayon); }
-.apercu-ligne .aide { font-size: 12px; color: var(--gris); }
-.apercu-action { font-size: 11px; padding: 1px 6px; border-radius: var(--rayon); background: var(--accent-fond); color: var(--accent); }
-.apercu-changements { margin: 4px 0 0 26px; padding-left: 14px; font-size: 12px; color: var(--gris); }
-.apercu-etat { margin: 4px 0 0 26px; font-size: 12px; }
-.apercu-inchanges { margin-top: 6px; font-size: 12px; color: var(--gris); }
-.apercu-inchanges .apercu-lignes { margin-top: 4px; gap: 2px; }
+/* Applications Grist (1.7) : vue, détail d'une ligne, bloc de la fiche, réglage d'une application */
+.entete-grist { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 8px 16px; }
+.lecture-grist { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.lecture-grist .aide { font-size: 12px; color: var(--gris); }
+.recherche-grist { flex: 1 1 14em; min-width: 10em; }
+.tuile-grist .tuile-nom { font-weight: 600; }
+.grist-dossier { display: inline-flex; align-items: center; gap: 5px; max-width: 100%; padding: 1px 8px; border-radius: var(--rayon-pilule); background: var(--accent-fond); color: var(--accent); font-size: 12px; }
+.grist-dossier > span:not(.compteur) { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tableau-grist td:first-child .lien { text-align: left; }
+.dialogue.boite.detail-grist { width: min(720px, calc(100vw - 32px)); }
+.corps-grist { max-height: 50vh; overflow: auto; }
+.corps-grist h3, .detail-grist h3 { margin: 14px 0 6px; font-size: 14px; }
+.champs-grist { display: grid; grid-template-columns: minmax(8em, max-content) 1fr; gap: 4px 14px; margin: 0; }
+.champs-grist dt { color: var(--gris); }
+.champs-grist dd { margin: 0; overflow-wrap: anywhere; white-space: pre-line; }
+.personnes-grist { margin: 0; padding-left: 18px; }
+.personnes-grist .aide { font-size: 12px; color: var(--gris); }
+.liaison-grist { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.bloc-grist { margin-top: 8px; padding: 6px 10px; border: 1px solid var(--ligne); border-left: 3px solid var(--accent); border-radius: var(--rayon); background: var(--surface); }
+.bloc-grist-tete { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; }
+.bloc-grist-resume { flex: 1 1 12em; min-width: 0; color: var(--gris); font-size: 12px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.bloc-grist-boutons { display: inline-flex; gap: 10px; margin-left: auto; }
+.grist-apps { list-style: none; margin: 0 0 8px; padding: 0; display: flex; flex-direction: column; gap: 6px; }
+.grist-app { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.grist-app .aide { flex: 1; color: var(--gris); font-size: 12px; }
+.dialogue.boite.reglage-grist { width: min(680px, calc(100vw - 32px)); }
+.reglage-grist form { max-height: 80vh; overflow: auto; }
+.grist-ligne { display: grid; grid-template-columns: 13em 1fr; align-items: center; gap: 8px; margin: 6px 0; }
+.grist-ligne > span:first-child { color: var(--gris); }
+.grist-appoint { display: flex; flex-wrap: wrap; gap: 6px; }
+.grist-sous-titre { margin: 12px 0 4px; color: var(--gris); }
+.grist-cases { display: flex; flex-wrap: wrap; gap: 4px 14px; }
+.grist-jamais { margin-top: 12px; }
+.grist-jamais .grist-cases { margin-top: 6px; max-height: 12em; overflow: auto; }
+@media (max-width: 760px) { .grist-ligne { grid-template-columns: 1fr; } }
 
 /* Page du domaine : dossiers en tuiles, tableau ou carte */
 .barre-dossiers { display: flex; flex-wrap: wrap; gap: 8px 12px; margin: 0 0 10px; }
