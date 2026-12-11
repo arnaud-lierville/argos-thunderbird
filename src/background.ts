@@ -1972,6 +1972,8 @@ interface ContexteSuggestions {
   parEmail: Map<string, Map<string, number>>;
   /** UAI → dossiers dont un champ Établissement le désigne. */
   parUai: Map<string, string[]>;
+  /** Adresse → dossiers dont un champ Personne ou Liste de personnes la désigne (rôle, sinon nom du champ). */
+  parChamp: Map<string, { dossierId: string; role: string }[]>;
   contacts: Map<string, Contact>;
   etablissements: Map<string, string>;
   /** Dossier ouvert → son domaine. */
@@ -2003,6 +2005,28 @@ async function contexteSuggestions(convs: Map<string, Conversation>): Promise<Co
       parEmail.set(c.email, m);
     }
   }
+  const parChamp = new Map<string, { dossierId: string; role: string }[]>();
+  const champsPersonnes = new Map(domaines.map((d) => [d.id, d.champs.filter((c) => c.type === "personne" || c.type === "personnes")]));
+  for (const d of ouverts.values()) {
+    for (const c of champsPersonnes.get(d.domaineId) ?? []) {
+      const v = d.valeurs[c.id];
+      if (!v) continue;
+      let gens: { email: string; role?: string }[] = [];
+      if (c.type === "personne") gens = [{ email: v }];
+      else {
+        try {
+          gens = JSON.parse(v);
+        } catch {
+          continue;
+        }
+      }
+      for (const p of gens) {
+        const email = p.email?.trim().toLowerCase();
+        if (!email || (d.adressesRetirees ?? []).includes(email)) continue;
+        parChamp.set(email, [...(parChamp.get(email) ?? []), { dossierId: d.id, role: p.role || c.label }]);
+      }
+    }
+  }
   const parUai = new Map<string, string[]>();
   for (const d of ouverts.values()) {
     for (const champ of champsEtab.get(d.domaineId) ?? []) {
@@ -2013,6 +2037,7 @@ async function contexteSuggestions(convs: Map<string, Conversation>): Promise<Co
   return {
     parEmail,
     parUai,
+    parChamp,
     domaineDeDossier: new Map([...ouverts.values()].map((d) => [d.id, d.domaineId])),
     domaines: new Map(domaines.map((d) => [d.id, d])),
     contacts: new Map((await getAll("contacts")).map((c) => [c.email, c])),
@@ -2069,6 +2094,12 @@ function suggerer(
       const lieu = ctx.etablissements.get(role.uai) ?? role.lieu;
       const raison = `${nomDeContact(email, ctx)} : ${[role.fonction, lieu].filter(Boolean).join(", ")}`;
       for (const id of ctx.parUai.get(role.uai) ?? []) ajouter(id, 20 * poids, raison, { cle: `uai:${role.uai}`, nom: lieu }, true);
+    }
+    // Personne inscrite dans un champ du dossier (coordonnateur d'un labo importé de Grist…) :
+    // sûre si elle écrit ou si je lui écris, probable si elle est seulement en copie.
+    for (const { dossierId, role } of integrees.personne ? (ctx.parChamp.get(email) ?? []) : []) {
+      const nom = nomDeContact(email, ctx);
+      ajouter(dossierId, poids >= 2 ? 30 : 6, `${nom} : ${role.toLowerCase()} du dossier`, { cle: `champ:${email}`, nom }, poids >= 2);
     }
     for (const [id, mails] of integrees.personne ? (ctx.parEmail.get(email) ?? []) : []) {
       // Signal faible : un seul mail du dossier, et seulement en copie ici.

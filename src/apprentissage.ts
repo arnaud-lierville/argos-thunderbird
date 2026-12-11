@@ -216,6 +216,7 @@ export const SORTES_SUGGESTION = [
   { id: "regle", libelle: "Règles « Proposer »" },
   { id: "uai", libelle: "Établissement (adresse ou rôle)" },
   { id: "personne", libelle: "Personne déjà dans le dossier" },
+  { id: "champ", libelle: "Personne inscrite dans un champ du dossier" },
   { id: "compte", libelle: "Compte habituel du domaine" },
 ] as const;
 

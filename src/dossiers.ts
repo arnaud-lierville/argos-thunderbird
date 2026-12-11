@@ -4834,18 +4834,35 @@ function afficherEtatsClasser(): void {
 }
 
 /** Dossiers proposés pour un classement : tous les dossiers ouverts, puis chaque domaine « à attribuer plus tard ». */
-function choixClasser(t: string): { id: string; nom: string; domaine: Domaine }[] {
-  const res: { id: string; nom: string; domaine: Domaine }[] = [];
+/** Domaines dépliés dans la fenêtre « Classer… » (au-delà de SEUIL_REPLI dossiers, repliés sans recherche). */
+const depliesClasser = new Set<string>();
+
+/**
+ * Choix de la fenêtre « Classer… » : avec une recherche, les dossiers qui correspondent (par nom) ;
+ * sans recherche, par domaine (dossiers d'Argos, puis importés de Grist), un grand domaine replié
+ * sur une ligne (`replie` : nombre de dossiers). « À attribuer plus tard » en dernier.
+ */
+function choixClasser(t: string): { id: string; nom: string; domaine: Domaine; replie?: number }[] {
+  const res: { id: string; nom: string; domaine: Domaine; replie?: number }[] = [];
   const general: { id: string; nom: string; domaine: Domaine }[] = [];
+  const garde = (x: { nom: string; domaine: Domaine }) => !t || sansAccents(`${x.domaine.nom} ${x.nom}`).includes(sansAccents(t));
   for (const domaine of donnees.domaines) {
+    const ici: { id: string; nom: string; domaine: Domaine; grist: boolean }[] = [];
     for (const d of donnees.dossiers.filter((x) => x.domaineId === domaine.id && x.etat !== "clos")) {
       if (d.etat === ARCHIVE) continue;
       if (d.id === domaine.dossierGeneralId) general.push({ id: d.id, nom: `${domaine.nom} (à attribuer plus tard)`, domaine });
-      else res.push({ id: d.id, nom: d.nom, domaine });
+      else ici.push({ id: d.id, nom: d.nom, domaine, grist: !!d.source });
     }
+    const gardes = ici.filter(garde);
+    if (!t && gardes.length > SEUIL_REPLI && !depliesClasser.has(domaine.id)) {
+      res.push({ id: domaine.id, nom: domaine.nom, domaine, replie: gardes.length });
+      continue;
+    }
+    gardes.sort((a, b) => (t ? 0 : Number(a.grist) - Number(b.grist)) || a.nom.localeCompare(b.nom, "fr"));
+    res.push(...gardes.map(({ grist: _, ...x }) => x));
   }
-  const garde = (x: { nom: string; domaine: Domaine }) => !t || sansAccents(`${x.domaine.nom} ${x.nom}`).includes(sansAccents(t));
-  return [...res.filter(garde).sort((a, b) => a.nom.localeCompare(b.nom, "fr")), ...general.filter(garde)];
+  if (t) res.sort((a, b) => a.nom.localeCompare(b.nom, "fr"));
+  return [...res, ...general.filter(garde)];
 }
 
 function afficherChoixDeplacer(): void {
@@ -4864,6 +4881,16 @@ function afficherChoixDeplacer(): void {
         const li = el("li");
         const b = el("button", "noeud choix-dossier");
         b.type = "button";
+        if (x.replie) {
+          // Grand domaine replié : un clic le déplie (taper un nom le fait aussi).
+          b.append(marqueDomaine(x.domaine), el("span", "", `${x.domaine.nom} · ${x.replie} dossiers ▸`), el("span", "aide", "déplier, ou tapez un nom"));
+          b.addEventListener("click", () => {
+            depliesClasser.add(x.domaine.id);
+            afficherChoixDeplacer();
+          });
+          li.append(b);
+          return li;
+        }
         b.append(marqueDomaine(x.domaine), el("span", "", x.nom), el("span", "aide", x.domaine.nom));
         b.addEventListener("click", () => {
           if (libre) {

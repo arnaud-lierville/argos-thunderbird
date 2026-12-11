@@ -38,6 +38,9 @@ let selection = 0;
 /** Suggestions pour le mail et dossiers récents, montrés tant que la recherche est vide. */
 let aide: AideRattachement = { suggestions: [], recents: [] };
 let choix: Choix[] = [];
+/** Au-delà, un domaine est replié dans « Tous les dossiers » (une ligne), tant qu'on ne l'a pas déplié. */
+const SEUIL_REPLI = 10;
+const deplies = new Set<string>();
 let donnees: DomainesEtDossiers = { domaines: [], dossiers: [] };
 let messageId: number | undefined;
 /** Mode « sélection » (clic droit) : les mails à rattacher. */
@@ -122,19 +125,36 @@ function calculerChoix(): void {
     }
   }
   const groupeTous = choix.length ? "Tous les dossiers" : undefined;
-  for (const d of donnees.dossiers) {
-    if (d.etat === "clos" || d.etat === "archive" || generaux.has(d.id) || dejaListes.has(d.id)) continue;
-    const domaine = dom.get(d.domaineId);
-    if (!domaine) continue;
-    if (t && !normaliser(`${domaine.nom} ${d.nom}`).includes(t)) continue;
-    choix.push({
-      groupe: groupeTous,
-      dossierId: d.id,
-      libelle: d.nom,
-      sousLibelle: domaine.nom,
-      marque: domaine,
-      action: () => rattacher(d.id),
-    });
+  // Par domaine ; dans un domaine, les dossiers d'Argos puis ceux importés de Grist. Sans recherche,
+  // un domaine de plus de SEUIL_REPLI dossiers tient sur une ligne (Entrée ou clic le déplie).
+  for (const domaine of donnees.domaines) {
+    const ici = donnees.dossiers
+      .filter((d) => d.domaineId === domaine.id && d.etat !== "clos" && d.etat !== "archive" && !generaux.has(d.id) && !dejaListes.has(d.id))
+      .filter((d) => !t || normaliser(`${domaine.nom} ${d.nom}`).includes(t))
+      .sort((a, b) => Number(!!a.source) - Number(!!b.source) || a.nom.localeCompare(b.nom, "fr"));
+    if (!t && ici.length > SEUIL_REPLI && !deplies.has(domaine.id)) {
+      choix.push({
+        groupe: groupeTous,
+        libelle: `${domaine.nom} · ${ici.length} dossiers ▸`,
+        sousLibelle: "déplier, ou tapez un nom",
+        marque: domaine,
+        action: async () => {
+          deplies.add(domaine.id);
+          calculerChoix();
+        },
+      });
+      continue;
+    }
+    for (const d of ici) {
+      choix.push({
+        groupe: groupeTous,
+        dossierId: d.id,
+        libelle: d.nom,
+        sousLibelle: d.source ? `${domaine.nom} · Grist` : domaine.nom,
+        marque: domaine,
+        action: () => rattacher(d.id),
+      });
+    }
   }
   // Après les dossiers : le domaine lui-même (son dossier Général, jamais nommé ainsi),
   // pour une conversation pas encore attribuée à un dossier.
