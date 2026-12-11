@@ -30,12 +30,15 @@ export interface ContexteVueGrist {
   choisirDossier: (description: string, apres: (dossierId: string) => void) => void;
   ouvrirDossier: (id: string) => void;
   ouvrirOptions: () => void;
+  /** Une application (premier niveau : la liste des applications si absent). */
+  ouvrirApp: (appId?: string) => void;
   /** Dossiers relus après une création ou une liaison (arbre). */
   relire: () => Promise<void>;
   estAJour: () => boolean;
 }
 
-const CLE_APP = "argos.gristApp";
+/** Application affichée (absente : la liste des applications). */
+let appCourante: string | undefined;
 const CLE_AFFICHAGE = "argos.gristAffichage";
 const CLE_ETAT = "argos.gristEtat";
 
@@ -53,32 +56,52 @@ function libelleOuvrir(v: VueGrist | null): string {
   return v?.ouvrirDans === "navigateur" ? "Ouvrir dans le navigateur" : "Ouvrir dans Grist";
 }
 
-/** La vue. `relire` : relit toutes les applications dans Grist. */
-export async function afficherVueGrist(contenu: HTMLElement, ctx: ContexteVueGrist, relire = false): Promise<void> {
-  if (!vue || relire) contenu.replaceChildren(el("h1", "", "Applications Grist"), el("p", "vide", relire ? "Lecture de Grist…" : "Chargement…"));
+/**
+ * La vue : sans `appId`, la liste des applications (premier niveau) ; sinon les lignes de l'une.
+ * `relire` : relit dans Grist (toutes les applications).
+ */
+export async function afficherVueGrist(contenu: HTMLElement, ctx: ContexteVueGrist, appId?: string, relire = false): Promise<void> {
+  if (appCourante !== appId) recherche = "";
+  appCourante = appId;
+  if (!vue || relire) contenu.replaceChildren(el("h1", "", "Applications"), el("p", "vide", relire ? "Lecture de Grist…" : "Chargement…"));
   try {
     vue = await envoyer<VueGrist>({ type: "vueGrist", relire });
   } catch (e) {
-    if (ctx.estAJour()) contenu.replaceChildren(el("h1", "", "Applications Grist"), messageErreur("Les applications Grist n'ont pas pu être lues.", e));
+    if (ctx.estAJour()) contenu.replaceChildren(el("h1", "", "Applications"), messageErreur("Les applications Grist n'ont pas pu être lues.", e));
     return;
   }
   if (!ctx.estAJour()) return;
   dessiner(contenu, ctx);
 }
 
+/** Lu il y a… / erreur de lecture d'une application. */
+function texteLecture(av: AppVueGrist): { texte: string; erreur: boolean } {
+  const c = av.copie;
+  if (c.erreur) return { texte: `Lecture impossible : ${c.erreur}${c.luLe ? ` (copie du ${heure(c.luLe)})` : ""}`, erreur: true };
+  return { texte: c.luLe ? `Lu le ${heure(c.luLe)}` : "Pas encore lu", erreur: false };
+}
+
+/** Avertissement : désactivé, ou clé absente (la copie reste consultable). */
+function avertissement(v: VueGrist, ctx: ContexteVueGrist): HTMLElement[] {
+  if (v.actif && v.permission && v.cle && v.apps.length) return [];
+  const p = el("p", "vide", !v.apps.length ? "Aucune application Grist pour l'instant." : "Les applications Grist sont désactivées, ou la clé d'API manque : la dernière copie est affichée.");
+  const b = bouton("secondaire", "Régler dans Options");
+  b.addEventListener("click", ctx.ouvrirOptions);
+  p.append(" ", b);
+  return [p];
+}
+
 function dessiner(contenu: HTMLElement, ctx: ContexteVueGrist): void {
   const v = vue!;
+  const av = appCourante ? v.apps.find((a) => a.app.id === appCourante) : undefined;
+  if (!av) return dessinerListe(contenu, ctx);
   const entete = el("div", "entete-grist");
-  entete.append(el("h1", "", "Applications Grist"));
-  if (!v.actif || !v.permission || !v.cle || !v.apps.length) {
-    const p = el("p", "vide", !v.apps.length ? "Aucune application Grist pour l'instant." : "Les applications Grist sont désactivées, ou la clé d'API manque.");
-    const b = bouton("secondaire", "Régler dans Options");
-    b.addEventListener("click", ctx.ouvrirOptions);
-    contenu.replaceChildren(entete, p, b);
-    if (!v.apps.length) return;
-  }
-  const appId = localStorage.getItem(CLE_APP);
-  const av = v.apps.find((a) => a.app.id === appId) ?? v.apps[0];
+  const fil = el("div", "fil-grist");
+  const retour = bouton("lien", "Applications");
+  retour.addEventListener("click", () => ctx.ouvrirApp());
+  fil.append(retour, el("span", "aide", " › "));
+  const titre = el("h1", "", av.app.nom);
+  entete.append(titre);
 
   const barre = el("div", "barre-dossiers");
   const segments = (actuel: string, choix: [string, string, NomIcone?][], aide: string, choisir: (id: string) => void) => {
@@ -96,7 +119,6 @@ function dessiner(contenu: HTMLElement, ctx: ContexteVueGrist): void {
     }
     return g;
   };
-  if (v.apps.length > 1) barre.append(segments(av.app.id, v.apps.map((a) => [a.app.id, a.app.nom]), "Application", (id) => localStorage.setItem(CLE_APP, id)));
 
   const cleEtat = `${CLE_ETAT}.${av.app.id}`;
   const etat = localStorage.getItem(cleEtat) ?? "";
@@ -115,14 +137,11 @@ function dessiner(contenu: HTMLElement, ctx: ContexteVueGrist): void {
   const lecture = el("div", "lecture-grist");
   const relire = bouton("secondaire petit", "Relire", "actualiser");
   relire.title = "Relit le document dans Grist (sinon : à l'ouverture, si la copie a plus de 30 minutes)";
-  relire.addEventListener("click", () => void afficherVueGrist(contenu, ctx, true));
+  relire.addEventListener("click", () => void afficherVueGrist(contenu, ctx, appCourante, true));
   const ouvrirApp = bouton("secondaire petit", libelleOuvrir(v), "tableur");
   ouvrirApp.addEventListener("click", () => ouvrirDansGrist(av.app.adresse));
-  lecture.append(
-    el("span", av.copie.erreur ? "aide conv-erreur" : "aide", av.copie.erreur ? `Lecture impossible : ${av.copie.erreur}${av.copie.luLe ? ` (copie du ${heure(av.copie.luLe)})` : ""}` : av.copie.luLe ? `Lu le ${heure(av.copie.luLe)}` : "Pas encore lu"),
-    relire,
-    ouvrirApp,
-  );
+  const lu = texteLecture(av);
+  lecture.append(el("span", lu.erreur ? "aide conv-erreur" : "aide", lu.texte), relire, ouvrirApp);
   entete.append(lecture);
 
   const corps = el("div");
@@ -148,7 +167,42 @@ function dessiner(contenu: HTMLElement, ctx: ContexteVueGrist): void {
   });
   remplir();
   const compte = el("p", "aide", `${av.copie.fiches.length} ligne${av.copie.fiches.length > 1 ? "s" : ""} · ${Object.keys(av.liens).length} reliée${Object.keys(av.liens).length > 1 ? "s" : ""} à un dossier`);
-  contenu.replaceChildren(entete, barre, compte, corps);
+  contenu.replaceChildren(fil, entete, ...avertissement(v, ctx), barre, compte, corps);
+}
+
+/** Premier niveau : une tuile par application ; un clic y entre. */
+function dessinerListe(contenu: HTMLElement, ctx: ContexteVueGrist): void {
+  const v = vue!;
+  const entete = el("div", "entete-grist");
+  entete.append(el("h1", "", "Applications"));
+  if (v.apps.length) {
+    const lecture = el("div", "lecture-grist");
+    const relire = bouton("secondaire petit", "Tout relire", "actualiser");
+    relire.title = "Relit toutes les applications dans Grist";
+    relire.addEventListener("click", () => void afficherVueGrist(contenu, ctx, undefined, true));
+    const regler = bouton("secondaire petit", "Régler…");
+    regler.addEventListener("click", ctx.ouvrirOptions);
+    lecture.append(relire, regler);
+    entete.append(lecture);
+  }
+  const grille = el("div", "tuiles-fiche tuiles-dossiers tuiles-applis");
+  for (const av of v.apps) {
+    const b = el("button", "tuile-fiche tuile-dossier tuile-appli");
+    b.type = "button";
+    const tete = el("span", "tuile-titre");
+    tete.append(icone("tableur", 16), el("span", "tuile-nom", av.app.nom));
+    b.append(tete);
+    const n = av.copie.fiches.length;
+    const reliees = Object.keys(av.liens).length;
+    const aTraiter = Object.values(av.liens).reduce((t, l) => t + l.aTraiter, 0);
+    b.append(el("span", "tuile-resume", `${n} ligne${n > 1 ? "s" : ""} · ${reliees} reliée${reliees > 1 ? "s" : ""} à un dossier`));
+    if (aTraiter) b.append(el("span", "tuile-activite", `${aTraiter} conversation${aTraiter > 1 ? "s" : ""} à traiter`));
+    const lu = texteLecture(av);
+    b.append(el("span", lu.erreur ? "tuile-resume conv-erreur" : "tuile-resume", lu.texte));
+    b.addEventListener("click", () => ctx.ouvrirApp(av.app.id));
+    grille.append(b);
+  }
+  contenu.replaceChildren(entete, ...avertissement(v, ctx), ...(v.apps.length ? [grille] : []));
 }
 
 function puceDossier(lien: AppVueGrist["liens"][number], ctx: ContexteVueGrist): HTMLElement {
@@ -229,7 +283,7 @@ function ouvrirDetail(f: FicheGrist, av: AppVueGrist, ctx: ContexteVueGrist, con
       await action();
       dlg.close();
       await ctx.relire();
-      await afficherVueGrist(contenu, ctx);
+      await afficherVueGrist(contenu, ctx, appCourante);
     } catch (e) {
       liaison.append(el("p", "conv-erreur", e instanceof Error ? e.message : String(e)));
     }
@@ -251,7 +305,7 @@ function ouvrirDetail(f: FicheGrist, av: AppVueGrist, ctx: ContexteVueGrist, con
       ctx.choisirDossier(`Relier « ${f.titre} » (${av.app.nom}) à un dossier`, (dossierId) =>
         void envoyer({ type: "relierGrist", appId: av.app.id, ligne: f.ligne, dossierId })
           .then(() => ctx.relire())
-          .then(() => afficherVueGrist(contenu, ctx))
+          .then(() => afficherVueGrist(contenu, ctx, appCourante))
           .catch(console.error),
       );
     });

@@ -118,8 +118,9 @@ const ETAB = "etab:";
 const NOUVEAUTES = "nouveautes";
 /** Agendas Google (lecture seule) : la vue (son état est dans vue-agenda.ts), la liste des agendas. */
 const AGENDA = "agenda";
-/** Vue « Applications Grist » (1.7). */
+/** Vue « Applications » (Grist, 1.7) : la liste, puis une application (`APPLI_GRIST` + id). */
 const APPLIS_GRIST = "applisGrist";
+const APPLI_GRIST = "appliGrist:";
 /** Applications Grist réglées et activées : entrée de l'arbre. */
 let gristVisible = false;
 /** Vue « Statistiques » (ouverte depuis Options → Stockage). */
@@ -1279,8 +1280,9 @@ function afficherArbre(): void {
     ag.addEventListener("click", () => choisir(AGENDA));
     items.push(ag);
   }
-  if (gristVisible || selection === APPLIS_GRIST) {
-    const gr = el("button", selection === APPLIS_GRIST ? "noeud actif" : "noeud", "Applications Grist");
+  const dansGrist = selection === APPLIS_GRIST || selection.startsWith(APPLI_GRIST);
+  if (gristVisible || dansGrist) {
+    const gr = el("button", dansGrist ? "noeud actif" : "noeud", "Applications");
     gr.title = "Vos applications Grist (lecture seule) et les dossiers qui y sont reliés";
     gr.addEventListener("click", () => choisir(APPLIS_GRIST));
     items.push(gr);
@@ -1475,18 +1477,19 @@ async function dessinerContenu(): Promise<void> {
     await afficherStatistiques(contenu, { ouvrirDossier: (id) => choisir(id), estAJour: () => monTour === tour });
     return;
   }
-  if (selection === APPLIS_GRIST) {
+  if (selection === APPLIS_GRIST || selection.startsWith(APPLI_GRIST)) {
     await afficherVueGrist(contenu, {
       donnees: () => donnees,
       choisirDossier: choisirDossierPour,
       ouvrirDossier: (id) => choisir(id),
       ouvrirOptions: () => choisir(OPTIONS),
+      ouvrirApp: (id) => choisir(id ? APPLI_GRIST + id : APPLIS_GRIST),
       relire: async () => {
         await relireDomaines();
         afficherArbre();
       },
       estAJour: () => monTour === tour,
-    });
+    }, selection.startsWith(APPLI_GRIST) ? selection.slice(APPLI_GRIST.length) : undefined);
     return;
   }
   if (selection === AGENDA) {
@@ -3469,7 +3472,7 @@ function libelleSelection(id: string): string {
   if (id === ETABLISSEMENTS) return "Établissements";
   if (id === NOUVEAUTES) return "Quoi de neuf";
   if (id === AGENDA) return "Agenda";
-  if (id === APPLIS_GRIST) return "Applications Grist";
+  if (id === APPLIS_GRIST || id.startsWith(APPLI_GRIST)) return "Applications";
   if (id === STATISTIQUES) return "Statistiques";
   if (id === DOSSIERS_TB) return "Depuis Thunderbird";
   if (id.startsWith(DOMAINE)) return donnees.domaines.find((d) => DOMAINE + d.id === id)?.nom ?? "Domaine";
