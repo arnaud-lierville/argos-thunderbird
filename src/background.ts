@@ -3129,6 +3129,9 @@ async function traiter(req: Requete, sender: { tab?: { id: number } }): Promise<
     case "importer":
       return importer(req.contenu);
 
+    case "repartirDeZero":
+      return repartirDeZero(req.garderReglages);
+
     case "lireReglages":
       return lireReglages();
 
@@ -5507,6 +5510,31 @@ async function restaurerInstantane(id: string): Promise<BilanImport> {
 // ---------------------------------------------------------------------------
 // Import d'une sauvegarde
 // ---------------------------------------------------------------------------
+
+/** Réglages liés aux données (règles, journaux, écartés, associations) : toujours effacés en repartant de zéro. */
+const REGLAGES_DE_DONNEES = [
+  CLE_REGLES, CLE_JOURNAL_REGLES, CLE_JOURNAL_CLASSEMENT, CLE_PROPOSITIONS_REGLES, CLE_SUGGESTIONS_ECARTEES, CLE_ECARTES,
+  CLE_DETACHES_A_CLASSER, CLE_CORRESPONDANCES_TB, "derniereSauvegarde", "rappelSauvegardeReporte", "nouveautesAVoir",
+];
+/** Gardés dans tous les cas : format des données, premier lancement, date de la liste des établissements (gardée). */
+const REGLAGES_TOUJOURS = [CLE_SCHEMA, "initialise", "etablissementsMajLe"];
+
+/**
+ * Repartir d'une base neuve : copie automatique (Options → copies : « Restaurer » annule), puis domaines,
+ * dossiers, conversations, rattachements et annuaire effacés en une transaction. Restent : établissements,
+ * copies automatiques et, si demandé, les préférences de cet ordinateur (apparence, comptes, agendas,
+ * clés, délais…). Les mails ne sont pas touchés.
+ */
+async function repartirDeZero(garderReglages: boolean): Promise<void> {
+  await prendreInstantane("avant de repartir de zéro");
+  const reglages = (await getAll("reglages")).filter((r) =>
+    REGLAGES_TOUJOURS.includes(r.cle) || (garderReglages && !REGLAGES_DE_DONNEES.includes(r.cle)),
+  );
+  await toutRemplacer({ domaines: [], dossiers: [], conversations: [], rattachements: [], contacts: [], reglages });
+  // Caches de la session : plus rien ne s'y rapporte.
+  annoncerMailsArrives();
+  rafraichirBandeaux();
+}
 
 /** Vérifie une sauvegarde et la met au format de la base ; lève une erreur lisible sinon. */
 function verifierSauvegarde(contenu: unknown): Donnees {

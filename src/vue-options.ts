@@ -11,7 +11,7 @@ import { installerOptionsGrist } from "./vue-grist";
 import { installerOptionsDossiersTb } from "./vue-dossiers-thunderbird";
 import { toast } from "./toast";
 import { envoyer, type CompteArgos, type BilanImport, type InfosMiseAJour, type Reglages, type VerificationMiseAJour } from "./messages";
-import { exporter, importerFichier, nomHorodate, telecharger } from "./sauvegarde";
+import { exporter, importerFichier, nomHorodate, telecharger, ouvrirDossierSauvegardes } from "./sauvegarde";
 import { alerte, confirmer } from "./ui";
 import { appliquerApparence } from "./apparence";
 import { APPARENCES, JOURS_A_CLASSER_MAX, REGLES_INTEGREES, type Apparence } from "./types";
@@ -475,6 +475,11 @@ export function afficherOptions(zoneSommaire: HTMLElement, zoneContenu: HTMLElem
       console.error(e);
     });
   });
+  document.getElementById("ouvrir-dossier-sauvegardes")?.addEventListener("click", () => {
+    const statut = document.getElementById("statut-dossier-sauvegardes");
+    void ouvrirDossierSauvegardes().then((m) => statut && (statut.textContent = m));
+  });
+  document.getElementById("repartir-zero")?.addEventListener("click", () => void repartirDeZero());
   document.getElementById("importer")?.addEventListener("click", () => {
     fichier.value = "";
     fichier.click();
@@ -622,4 +627,56 @@ export function afficherOptions(zoneSommaire: HTMLElement, zoneContenu: HTMLElem
     statut.textContent = "Erreur : voir la console";
     console.error(e);
   });
+}
+
+
+/** « Repartir de zéro… » : réglages gardés ou non (case), confirmation en tapant EFFACER, sauvegarde d'abord. */
+async function repartirDeZero(): Promise<void> {
+  const dlg = document.createElement("dialog");
+  dlg.className = "dialogue";
+  const form = document.createElement("form");
+  form.method = "dialog";
+  const titre = document.createElement("h2");
+  titre.textContent = "Repartir de zéro";
+  const texte = document.createElement("p");
+  texte.textContent =
+    "Domaines, dossiers, conversations, annuaire, tâches, règles et dossiers Thunderbird associés seront effacés. " +
+    "Une sauvegarde complète est d'abord téléchargée, et une copie automatique permet d'annuler (Options → Version et mises à jour → Restaurer). Les mails ne sont pas touchés.";
+  const garder = document.createElement("label");
+  garder.className = "case";
+  const caseGarder = document.createElement("input");
+  caseGarder.type = "checkbox";
+  caseGarder.checked = true;
+  garder.append(caseGarder, " Garder les réglages de cet ordinateur (apparence, comptes, agendas, clés Albert et Grist, délais)");
+  const saisie = document.createElement("label");
+  saisie.className = "saisie";
+  const champ = document.createElement("input");
+  champ.autocomplete = "off";
+  saisie.append("Pour confirmer, tapez EFFACER", champ);
+  const erreur = document.createElement("p");
+  erreur.className = "conv-erreur";
+  const actions = document.createElement("div");
+  actions.className = "actions";
+  const annuler = Object.assign(document.createElement("button"), { type: "submit", className: "secondaire", textContent: "Annuler" });
+  const ok = Object.assign(document.createElement("button"), { type: "button", className: "danger", textContent: "Tout effacer", disabled: true });
+  actions.append(annuler, ok);
+  form.append(titre, texte, garder, saisie, erreur, actions);
+  dlg.append(form);
+  document.body.append(dlg);
+  dlg.addEventListener("close", () => dlg.remove());
+  champ.addEventListener("input", () => (ok.disabled = champ.value.trim().toUpperCase() !== "EFFACER"));
+  ok.addEventListener("click", async () => {
+    ok.disabled = annuler.disabled = true;
+    erreur.textContent = "Sauvegarde, puis effacement…";
+    try {
+      await exporter("argos-avant-remise-a-zero");
+      await envoyer({ type: "repartirDeZero", garderReglages: caseGarder.checked });
+      location.reload();
+    } catch (e) {
+      erreur.textContent = `Rien n'a été effacé : ${e instanceof Error ? e.message : String(e)}`;
+      annuler.disabled = false;
+    }
+  });
+  dlg.showModal();
+  champ.focus();
 }

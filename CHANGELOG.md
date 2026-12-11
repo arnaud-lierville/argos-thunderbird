@@ -26,6 +26,8 @@ Rubriques : **Ajouté**, **Modifié**, **Corrigé**, **Retiré**, **Données** (
 - Depuis vos dossiers Thunderbird : filtre par compte au-dessus des dossiers (avec le nombre de dossiers pris dans chacun), retenu d'une fois sur l'autre.
 - **À classer** : les fils qui ont des mails non lus sont mis en avant (point bleu, objet en gras) et comptés en tête de liste ; un mail lu dans Thunderbird met la vue à jour.
 - Ensuite, chaque dossier Thunderbird reste **associé** à son dossier d'Argos : un mail qui y arrive (filtre) ou que vous y rangez rejoint le dossier d'Argos ; ceux rangés pendant que Thunderbird était fermé sont rattrapés à la prochaine lecture d'« À classer ». Un dossier renommé ou déplacé dans Thunderbird reste associé. Options → Dossiers Thunderbird : liste des associations, « Mettre en pause », « Retirer » (les fils déjà rattachés restent).
+- Options → Sauvegarde → **Ouvrir le dossier des sauvegardes** : montre la dernière sauvegarde dans le Finder ou l'Explorateur (sinon le dossier des téléchargements).
+- Options → Sauvegarde → **Repartir de zéro…** : efface domaines, dossiers, conversations, annuaire, tâches, règles et dossiers Thunderbird associés pour repartir d'une base neuve. Une sauvegarde est d'abord téléchargée et une copie automatique faite (« Restaurer » annule) ; case « Garder les réglages de cet ordinateur » (apparence, comptes, agendas, clés, délais) ; confirmation en tapant EFFACER. La liste des établissements reste.
 
 ### Modifié
 - Arbre : un dossier tient sur une ligne ; un nom trop long est coupé et s'affiche en entier au survol.
@@ -35,6 +37,7 @@ Rubriques : **Ajouté**, **Modifié**, **Corrigé**, **Retiré**, **Données** (
 - Les dossiers et les fiches de l'annuaire importés gardent leur origine Grist (`source` : document, table, ligne), incluse dans les sauvegardes. Pas de conversion.
 
 ### Confidentialité
+- Nouvelle permission **facultative** « Téléchargements » (`downloads`), demandée au premier clic sur « Ouvrir le dossier des sauvegardes » : Argos enregistre ensuite ses sauvegardes par elle pour pouvoir les montrer dans le dossier. Aucune connexion.
 - Nouvelle connexion, **seulement si vous activez l'import** et seulement quand vous cliquez « Lire Grist… » ou « Importer » : Argos lit les tables Laboratoires, Personnes, Etablissements et Rapports de votre document sur grist.numerique.gouv.fr, avec votre clé ; il n'y écrit jamais et n'envoie rien d'Argos. Les colonnes chiffrées de LaboMath ne sont pas lues. Grist ouvert dans un onglet de Thunderbird : votre session Grist est gardée par Thunderbird, comme par un navigateur ; Argos n'y a pas accès. Nouvelle permission **facultative** d'accès à grist.numerique.gouv.fr, demandée à l'activation et rendue à la désactivation.
 
 ## [1.5.0-rc.1] — 2026-12-07 (manifest 1.4.99.1)

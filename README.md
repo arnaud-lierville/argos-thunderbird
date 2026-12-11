@@ -35,7 +35,7 @@ Thunderbird 128 ou plus, sur Mac ou Windows.
 
 ## Vos données
 
-Tout reste dans Thunderbird. Seules connexions, en lecture seule : l'Annuaire de l'éducation (liste des établissements), le fond de carte OpenFreeMap, la vérification quotidienne des mises à jour sur GitHub et, si vous en ajoutez, vos agendas Google (calendar.google.com). Si vous activez l'import Grist, Argos lit votre document LaboMath sur grist.numerique.gouv.fr quand vous le demandez. Si vous activez l'assistant, « Rapport… » envoie à Albert (albert.api.etalab.gouv.fr), à votre clic, le texte que vous voyez dans l'aperçu. « Ajouter à Google Agenda » sur une tâche, ou « Signaler un problème » sur GitHub, ouvre la page dans votre navigateur, à votre clic. Détails : [Vos données](https://arnaud-lierville.github.io/argos-thunderbird/confidentialite.html).
+Tout reste dans Thunderbird. Seules connexions, en lecture seule : l'Annuaire de l'éducation (liste des établissements), le fond de carte OpenFreeMap, la vérification quotidienne des mises à jour sur GitHub et, si vous en ajoutez, vos agendas Google (calendar.google.com). Si vous activez l'import Grist, Argos lit votre document LaboMath sur grist.numerique.gouv.fr quand vous le demandez. Si vous activez l'assistant, « Rapport… » envoie à Albert (albert.api.etalab.gouv.fr), à votre clic, le texte que vous voyez dans l'aperçu. « Ouvrir le dossier des sauvegardes » demande à son premier clic l'autorisation « Téléchargements » (sans connexion). « Ajouter à Google Agenda » sur une tâche, ou « Signaler un problème » sur GitHub, ouvre la page dans votre navigateur, à votre clic. Détails : [Vos données](https://arnaud-lierville.github.io/argos-thunderbird/confidentialite.html).
 
 ## Un problème, une idée ?
 

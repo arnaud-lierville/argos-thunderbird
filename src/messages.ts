@@ -178,6 +178,11 @@ export type Requete =
   | { type: "liensDuDossier"; dossierId: string }
   /** Mails récents (réception et envoyés) hors des conversations suivies. */
   | { type: "aClasser" }
+  /**
+   * Repartir d'une base neuve (Options → Sauvegarde) : copie automatique, puis tout est effacé sauf les
+   * établissements et les copies ; `garderReglages` : les préférences de cet ordinateur restent.
+   */
+  | { type: "repartirDeZero"; garderReglages: boolean }
   /** Dossiers de Thunderbird (1.7) : arborescence, aperçu, import, associations gardées (Options). */
   | { type: "arborescenceTb" }
   /** `depuis` : AAAA-MM-JJ, ou vide pour tous les mails. */

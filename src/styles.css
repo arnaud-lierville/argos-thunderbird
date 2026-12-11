@@ -1041,3 +1041,7 @@ div.accueil-modele { cursor: default; }
 /* « À classer » : fils avec des mails non lus */
 .a-classer.non-lu .conv-sujet { font-weight: 700; }
 .point-non-lu { flex: none; width: 8px; height: 8px; border-radius: 50%; background: var(--accent); }
+
+.danger-contour { border-color: var(--danger); color: var(--danger); }
+.dialogue .danger { height: var(--h-bouton); padding: 0 16px; border: 0; border-radius: var(--rayon); background: var(--danger); color: var(--sur-accent); font-weight: 600; }
+.dialogue .danger:disabled { opacity: .5; }

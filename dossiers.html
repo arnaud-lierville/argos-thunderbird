@@ -176,8 +176,10 @@
           <div class="boutons">
             <button id="exporter" type="button" class="secondaire">Exporter les données…</button>
             <button id="importer" type="button" class="secondaire">Importer une sauvegarde…</button>
+            <button id="ouvrir-dossier-sauvegardes" type="button" class="secondaire" title="Montre la dernière sauvegarde dans le Finder ou l'Explorateur. Au premier clic, Thunderbird demande l'autorisation « Téléchargements ».">Ouvrir le dossier des sauvegardes</button>
             <input id="fichier-import" type="file" accept=".json,application/json" hidden>
           </div>
+          <span id="statut-dossier-sauvegardes" class="statut" aria-live="polite"></span>
           <p class="aide-options">Désinstaller Argos efface ses données, copies automatiques comprises : seul ce fichier permet de les retrouver.</p>
           <div class="ligne-reglage">
             <label for="rappel-sauvegarde">Rappel dans Aujourd'hui après</label>
@@ -185,6 +187,9 @@
             <span>jours sans sauvegarde (0 : jamais)</span>
             <span id="statut-rappel" class="statut" aria-live="polite"></span>
           </div>
+          <h4>Repartir de zéro</h4>
+          <p class="aide-options">Efface domaines, dossiers, conversations, annuaire, tâches, règles et dossiers Thunderbird associés, pour repartir d'une base neuve. Une sauvegarde est d'abord téléchargée et une copie automatique est faite (« Restaurer » dans Version et mises à jour annule). Les mails ne sont pas touchés.</p>
+          <div class="boutons"><button id="repartir-zero" type="button" class="secondaire danger-contour">Repartir de zéro…</button></div>
         </section>
         <section class="carte-options large" aria-labelledby="t-stockage" data-icone="archive">
           <h3 id="t-stockage">Stockage</h3>

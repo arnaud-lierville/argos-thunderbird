@@ -26,6 +26,9 @@
     "scripting",
     "menus"
   ],
+  "optional_permissions": [
+    "downloads"
+  ],
   "optional_host_permissions": [
     "https://calendar.google.com/*",
     "https://albert.api.etalab.gouv.fr/*",
