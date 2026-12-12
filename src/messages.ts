@@ -216,6 +216,8 @@ export type Requete =
   | { type: "modifierCorrespondanceTb"; id: string; pause?: boolean; supprimer?: boolean }
   /** Rattache les conversations de ces mails à un dossier (« À classer »). */
   | { type: "classer"; headerMessageIds: string[]; dossierId: string; etat: EtatRattachement; proposees?: string[] }
+  /** Plusieurs lots, chacun dans son dossier, un seul « Annuler » (« Tout classer » d'« À classer »). */
+  | { type: "classerLots"; lots: LotClassement[] }
   /** Suggestions d'« À classer » par sorte, sur les 90 derniers jours (Options → Règles). */
   | { type: "statsSuggestions" }
   /** Encart d'« À classer » : « Pas maintenant » (30 jours) ou « Jamais » pour une règle proposée. */
@@ -663,10 +665,21 @@ export interface VueAClasser {
   associationsTb: number;
 }
 
+/** Un lot de mails à classer dans un dossier (requête `classerLots`). */
+export interface LotClassement {
+  headerMessageIds: string[];
+  dossierId: string;
+  etat: EtatRattachement;
+  /** Suggestions affichées, « source>dossierId » (journal des classements). */
+  proposees?: string[];
+}
+
 /** Résultat d'un classement : nombre de conversations rattachées, mails en erreur. */
 export interface BilanClassement {
   conversations: number;
   erreurs: number;
+  /** Dossiers qui ont reçu au moins une conversation. */
+  dossiers?: number;
   /** Jeton pour « Annuler » (requête `annuler`). */
   annulation?: string;
 }

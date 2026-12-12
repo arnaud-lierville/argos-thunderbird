@@ -1041,8 +1041,9 @@ div.accueil-modele { cursor: default; }
 .encart-dossiers-tb > svg { flex: none; color: var(--accent); }
 .encart-dossiers-tb-texte { flex: 1 1 320px; display: flex; flex-direction: column; gap: 2px; }
 .encart-dossiers-tb-boutons { display: flex; gap: 8px; }
-.lien-dossiers-tb { margin: 4px 0; }
-.lien-dossiers-tb .lien { display: inline-flex; align-items: center; gap: 4px; font-weight: 400; }
+.rappel-dossiers-tb { display: flex; align-items: center; gap: 8px; margin: 4px 0 8px; padding: 6px 10px; border: 1px solid var(--bord); border-radius: var(--rayon); background: var(--accent-fond); font-size: 13px; }
+.rappel-dossiers-tb > svg { flex: none; color: var(--accent); }
+.rappel-dossiers-tb > span { flex: 1; }
 
 /* Options → Dossiers Thunderbird */
 .tb-associations { list-style: none; margin: 0 0 12px; padding: 0; display: flex; flex-direction: column; gap: 6px; }
@@ -1147,11 +1148,12 @@ div.accueil-modele { cursor: default; }
 .trait-legende { display: inline-block; width: 22px; height: 0; border-top: 3px solid var(--couleur-trait); }
 .trait-legende.droit { border-top-style: dashed; }
 .encart-tracer { margin: 8px 0; padding: 8px 12px; border-left: 4px solid var(--accent); background: var(--accent-fond); border-radius: var(--rayon); font-size: 13px; }
-.plier-recents { display: flex; align-items: center; gap: 4px; width: 100%; border: 0; background: none; text-align: left; cursor: pointer; font: inherit; font-size: 11px; }
-.plier-recents:hover { color: var(--texte); }
+.noeud.recents-arbre > svg { flex: none; color: var(--gris); }
 /* Aujourd'hui : en-tête, chiffres, sections */
 .entete-aujourdhui { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
 .entete-aujourdhui .affichage-fiche { margin: 0; }
+.entete-actions { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.entete-actions > .secondaire { display: inline-flex; align-items: center; gap: 6px; }
 .chiffres-aujourdhui { margin: 2px 0; font-size: 13px; color: var(--gris); }
 .chiffres-aujourdhui .titre-chiffres { display: inline-block; min-width: 105px; font-size: 12px; }
 .chiffres-aujourdhui .chiffre { color: var(--texte); }

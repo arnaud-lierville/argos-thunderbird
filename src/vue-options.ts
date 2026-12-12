@@ -734,6 +734,21 @@ export function afficherOptions(zoneSommaire: HTMLElement, zoneContenu: HTMLElem
 }
 
 
+/** Mémoire de l'onglet qui désigne des données effacées (domaines dépliés, récents, domaine choisi). */
+const MEMOIRE_DE_DONNEES = ["argos.domainesDeplies", "argos.dossiersRecents", "argos.dossiersDomaine"];
+
+/**
+ * Après « Repartir de zéro » : la mémoire de l'onglet (localStorage) qui désigne des données part
+ * toujours ; sans « Garder les réglages », toute la mémoire d'Argos part aussi (encarts fermés, tuiles
+ * choisies, affichages), sauf l'apparence : l'onglet se montre comme à l'installation.
+ */
+function oublierMemoireOnglet(garderReglages: boolean): void {
+  for (const cle of Object.keys(localStorage)) {
+    if (!cle.startsWith("argos.") || cle === "argos.apparence") continue;
+    if (!garderReglages || MEMOIRE_DE_DONNEES.includes(cle)) localStorage.removeItem(cle);
+  }
+}
+
 /** « Repartir de zéro… » : réglages gardés ou non (case), confirmation en tapant EFFACER, sauvegarde d'abord. */
 async function repartirDeZero(): Promise<void> {
   const dlg = document.createElement("dialog");
@@ -751,7 +766,7 @@ async function repartirDeZero(): Promise<void> {
   const caseGarder = document.createElement("input");
   caseGarder.type = "checkbox";
   caseGarder.checked = true;
-  garder.append(caseGarder, " Garder les réglages de cet ordinateur (apparence, comptes, agendas, clé Albert, délais)");
+  garder.append(caseGarder, " Garder les réglages de cet ordinateur (apparence, comptes, agendas, clé Albert, délais, affichages). Sinon, Argos repart comme à l'installation, Options en mode simple.");
   const saisie = document.createElement("label");
   saisie.className = "saisie";
   const champ = document.createElement("input");
@@ -775,6 +790,7 @@ async function repartirDeZero(): Promise<void> {
     try {
       await exporter("argos-avant-remise-a-zero");
       await envoyer({ type: "repartirDeZero", garderReglages: caseGarder.checked });
+      oublierMemoireOnglet(caseGarder.checked);
       location.reload();
     } catch (e) {
       erreur.textContent = `Rien n'a été effacé : ${e instanceof Error ? e.message : String(e)}`;

@@ -45,6 +45,7 @@ import type {
   VueAujourdhui,
   LigneEcheance,
   BilanClassement,
+  LotClassement,
   ActionAnnulable,
   AgendaAffiche,
   VueAgenda,
@@ -2420,41 +2421,66 @@ let preselectionPopup: { dossierId: string; le: number } | null = null;
 
 /** Rattache à un dossier les conversations de mails de « À classer ». */
 async function classer(headerMessageIds: string[], dossierId: string, etat: Rattachement["etat"], proposees?: string[]): Promise<BilanClassement> {
-  const d = await get("dossiers", dossierId);
-  if (!d) throw new Error("Dossier introuvable");
-  const trouves = (await chercherMails(headerMessageIds))
-    .filter((m) => m !== undefined)
-    // Du plus ancien au plus récent : chaque réponse retrouve la conversation par ses références.
-    .sort((a, b) => new Date(a.date).getTime() - new Date(b.date).getTime());
-  const conversations = new Map<string, EnteteMail[]>();
-  let erreurs = headerMessageIds.length - trouves.length;
+  return classerLots([{ headerMessageIds, dossierId, etat, proposees }]);
+}
+
+/**
+ * Classe des lots de mails, chacun dans son dossier (« Tout classer » d'« À classer » : chaque fil
+ * dans son dossier proposé), avec un seul « Annuler » pour l'ensemble.
+ */
+async function classerLots(lots: LotClassement[]): Promise<BilanClassement> {
+  const prepares: { lot: LotClassement; d: Dossier; trouves: EnteteMail[] }[] = [];
+  let erreurs = 0;
+  for (const lot of lots) {
+    const d = await get("dossiers", lot.dossierId);
+    if (!d) {
+      if (lots.length === 1) throw new Error("Dossier introuvable");
+      erreurs += lot.headerMessageIds.length;
+      continue;
+    }
+    const trouves = (await chercherMails(lot.headerMessageIds))
+      .filter((m) => m !== undefined)
+      // Du plus ancien au plus récent : chaque réponse retrouve la conversation par ses références.
+      .sort((a, b) => new Date(a.date).getTime() - new Date(b.date).getTime());
+    erreurs += lot.headerMessageIds.length - trouves.length;
+    prepares.push({ lot, d, trouves });
+  }
   // Pour « Annuler » : les conversations existantes de ces mails, et la liste des détachés à classer.
   const debut = new Date().toISOString();
   const existantes = new Set<string>();
-  for (const m of trouves) {
-    const c = await conversationDuMail(m.id).catch(() => undefined);
-    if (c) existantes.add(c.id);
-  }
+  for (const { trouves } of prepares)
+    for (const m of trouves) {
+      const c = await conversationDuMail(m.id).catch(() => undefined);
+      if (c) existantes.add(c.id);
+    }
   const avant = await photographier(existantes);
   const detachesAvant = await lireDetachesAClasser();
-  for (const m of trouves) {
-    try {
-      const id = (await rattacherMail(m.id, d, etat)).conversationId;
-      conversations.set(id, [...(conversations.get(id) ?? []), m]);
-    } catch (e) {
-      erreurs++;
-      console.error("Argos : classement d'un mail", m.headerMessageId, e);
+  const toutes = new Set<string>();
+  const dossiers = new Set<string>();
+  for (const { lot, d, trouves } of prepares) {
+    const conversations = new Map<string, EnteteMail[]>();
+    for (const m of trouves) {
+      try {
+        const id = (await rattacherMail(m.id, d, lot.etat)).conversationId;
+        conversations.set(id, [...(conversations.get(id) ?? []), m]);
+      } catch (e) {
+        erreurs++;
+        console.error("Argos : classement d'un mail", m.headerMessageId, e);
+      }
     }
+    await noterClassements(conversations, d.id, { proposees: lot.proposees });
+    for (const id of conversations.keys()) toutes.add(id);
+    if (conversations.size) dossiers.add(d.id);
   }
-  await noterClassements(conversations, d.id, { proposees });
   // Un mail classé n'a plus à être retenu comme écarté.
+  const ids = lots.flatMap((l) => l.headerMessageIds);
   const ecartes = await lireEcartes();
-  if (headerMessageIds.some((id) => id in ecartes)) await ecarter(headerMessageIds, false);
-  if (!conversations.size) return { conversations: 0, erreurs };
-  for (const id of conversations.keys()) if (!avant.has(id)) avant.set(id, { ratts: [] });
-  const detaches = Object.fromEntries(headerMessageIds.filter((id) => id in detachesAvant).map((id) => [id, detachesAvant[id]]));
+  if (ids.some((id) => id in ecartes)) await ecarter(ids, false);
+  if (!toutes.size) return { conversations: 0, erreurs, dossiers: 0 };
+  for (const id of toutes) if (!avant.has(id)) avant.set(id, { ratts: [] });
+  const detaches = Object.fromEntries(ids.filter((id) => id in detachesAvant).map((id) => [id, detachesAvant[id]]));
   const annulation = annulable(avant, await photographier(avant.keys()), { classementsDepuis: debut, detachesAClasser: detaches });
-  return { conversations: conversations.size, erreurs, annulation };
+  return { conversations: toutes.size, erreurs, dossiers: dossiers.size, annulation };
 }
 
 // ---------------------------------------------------------------------------
@@ -3490,6 +3516,9 @@ async function traiter(req: Requete, sender: { tab?: { id: number } }): Promise<
 
     case "classer":
       return classer(req.headerMessageIds, req.dossierId, req.etat, req.proposees);
+
+    case "classerLots":
+      return classerLots(req.lots);
 
     case "arborescenceTb":
       return (await arborescenceTb()).comptes;
@@ -5726,6 +5755,8 @@ async function repartirDeZero(garderReglages: boolean): Promise<void> {
   const reglages = (await getAll("reglages")).filter((r) =>
     REGLAGES_TOUJOURS.includes(r.cle) || (garderReglages && !REGLAGES_DE_DONNEES.includes(r.cle)),
   );
+  // Sans les réglages : comme une installation neuve, Options en mode simple.
+  if (!garderReglages) reglages.push({ cle: "modeOptions", valeur: "simple" });
   await toutRemplacer({ domaines: [], dossiers: [], conversations: [], rattachements: [], contacts: [], reglages });
   // Caches de la session : plus rien ne s'y rapporte.
   annoncerMailsArrives();

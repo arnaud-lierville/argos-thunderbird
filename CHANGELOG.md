@@ -8,15 +8,19 @@ Rubriques : **Ajouté**, **Modifié**, **Corrigé**, **Retiré**, **Données** (
 
 ## [Non publié]
 
+## [1.6.0-rc.3] — 2026-12-12 (manifest 1.5.99.3)
+
 ### En bref
-- [reglages] **Options en onglets** : un groupe de réglages à la fois (Démarrage, Classement, Rappels et agendas, Annuaire, Données).
-- [formulaire] **Mode simple ou expert** : le mode simple ne montre que l'essentiel ; les réglages avancés restent appliqués.
+- [reglages] **Options en onglets** : un groupe de réglages à la fois, et un mode simple qui ne montre que l'essentiel.
 - [dossier] **Arbre plus court** : le travail du jour, l'annuaire et les établissements, vos derniers dossiers ouverts et une ligne par domaine.
+- [tuiles] **Tout en tuiles** : Aujourd'hui, À classer et Tous les dossiers ; « Tout classer » range d'un clic les mails dont le dossier est sûr.
 - [personne] **Mon profil** : votre identité, vos rôles et vos lieux de résidence, dès les premiers pas.
 - [voiture] **Déplacements** : parcours, km, ordre de mission et frais, dans les dossiers qui en comportent, avec une synthèse par domaine et pour tous.
-- [tuiles] **Tous les dossiers** : tous les dossiers de tous les domaines, en tuiles ou en tableau, par nom, « à traiter d'abord » ou activité récente.
 
 ### Ajouté
+- **« À classer » en tuiles** (bascule Tuiles / Liste, comme Aujourd'hui) : **Prêts à classer** (première suggestion sûre), **À décider** (suggestion probable ou aucune, en rouge s'il y a des non lus), **Détachés** (toujours à part, même avec une suggestion sûre), **Diffusions**, **Écartés**. La première fois, « Prêts à classer » est ouverte s'il y en a, sinon « À décider ». Cases à cocher, « Classer la sélection… », « Écarter la sélection » et clavier (↑↓, Entrée, C, E) agissent dans la section ouverte. Le filtre par compte s'applique aussi aux diffusions et aux écartés.
+- « À classer » : **Tout classer** dans « Prêts à classer » : chaque fil dans son dossier proposé, avec l'état habituel (En attente si vous avez écrit le dernier mail, sinon À traiter) ; seulement les fils cochés s'il y en a. Un seul « Annuler » défait tout.
+- « À classer » : **« Reprendre des dossiers Thunderbird… »** devient un bouton en haut de la vue (à côté de Tuiles / Liste), une fois l'encart des débuts fermé ou un dossier associé. Quand « À décider » compte au moins 5 fils, un rappel en tête de la section le propose aussi (« × » : plus de rappel pendant 30 jours).
 - **Aujourd'hui en tuiles** (comme la fiche, bascule Tuiles / Liste) : une tuile par section (Agenda, Tâches, Déplacements, À traiter, Échéances, Relances) avec son résumé, en rouge si quelque chose attend ; un clic ouvre la section. En liste, « À traiter » et « Déplacements » sont repliées par défaut.
 - Aujourd'hui : deux lignes de chiffres, « Maintenant » (à classer, à traiter, en attente, relances, tâches) et « Cette semaine » (classées, passées à Fait, tâches faites, déplacements et km) ; un clic mène à la section ou à la vue.
 - **Déplacements**, dans les domaines qui les activent (« Modifier le domaine » : « Les dossiers de ce domaine comportent des déplacements » ; cochée d'office pour un nouveau domaine ; domaines existants inchangés) :
@@ -38,10 +42,11 @@ Rubriques : **Ajouté**, **Modifié**, **Corrigé**, **Retiré**, **Données** (
 
 ### Modifié
 
+- « Repartir de zéro » sans « Garder les réglages » : Argos repart comme à l'installation (Options en mode simple, encarts fermés et affichages choisis oubliés, sauf l'apparence). Avec les réglages : seuls les domaines dépliés, les dossiers récents et le domaine choisi dans Tous les dossiers sont oubliés.
 - Page du domaine : la section « À attribuer à un dossier » se replie, repliée par défaut (le choix est retenu).
 - Import depuis vos dossiers Thunderbird (et suivi des dossiers associés) : un fil récent dont tous les mails sont lus arrive en « Pour info » au lieu d'« À traiter » (lu et déjà rangé : vous l'avez vu). Un fil non lu reste « À traiter », « En attente » si vous avez écrit le dernier mail, « Fait » au-delà de 30 jours.
 - « Un problème, une idée ? » (Options, fin de « Quoi de neuf ») : icône de bulle ; les étincelles restent à l'assistant Albert.
-- Arbre de l'onglet : Aujourd'hui, À classer et Agenda en haut (avec une icône) ; « Répertoires » : Annuaire et Établissements ; « Dossiers » : « Tous les dossiers », les 5 derniers dossiers ouverts (« Récents », repliable, ouvert par défaut), puis une ligne par domaine avec son nombre de dossiers (un clic ouvre la page du domaine ; le « + » de la ligne disparaît : « + Nouveau dossier » est sur la page du domaine et dans Tous les dossiers). Les entrées sont décalées sous leur titre. Chaque domaine se déplie d'un clic sur son chevron (▸) pour montrer ses dossiers actifs et en veille (15 au plus, puis « Tous les N dossiers → » ; les clos : « + N clos → ») ; repliés par défaut, le choix est retenu ; au clavier, → et ←. Replié, le dossier ouvert reste visible sous son domaine. Le filtre par état de l'arbre disparaît (il est dans Tous les dossiers et sur la page d'un domaine).
+- Arbre de l'onglet : Aujourd'hui, À classer et Agenda en haut (avec une icône) ; « Répertoires » : Annuaire et Établissements ; « Dossiers » : « Tous les dossiers », les 5 derniers dossiers ouverts (« Récents », une ligne comme celle d'un domaine, repliable, ouverte par défaut), puis une ligne par domaine avec son nombre de dossiers (un clic ouvre la page du domaine ; le « + » de la ligne disparaît : « + Nouveau dossier » est sur la page du domaine et dans Tous les dossiers). Les entrées sont décalées sous leur titre. Chaque domaine se déplie d'un clic sur son chevron (▸) pour montrer ses dossiers actifs et en veille (15 au plus, puis « Tous les N dossiers → » ; les clos : « + N clos → ») ; repliés par défaut, le choix est retenu ; au clavier, → et ←. Replié, le dossier ouvert reste visible sous son domaine. Le filtre par état de l'arbre disparaît (il est dans Tous les dossiers et sur la page d'un domaine).
 - Options : un onglet par groupe dans la colonne de gauche, avec les cartes de l'onglet ouvert en dessous ; le dernier onglet ouvert est retenu. « Suivi des mails » devient deux onglets : **Classement** (comptes, À classer, dossiers Thunderbird, règles) et **Rappels et agendas** (relances, échéances, agendas Google).
 - Annuaire : retirer un rôle d'une personne (×) propose « Annuler ».
 

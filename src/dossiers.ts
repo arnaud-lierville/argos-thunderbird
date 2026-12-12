@@ -22,6 +22,7 @@ import {
   type LigneEcheance,
   type Reglages,
   type BilanClassement,
+  type LotClassement,
   type DocumentDossier,
   type GenreDocument,
   type CategorieLien,
@@ -1332,21 +1333,39 @@ function afficherArbre(): void {
   if (!t) {
     const recents = dossiersRecents();
     if (recents.length) {
-      // Repliable, ouvert par défaut ; replié, ses dossiers restent à leur place sous leur domaine.
+      // Une ligne comme celle d'un domaine (chevron, icône, nom, nombre) ; repliable, ouverte par défaut.
+      // Repliée, ses dossiers restent à leur place sous leur domaine.
       const replies = localStorage.getItem(CLE_RECENTS_REPLIES) === "1";
-      const titre = el("button", "sous-titre-arbre dans-bloc plier-recents");
+      const basculer = (replier: boolean) => {
+        localStorage.setItem(CLE_RECENTS_REPLIES, replier ? "1" : "0");
+        afficherArbre();
+        (arbre.querySelector(".noeud.recents-arbre") as HTMLElement | null)?.focus();
+      };
+      const ligne = el("div", "ligne-domaine dans-bloc");
+      const chevron = el("button", "plier-domaine");
+      chevron.type = "button";
+      chevron.tabIndex = -1;
+      chevron.append(icone(replies ? "droite" : "bas", 14));
+      chevron.setAttribute("aria-hidden", "true");
+      chevron.addEventListener("click", () => basculer(!replies));
+      const titre = el("button", "noeud domaine recents-arbre");
       titre.type = "button";
       titre.setAttribute("aria-expanded", String(!replies));
-      titre.title = replies ? "Afficher les dossiers récents" : "Replier les dossiers récents";
-      titre.append(icone(replies ? "droite" : "bas", 12), document.createTextNode("Récents"));
-      titre.addEventListener("click", () => {
-        localStorage.setItem(CLE_RECENTS_REPLIES, replies ? "0" : "1");
-        afficherArbre();
+      titre.title = replies ? "Afficher les dossiers ouverts récemment" : "Replier les dossiers récents";
+      const n = el("span", "nombre-dossiers", `· ${recents.length}`);
+      titre.append(icone("horloge", 16), el("span", "nom-noeud", "Récents"), n);
+      titre.addEventListener("click", () => basculer(!replies));
+      titre.addEventListener("keydown", (ev) => {
+        if (ev.key === "ArrowRight" && replies) basculer(false);
+        else if (ev.key === "ArrowLeft" && !replies) basculer(true);
+        else return;
+        ev.preventDefault();
       });
-      items.push(titre);
+      ligne.append(chevron, titre);
+      items.push(ligne);
       if (!replies)
         for (const d of recents) {
-          items.push(noeudDossier(d, true, true));
+          items.push(noeudDossier(d, true, true, true));
           affiches.add(d.id);
         }
     }
@@ -1787,13 +1806,48 @@ const CLE_SECTIONS_AUJOURDHUI = "argos.aujourdhuiSections";
 /** En liste : sections repliées par défaut. */
 const REPLIEES_AUJOURDHUI = new Set(["aTraiter", "deplacements"]);
 
-function lireSectionsAujourdhui(): Record<string, boolean> {
+function lireSectionsVue(cle: string): Record<string, boolean> {
   try {
-    const v = JSON.parse(localStorage.getItem(CLE_SECTIONS_AUJOURDHUI) ?? "{}");
+    const v = JSON.parse(localStorage.getItem(cle) ?? "{}");
     return v && typeof v === "object" ? v : {};
   } catch {
     return {};
   }
+}
+
+/** Réglages d'une vue en sections (Aujourd'hui, À classer) : tuiles ou liste, et leur mémoire. */
+interface OptionsSectionsVue {
+  tuiles: boolean;
+  /** Tuile choisie (localStorage). */
+  cleTuile: string;
+  /** En liste : sections ouvertes ou repliées (localStorage). */
+  cleSections: string;
+  /** En liste : sections repliées par défaut. */
+  repliees: Set<string>;
+}
+
+/** Une section d'une vue en tuiles ou en liste (même rôle que `sectionRepliable` dans la fiche). */
+function sectionVue(cle: string, titre: string, contenu: HTMLElement, o: OptionsSectionsVue): HTMLDetailsElement {
+  const details = el("details", "section-fiche section-aujourdhui");
+  details.dataset.section = cle;
+  const resume = el("summary");
+  resume.append(el("h2", "", titre));
+  const corps = el("div", "section-corps");
+  corps.append(contenu);
+  details.append(resume, corps);
+  details.open = o.tuiles ? localStorage.getItem(o.cleTuile) === cle : (lireSectionsVue(o.cleSections)[cle] ?? !o.repliees.has(cle));
+  details.addEventListener("toggle", () => {
+    if (details.open) poserCroquis(corps);
+    if (o.tuiles) {
+      if (!details.open && localStorage.getItem(o.cleTuile) === cle) {
+        localStorage.setItem(o.cleTuile, "");
+        details.dispatchEvent(new Event("argos-tuile", { bubbles: true }));
+      }
+      return;
+    }
+    localStorage.setItem(o.cleSections, JSON.stringify({ ...lireSectionsVue(o.cleSections), [cle]: details.open }));
+  });
+  return details;
 }
 
 function afficherAujourdhui(vue: VueAujourdhui, aTraiter: LigneConversation[], relances: LigneConversation[]): void {
@@ -1801,29 +1855,8 @@ function afficherAujourdhui(vue: VueAujourdhui, aTraiter: LigneConversation[], r
   const tuiles = localStorage.getItem(CLE_AFFICHAGE_AUJOURDHUI) !== "liste";
   // Première fois en tuiles : « À traiter » ouvert.
   if (tuiles && localStorage.getItem(CLE_TUILE_AUJOURDHUI) === null) localStorage.setItem(CLE_TUILE_AUJOURDHUI, "aTraiter");
-  const ouvertes = lireSectionsAujourdhui();
-  const section = (cle: string, titre: string, contenu: HTMLElement): HTMLDetailsElement => {
-    const details = el("details", "section-fiche section-aujourdhui");
-    details.dataset.section = cle;
-    const resume = el("summary");
-    resume.append(el("h2", "", titre));
-    const corps = el("div", "section-corps");
-    corps.append(contenu);
-    details.append(resume, corps);
-    details.open = tuiles ? localStorage.getItem(CLE_TUILE_AUJOURDHUI) === cle : (ouvertes[cle] ?? !REPLIEES_AUJOURDHUI.has(cle));
-    details.addEventListener("toggle", () => {
-      if (details.open) poserCroquis(corps);
-      if (tuiles) {
-        if (!details.open && localStorage.getItem(CLE_TUILE_AUJOURDHUI) === cle) {
-          localStorage.setItem(CLE_TUILE_AUJOURDHUI, "");
-          details.dispatchEvent(new Event("argos-tuile", { bubbles: true }));
-        }
-        return;
-      }
-      localStorage.setItem(CLE_SECTIONS_AUJOURDHUI, JSON.stringify({ ...lireSectionsAujourdhui(), [cle]: details.open }));
-    });
-    return details;
-  };
+  const optionsSections: OptionsSectionsVue = { tuiles, cleTuile: CLE_TUILE_AUJOURDHUI, cleSections: CLE_SECTIONS_AUJOURDHUI, repliees: REPLIEES_AUJOURDHUI };
+  const section = (cle: string, titre: string, contenu: HTMLElement) => sectionVue(cle, titre, contenu, optionsSections);
 
   const sections: HTMLDetailsElement[] = [];
   const defs: TuileFiche[] = [];
@@ -4203,8 +4236,8 @@ let vueAClasser: VueAClasser | null = null;
 const cochesAClasser = new Set<string>();
 /** Fils dépliés (clé du fil). */
 const depliesAClasser = new Set<string>();
-/** Position du fil qui avait le focus clavier, pour le rendre au même endroit après un nouvel affichage. */
-let indexFocusAClasser: number | null = null;
+/** Section et position du fil qui avait le focus clavier, pour le rendre au même endroit après un nouvel affichage. */
+let focusAClasser: { section: string; index: number } | null = null;
 /** Message affiché après un classement (« Classé dans … »). */
 let avisAClasser = "";
 
@@ -4778,8 +4811,9 @@ function afficherFilAClasser(g: GroupeAClasser, fil: HTMLElement): void {
   fil.replaceChildren(ol);
 }
 
-function listeAClasser(groupes: GroupeAClasser[]): HTMLElement {
+function listeAClasser(groupes: GroupeAClasser[], section: string): HTMLElement {
   const ul = el("ul", "convs");
+  ul.dataset.section = section;
   ul.append(...groupes.map(ligneAClasser));
   // Clavier : ↑↓ d'un fil à l'autre, Entrée = premier dossier proposé, C = Classer…, E = Écarter, Espace = cocher.
   ul.addEventListener("keydown", (ev) => {
@@ -4794,12 +4828,12 @@ function listeAClasser(groupes: GroupeAClasser[]): HTMLElement {
     };
     const touche = ev.key.toLowerCase();
     // Après un classement ou un écart, la liste est redessinée : le fil suivant prend la place.
-    indexFocusAClasser = [...ul.querySelectorAll("li.a-classer")].indexOf(li);
+    focusAClasser = { section, index: [...ul.querySelectorAll("li.a-classer")].indexOf(li) };
     if (ev.key === "ArrowDown" || ev.key === "ArrowUp") {
-      indexFocusAClasser = null;
+      focusAClasser = null;
       voisin(ev.key === "ArrowDown" ? 1 : -1);
     } else if (g.ecarte) {
-      indexFocusAClasser = null;
+      focusAClasser = null;
       return;
     }
     else if (ev.key === "Enter") {
@@ -4810,10 +4844,10 @@ function listeAClasser(groupes: GroupeAClasser[]): HTMLElement {
     } else if (touche === "c") ouvrirClasserFils([g]);
     else if (touche === "e") void ecarterFils([g], true).catch(erreur);
     else if (ev.key === " ") {
-      indexFocusAClasser = null;
+      focusAClasser = null;
       li.querySelector<HTMLInputElement>(".coche-fil")?.click();
     } else {
-      indexFocusAClasser = null;
+      focusAClasser = null;
       return;
     }
     ev.preventDefault();
@@ -4821,20 +4855,78 @@ function listeAClasser(groupes: GroupeAClasser[]): HTMLElement {
   return ul;
 }
 
-const barreAClasser = { classer: el("button", "primaire petit", "Classer la sélection…"), ecarter: el("button", "secondaire petit", "Écarter la sélection") };
-
-function filsCoches(): GroupeAClasser[] {
-  return aTrier().filter((g) => filDuCompte(g) && cochesAClasser.has(g.cle));
-}
+/** Barres de sélection des sections affichées (refaites à chaque affichage). */
+let barresAClasser: (() => void)[] = [];
 
 function majBarreAClasser(): void {
-  const n = filsCoches().length;
-  barreAClasser.classer.disabled = !n;
-  barreAClasser.ecarter.disabled = !n;
-  barreAClasser.classer.textContent = n ? `Classer la sélection (${n})…` : "Classer la sélection…";
+  for (const maj of barresAClasser) maj();
 }
-barreAClasser.classer.addEventListener("click", () => ouvrirClasserFils(filsCoches()));
-barreAClasser.ecarter.addEventListener("click", () => void ecarterFils(filsCoches(), true).catch(erreur));
+
+/**
+ * Barre d'une section d'« À classer » : tout cocher, classer ou écarter la sélection (fils cochés
+ * de cette section seulement), et des boutons en plus (« Tout classer »).
+ */
+function barreSectionAClasser(fils: GroupeAClasser[], redessiner: () => void, avant: HTMLElement[] = []): HTMLElement {
+  const coches = () => fils.filter((g) => cochesAClasser.has(g.cle));
+  const tout = el("input", "coche-fil");
+  tout.type = "checkbox";
+  tout.setAttribute("aria-label", "Tout sélectionner dans cette section");
+  tout.addEventListener("change", () => {
+    for (const g of fils) {
+      if (tout.checked) cochesAClasser.add(g.cle);
+      else cochesAClasser.delete(g.cle);
+    }
+    redessiner();
+  });
+  const libelle = el("label", "tout-cocher");
+  const nonLus = fils.filter((g) => g.mails.some((m) => m.nonLu)).length;
+  libelle.append(tout, document.createTextNode(` ${fils.length} fil${fils.length > 1 ? "s" : ""}${nonLus ? `, dont ${nonLus} non lu${nonLus > 1 ? "s" : ""}` : ""}`));
+  const classer = el("button", "secondaire petit", "Classer la sélection…");
+  classer.addEventListener("click", () => ouvrirClasserFils(coches()));
+  const ecarter = el("button", "secondaire petit", "Écarter la sélection");
+  ecarter.addEventListener("click", () => void ecarterFils(coches(), true).catch(erreur));
+  const barre = el("div", "barre-a-classer");
+  barre.append(libelle, ...avant, classer, ecarter, el("span", "aide", "Clavier : ↑↓ · Entrée = dossier proposé · C = Classer… · E = Écarter"));
+  const maj = () => {
+    const n = coches().length;
+    tout.checked = !!fils.length && n === fils.length;
+    tout.indeterminate = n > 0 && n < fils.length;
+    classer.disabled = ecarter.disabled = !n;
+    classer.textContent = n ? `Classer la sélection (${n})…` : "Classer la sélection…";
+  };
+  barresAClasser.push(maj);
+  maj();
+  return barre;
+}
+
+/** Première suggestion d'un fil (dossier existant), si elle est sûre : c'est elle qu'Entrée et « Tout classer » suivent. */
+function suggestionSure(g: GroupeAClasser): GroupeAClasser["suggestions"][number] | undefined {
+  const s = g.suggestions.find((x) => donnees.dossiers.some((d) => d.id === x.dossierId));
+  return s?.force === "sure" ? s : undefined;
+}
+
+/** « Tout classer » : chaque fil dans son dossier proposé (suggestion sûre), un seul « Annuler ». */
+async function toutClasser(fils: GroupeAClasser[]): Promise<void> {
+  const lots: LotClassement[] = [];
+  for (const g of fils) {
+    const s = suggestionSure(g);
+    if (s) lots.push({ headerMessageIds: idsDuFil(g), dossierId: s.dossierId, etat: etatParDefaut(g), proposees: proposeesDes([g]) });
+  }
+  if (!lots.length) return;
+  const b = await envoyer<BilanClassement>({ type: "classerLots", lots });
+  const n = b.conversations;
+  const k = b.dossiers ?? 0;
+  toast({
+    message:
+      `${n === 1 ? "1 conversation classée" : `${n} conversations classées`} dans ${k === 1 ? "1 dossier" : `${k} dossiers`}.` +
+      (b.erreurs ? ` ${b.erreurs} mail(s) introuvable(s) ou en erreur : voir la console.` : ""),
+    icone: "dossier",
+    annulations: [b.annulation],
+    apresAnnulation: toutRedessiner,
+  });
+  if (b.erreurs) await chargerAClasser(); // ce qui n'a pas pu être classé reste dans la liste
+  retirerFils(b.erreurs ? [] : fils.map((g) => g.cle), "classes");
+}
 
 /** « 01/12/2026 » à partir de « 2026-12-01 ». */
 function dateLongue(jour: string): string {
@@ -4915,67 +5007,113 @@ async function appliquerDebut(jour: string): Promise<void> {
   if (selection === A_CLASSER) afficherAClasser();
 }
 
-/** Replis ouverts (gardés quand la liste se redessine). */
-const replisOuverts = new Set<string>();
-function repliAClasser(cle: string): HTMLDetailsElement {
-  const d = el("details", "repli");
-  d.open = replisOuverts.has(cle);
-  d.addEventListener("toggle", () => void (d.open ? replisOuverts.add(cle) : replisOuverts.delete(cle)));
-  return d;
-}
-
 /** « Plus tard » sur l'encart « Reprendre vos dossiers Thunderbird » d'« À classer ». */
 const CLE_ENCART_DOSSIERS_TB = "argos.encartDossiersTb";
 
-/**
- * « À classer » : tant qu'aucun dossier Thunderbird n'est associé (et sans « Plus tard »), un encart
- * en tête ; ensuite, un lien discret.
- */
-function lienDossiersTb(vue: VueAClasser): HTMLElement {
-  if (!vue.associationsTb && localStorage.getItem(CLE_ENCART_DOSSIERS_TB) !== "plusTard") {
-    const zone = el("div", "encart-dossiers-tb");
-    zone.append(icone("boite", 22));
-    const texte = el("div", "encart-dossiers-tb-texte");
-    texte.append(
-      el("strong", "", "Vous rangez déjà vos mails dans des dossiers Thunderbird ?"),
-      el("span", "", "Argos peut les reprendre : chaque dossier Thunderbird rejoint un dossier d'Argos, puis les mails que vous y rangez suivent."),
-    );
-    const go = el("button", "primaire", "Reprendre vos dossiers");
-    go.type = "button";
-    go.addEventListener("click", () => choisir(DOSSIERS_TB));
-    const plusTard = el("button", "secondaire", "Plus tard");
-    plusTard.type = "button";
-    plusTard.title = "L'encart ne reviendra pas ; le lien reste ici, et dans Options → Dossiers Thunderbird";
-    plusTard.addEventListener("click", () => {
-      localStorage.setItem(CLE_ENCART_DOSSIERS_TB, "plusTard");
-      afficherAClasser();
-    });
-    const boutons = el("div", "encart-dossiers-tb-boutons");
-    boutons.append(go, plusTard);
-    zone.append(texte, boutons);
-    return zone;
-  }
-  const p = el("p", "lien-dossiers-tb");
-  const b = el("button", "lien");
+/** Rappel « Reprendre des dossiers… » d'« À décider » : masqué jusqu'à cette date (ISO). */
+const CLE_RAPPEL_DOSSIERS_TB = "argos.rappelDossiersTb";
+/** Fils dans « À décider » à partir desquels le rappel s'affiche. */
+const SEUIL_RAPPEL_DOSSIERS_TB = 5;
+
+/** Le grand encart des débuts : tant qu'aucun dossier Thunderbird n'est associé (et sans « Plus tard »). */
+function avecEncartDossiersTb(vue: VueAClasser): boolean {
+  return !vue.associationsTb && localStorage.getItem(CLE_ENCART_DOSSIERS_TB) !== "plusTard";
+}
+
+/** « À classer » : l'encart des débuts (null ensuite : le bouton de l'en-tête prend le relais). */
+function encartDossiersTb(vue: VueAClasser): HTMLElement | null {
+  if (!avecEncartDossiersTb(vue)) return null;
+  const zone = el("div", "encart-dossiers-tb");
+  zone.append(icone("boite", 22));
+  const texte = el("div", "encart-dossiers-tb-texte");
+  texte.append(
+    el("strong", "", "Vous rangez déjà vos mails dans des dossiers Thunderbird ?"),
+    el("span", "", "Argos peut les reprendre : chaque dossier Thunderbird rejoint un dossier d'Argos, puis les mails que vous y rangez suivent."),
+  );
+  const go = el("button", "primaire", "Reprendre vos dossiers");
+  go.type = "button";
+  go.addEventListener("click", () => choisir(DOSSIERS_TB));
+  const plusTard = el("button", "secondaire", "Plus tard");
+  plusTard.type = "button";
+  plusTard.title = "L'encart ne reviendra pas ; le bouton reste en haut de cette vue, et dans Options → Dossiers Thunderbird";
+  plusTard.addEventListener("click", () => {
+    localStorage.setItem(CLE_ENCART_DOSSIERS_TB, "plusTard");
+    afficherAClasser();
+  });
+  const boutons = el("div", "encart-dossiers-tb-boutons");
+  boutons.append(go, plusTard);
+  zone.append(texte, boutons);
+  return zone;
+}
+
+/** Bouton de l'en-tête d'« À classer » (après l'encart des débuts). */
+function boutonDossiersTb(): HTMLElement {
+  const b = avecIcone(el("button", "secondaire petit", "Reprendre des dossiers Thunderbird…"), "boite", 14);
   b.type = "button";
-  b.append(icone("boite", 14), document.createTextNode(" Reprendre des dossiers Thunderbird…"));
   b.title = "Les mails déjà rangés dans vos dossiers Thunderbird rejoignent des dossiers d'Argos, en une fois, puis au fil de l'eau";
   b.addEventListener("click", () => choisir(DOSSIERS_TB));
-  p.append(b);
+  return b;
+}
+
+/** Rappel en tête d'« À décider » quand beaucoup de fils n'ont pas de dossier évident (« × » : 30 jours). */
+function rappelDossiersTb(vue: VueAClasser, nbADecider: number): HTMLElement | null {
+  if (nbADecider < SEUIL_RAPPEL_DOSSIERS_TB || avecEncartDossiersTb(vue)) return null;
+  const jusque = localStorage.getItem(CLE_RAPPEL_DOSSIERS_TB);
+  if (jusque && jusque > new Date().toISOString()) return null;
+  const p = el("p", "rappel-dossiers-tb");
+  p.append(icone("boite", 16), el("span", "", "Beaucoup de mails sans dossier évident. Vous les rangez déjà dans Thunderbird ? "));
+  const go = el("button", "lien", "Reprendre des dossiers…");
+  go.type = "button";
+  go.addEventListener("click", () => choisir(DOSSIERS_TB));
+  const masquer = avecIcone(el("button", "retirer"), "x", 14);
+  masquer.type = "button";
+  masquer.title = "Ne plus le rappeler pendant 30 jours (le bouton reste en haut de la vue)";
+  masquer.setAttribute("aria-label", masquer.title);
+  masquer.addEventListener("click", () => {
+    localStorage.setItem(CLE_RAPPEL_DOSSIERS_TB, new Date(Date.now() + 30 * 864e5).toISOString());
+    p.remove();
+  });
+  p.querySelector("span")!.append(go);
+  p.append(masquer);
   return p;
 }
+
+/** « À classer » : sections en tuiles (défaut) ou en liste, comme Aujourd'hui. */
+const CLE_AFFICHAGE_ACLASSER = "argos.aClasserAffichage";
+const CLE_TUILE_ACLASSER = "argos.aClasserTuile";
+const CLE_SECTIONS_ACLASSER = "argos.aClasserSections";
+/** En liste : sections repliées par défaut. */
+const REPLIEES_ACLASSER = new Set(["diffusions", "ecartes"]);
 
 function afficherAClasser(): void {
   const vue = vueAClasser;
   if (!vue) return;
+  const redessiner = () => afficherAClasser();
   const fils = aTrier().filter(filDuCompte);
-  const diffusions = vue.groupes.filter((g) => !g.ecarte && g.diffusion);
-  const ecartes = vue.groupes.filter((g) => g.ecarte);
+  // Détachés d'abord (même avec une suggestion sûre), puis sûrs, puis le reste.
+  const detaches = fils.filter((g) => g.detache);
+  const prets = fils.filter((g) => !g.detache && suggestionSure(g));
+  const aDecider = fils.filter((g) => !g.detache && !suggestionSure(g));
+  const diffusions = vue.groupes.filter((g) => !g.ecarte && g.diffusion && filDuCompte(g));
+  const ecartes = vue.groupes.filter((g) => g.ecarte && filDuCompte(g));
   // Cases cochées de fils qui ne sont plus là : oubliées.
-  for (const c of [...cochesAClasser]) if (!fils.some((g) => g.cle === c)) cochesAClasser.delete(c);
+  for (const c of [...cochesAClasser]) if (!fils.some((g) => g.cle === c) && !diffusions.some((g) => g.cle === c)) cochesAClasser.delete(c);
+  barresAClasser = [];
 
+  const tuiles = localStorage.getItem(CLE_AFFICHAGE_ACLASSER) !== "liste";
+  // Première fois en tuiles : « Prêts à classer » s'il y en a, sinon « À décider ».
+  if (tuiles && localStorage.getItem(CLE_TUILE_ACLASSER) === null) localStorage.setItem(CLE_TUILE_ACLASSER, prets.length ? "prets" : "aDecider");
+  const optionsSections: OptionsSectionsVue = { tuiles, cleTuile: CLE_TUILE_ACLASSER, cleSections: CLE_SECTIONS_ACLASSER, repliees: REPLIEES_ACLASSER };
+  const pluriel = (n: number, mot: string) => `${n} ${mot}${n > 1 ? "s" : ""}`;
+  const nonLus = (l: GroupeAClasser[]) => l.filter((g) => g.mails.some((m) => m.nonLu)).length;
+
+  const entete = el("div", "entete-aujourdhui");
+  const actionsEntete = el("div", "entete-actions");
+  if (!avecEncartDossiersTb(vue)) actionsEntete.append(boutonDossiersTb());
+  actionsEntete.append(basculeAffichageFiche(redessiner, CLE_AFFICHAGE_ACLASSER, "Affichage d'« À classer »"));
+  entete.append(el("h1", "titre-manuscrit", "À classer"), actionsEntete);
   const elements: HTMLElement[] = [
-    el("h1", "titre-manuscrit", "À classer"),
+    entete,
     el(
       "p",
       "aide",
@@ -4985,8 +5123,8 @@ function afficherAClasser(): void {
         "Classer rattache le fil entier ; Écarter le retire de cette liste. Les mails ne sont jamais modifiés.",
     ),
     ligneDebutAClasser(vue),
-    lienDossiersTb(vue),
-    ...barreComptes(() => afficherAClasser()),
+    ...[encartDossiersTb(vue)].filter((x): x is HTMLElement => !!x),
+    ...barreComptes(redessiner),
   ];
   const avis = el("p", "message", avisAClasser);
   avis.setAttribute("role", "status");
@@ -5013,57 +5151,93 @@ function afficherAClasser(): void {
   }
   regleProposee = null;
   elements.push(avis, ...encartApprentissage(vue));
+  if (!fils.length) elements.push(el("p", "vide", "Rien à classer : tous les mails récents sont dans un dossier ou écartés."));
 
-  if (fils.length) {
-    const tout = el("input", "coche-fil");
-    tout.type = "checkbox";
-    tout.checked = fils.every((g) => cochesAClasser.has(g.cle));
-    tout.setAttribute("aria-label", "Tout sélectionner");
-    tout.addEventListener("change", () => {
-      for (const g of fils) {
-        if (tout.checked) cochesAClasser.add(g.cle);
-        else cochesAClasser.delete(g.cle);
-      }
-      afficherAClasser();
-    });
-    const barre = el("div", "barre-a-classer");
-    const libelle = el("label", "tout-cocher");
-    const nonLus = fils.filter((g) => g.mails.some((m) => m.nonLu)).length;
-    libelle.append(tout, document.createTextNode(` ${fils.length} fil${fils.length > 1 ? "s" : ""}${nonLus ? `, dont ${nonLus} non lu${nonLus > 1 ? "s" : ""}` : ""}`));
-    barre.append(libelle, barreAClasser.classer, barreAClasser.ecarter, el("span", "aide", "Clavier : ↑↓ · Entrée = dossier proposé · C = Classer… · E = Écarter"));
-    const liste = listeAClasser(fils);
-    elements.push(barre, liste);
-    majBarreAClasser();
-    if (indexFocusAClasser !== null) {
-      const lignes = liste.querySelectorAll<HTMLElement>("li.a-classer");
-      const cible = lignes[Math.min(indexFocusAClasser, lignes.length - 1)];
-      indexFocusAClasser = null;
-      queueMicrotask(() => cible?.focus());
+  /** Corps d'une section : barre, liste (ou message si vide), aide éventuelle. */
+  const corps = (cle: string, l: GroupeAClasser[], vide: string, opts: { aide?: string; avant?: HTMLElement[]; barre?: boolean; tete?: HTMLElement | null } = {}) => {
+    const div = el("div");
+    if (opts.tete) div.append(opts.tete);
+    if (opts.aide) div.append(el("p", "aide repli-aide", opts.aide));
+    if (!l.length) {
+      div.append(el("p", "vide", vide));
+      return div;
     }
-  } else {
-    elements.push(el("p", "vide", "Rien à classer : tous les mails récents sont dans un dossier ou écartés."));
-  }
+    if (opts.barre !== false) div.append(barreSectionAClasser(l, redessiner, opts.avant));
+    div.append(listeAClasser(l, cle));
+    return div;
+  };
 
-  if (diffusions.length) {
-    const d = repliAClasser("diffusions");
-    d.append(
-      el("summary", "", `Diffusions et envois automatiques (${diffusions.length})`),
-      el(
-        "p",
-        "aide repli-aide",
+  // « Tout classer » : fils cochés de la section s'il y en a, sinon tous.
+  const dossiersPrets = new Set(prets.map((g) => suggestionSure(g)!.dossierId)).size;
+  const tout = el("button", "primaire petit");
+  tout.type = "button";
+  const majTout = () => {
+    const coches = prets.filter((g) => cochesAClasser.has(g.cle));
+    const cible = coches.length ? coches : prets;
+    const k = new Set(cible.map((g) => suggestionSure(g)!.dossierId)).size;
+    tout.textContent = coches.length
+      ? `Classer les ${pluriel(coches.length, "fil")} cochés (${pluriel(k, "dossier")})`
+      : `Tout classer (${pluriel(cible.length, "fil")}, ${pluriel(k, "dossier")})`;
+    tout.title = "Chaque fil dans son dossier proposé, avec l'état habituel (En attente si vous avez écrit le dernier mail). Un seul « Annuler » pour tout.";
+  };
+  majTout();
+  barresAClasser.push(majTout);
+  tout.addEventListener("click", () => {
+    const coches = prets.filter((g) => cochesAClasser.has(g.cle));
+    tout.disabled = true;
+    void toutClasser(coches.length ? coches : prets).catch((e) => {
+      tout.disabled = false;
+      erreur(e);
+    });
+  });
+
+  const sections: HTMLDetailsElement[] = [];
+  const defs: TuileFiche[] = [];
+  const ajouter = (cle: string, titre: string, l: GroupeAClasser[], contenu: HTMLElement, def: Omit<TuileFiche, "cle" | "titre" | "vide">) => {
+    const sec = sectionVue(cle, `${titre} (${l.length})`, contenu, optionsSections);
+    // En liste, une section vide facultative n'est pas montrée (en tuiles, sa tuile reste, grisée).
+    if (!tuiles && !l.length && !["prets", "aDecider"].includes(cle)) sec.hidden = true;
+    sections.push(sec);
+    defs.push({ cle, titre, vide: () => !l.length, ...def });
+  };
+
+  ajouter("prets", "Prêts à classer", prets, corps("prets", prets, "Aucun fil avec une suggestion sûre.", { avant: [tout] }), {
+    icone: "coche",
+    resume: () => (prets.length ? `${pluriel(prets.length, "fil")} · ${pluriel(dossiersPrets, "dossier")}` : "Aucune suggestion sûre"),
+  });
+  const nlDecider = nonLus(aDecider);
+  ajouter("aDecider", "À décider", aDecider, corps("aDecider", aDecider, "Rien à décider.", { tete: rappelDossiersTb(vue, aDecider.length) }), {
+    icone: "drapeau",
+    resume: () => (aDecider.length ? `${pluriel(aDecider.length, "fil")}${nlDecider ? ` · ${nlDecider} non lu${nlDecider > 1 ? "s" : ""}` : ""}` : "Rien à décider"),
+    alerte: () => nlDecider > 0,
+  });
+  ajouter("detaches", "Détachés", detaches,
+    corps("detaches", detaches, "Aucun mail détaché à reclasser.", {
+      aide: "Mails détachés de leur conversation : ils restent ici, quelle que soit leur date, jusqu'à ce qu'ils soient classés ou écartés.",
+    }), {
+      icone: "ciseaux",
+      resume: () => (detaches.length ? `${pluriel(detaches.length, "fil")} à reclasser` : "Aucun"),
+      alerte: () => detaches.length > 0,
+    });
+  ajouter("diffusions", "Diffusions", diffusions,
+    corps("diffusions", diffusions, "Aucune diffusion ni envoi automatique.", {
+      aide:
         "Fils auxquels vous n'avez pas répondu et dont tous les mails sont des listes de diffusion, des envois en masse, " +
-          `des adresses automatiques (no-reply…) ou adressés à plus de ${vue.seuilDiffusion} destinataires ` +
-          "(seuil réglable dans Options, section Annuaire). Ils se classent ou s'écartent comme les autres.",
-      ),
-      listeAClasser(diffusions),
-    );
-    elements.push(d);
-  }
-  if (ecartes.length) {
-    const d = repliAClasser("ecartes");
-    d.append(el("summary", "", `Écartés (${ecartes.length})`), listeAClasser(ecartes));
-    elements.push(d);
-  }
+        `des adresses automatiques (no-reply…) ou adressés à plus de ${vue.seuilDiffusion} destinataires ` +
+        "(seuil réglable dans Options, section Annuaire). Ils se classent ou s'écartent comme les autres.",
+    }), {
+      icone: "personnes",
+      resume: () => (diffusions.length ? `${pluriel(diffusions.length, "fil")}` : "Aucune"),
+    });
+  ajouter("ecartes", "Écartés", ecartes, corps("ecartes", ecartes, "Aucun fil écarté.", { barre: false }), {
+    icone: "archive",
+    resume: () => (ecartes.length ? `${pluriel(ecartes.length, "fil")}` : "Aucun"),
+  });
+
+  const grille = tuiles ? grilleTuiles(sections, defs, CLE_TUILE_ACLASSER, "Sections d'« À classer »") : null;
+  if (grille) elements.push(grille.element);
+  elements.push(...sections);
+
   const rafraichir = el("button", "secondaire petit", "Relire les mails");
   rafraichir.addEventListener("click", () => {
     rafraichir.disabled = true;
@@ -5076,6 +5250,14 @@ function afficherAClasser(): void {
   bas.append(rafraichir);
   elements.push(bas);
   contenu.replaceChildren(...elements);
+
+  if (focusAClasser) {
+    const { section, index } = focusAClasser;
+    focusAClasser = null;
+    const lignes = contenu.querySelectorAll<HTMLElement>(`ul[data-section="${section}"] li.a-classer`);
+    const cible = lignes[Math.min(index, lignes.length - 1)];
+    queueMicrotask(() => cible?.focus());
+  }
 }
 
 // ---------------------------------------------------------------------------
