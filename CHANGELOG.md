@@ -8,6 +8,9 @@ Rubriques : **Ajouté**, **Modifié**, **Corrigé**, **Retiré**, **Données** (
 
 ## [Non publié]
 
+### Modifié
+- « Repartir de zéro » (Options → Données) : le texte précise ce que recouvrent les « conversations » effacées : le classement de vos mails (quel fil est dans quel dossier, avec son état) ; les mails eux-mêmes ne sont pas touchés.
+
 ## [1.6.0-rc.3] — 2026-12-12 (manifest 1.5.99.3)
 
 ### En bref

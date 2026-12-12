@@ -759,7 +759,7 @@ async function repartirDeZero(): Promise<void> {
   titre.textContent = "Repartir de zéro";
   const texte = document.createElement("p");
   texte.textContent =
-    "Domaines, dossiers, conversations, annuaire, tâches, règles et dossiers Thunderbird associés seront effacés. " +
+    "Seront effacés : domaines, dossiers (champs, notes, tâches, déplacements), le classement de vos mails (quel fil est dans quel dossier, avec son état), l'annuaire, les règles et les dossiers Thunderbird associés. " +
     "Une sauvegarde complète est d'abord téléchargée, et une copie automatique permet d'annuler (Options → Version et mises à jour → Restaurer). Les mails ne sont pas touchés.";
   const garder = document.createElement("label");
   garder.className = "case";
