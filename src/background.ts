@@ -2704,7 +2704,9 @@ async function rattacherParTb(m: EnteteMail, d: Dossier, moi: Set<string>): Prom
   const c = await get("conversations", r.conversationId);
   const dateMail = new Date(m.date).toISOString();
   const deMoi = moi.has(adresseDe(m.author)) || !!m.folder?.specialUse?.includes("sent");
-  r.etat = etatImport(c && c.dernierMail > dateMail ? c.dernierMail : dateMail, c && c.dernierMail > dateMail ? false : deMoi);
+  // Un mail plus ancien que le fil : l'état suit le dernier mail, inconnu ici (« À traiter » par prudence).
+  const plusRecent = !!c && c.dernierMail > dateMail;
+  r.etat = etatImport(plusRecent ? c.dernierMail : dateMail, plusRecent ? false : deMoi, !plusRecent && m.read === true);
   await put("rattachements", r);
   return { conversationId: r.conversationId, nouveau: true };
 }
@@ -2769,7 +2771,9 @@ async function importerDossiersTb(choix: ChoixTb[], depuisIso: string): Promise<
         if (!r || !c) continue;
         const dernier = mails[mails.length - 1];
         const dernierDeMoi = new Date(dernier.date).toISOString() >= c.dernierMail && (moi.has(adresseDe(dernier.author)) || !!dernier.folder?.specialUse?.includes("sent"));
-        r.etat = etatImport(c.dernierMail, dernierDeMoi);
+        // Tous les mails rattachés ici sont lus (mes envois comptent comme lus) : « Pour info ».
+        const toutLu = mails.every((x) => x.read === true || moi.has(adresseDe(x.author)) || !!x.folder?.specialUse?.includes("sent"));
+        r.etat = etatImport(c.dernierMail, dernierDeMoi, toutLu);
         r.etatDepuis = new Date().toISOString();
         await put("rattachements", r);
         conversations++;

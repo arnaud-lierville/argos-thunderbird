@@ -414,7 +414,7 @@ function afficherNouveautes(infos: InfosMiseAJour, rendreMarkdown: (texte: strin
   versRetours.addEventListener("click", ouvrirRetours);
   const texteRetour = el("div");
   texteRetour.append(el("strong", "", "Un problème, une idée ?"), el("span", "aide", " Dites-le en deux clics, sur GitHub ou par mail."));
-  retour.append(icone("etincelles", 18), texteRetour, versRetours);
+  retour.append(icone("bulle", 18), texteRetour, versRetours);
   page.append(retour);
   const parti = el("button", "primaire", "C'est parti !");
   parti.addEventListener("click", () => choisir("aujourdhui"));
@@ -1798,7 +1798,8 @@ const CLE_ETAT_DOMAINE = "argos.etatDomaine";
 function tableauDossiers(lignes: ResumeDossier[], avecDomaine = false): HTMLElement {
   const table = el("table", "resume");
   const tete = el("tr");
-  for (const t of ["Dossier", ...(avecDomaine ? ["Domaine"] : []), "État", "À traiter", "En attente", "Conversations"]) tete.append(el("th", "", t));
+  for (const t of ["Dossier", ...(avecDomaine ? ["Domaine"] : []), "État"]) tete.append(el("th", "", t));
+  for (const t of ["À traiter", "En attente", "Conversations"]) tete.append(el("th", "nombre", t));
   table.append(el("thead"), el("tbody"));
   table.tHead!.append(tete);
   for (const r of lignes) {
@@ -3135,7 +3136,7 @@ function remplirInterlocuteurs(d: Dossier, bloc: HTMLElement, titre: HTMLElement
       } else {
         const table = el("table", "resume");
         const tete = el("tr");
-        for (const t of ["Personne", "Rôles", "E-mail", "Téléphone", "Mails", "Dernier", ""]) tete.append(el("th", "", t));
+        for (const t of ["Personne", "Rôles", "E-mail", "Téléphone", "Mails", "Dernier", ""]) tete.append(el("th", t === "Mails" ? "nombre" : "", t));
         table.append(el("thead"), el("tbody"));
         table.tHead!.append(tete);
         for (const p of res.protagonistes) {
@@ -3228,7 +3229,7 @@ function afficherAnnuaire(lignes: LigneAnnuaire[]): void {
     }
     const table = el("table", "resume");
     const tete = el("tr");
-    for (const t of ["Personne", "Rôles", "E-mail", "Téléphone", "Dossiers", "Mails"]) tete.append(el("th", "", t));
+    for (const t of ["Personne", "Rôles", "E-mail", "Téléphone", "Dossiers", "Mails"]) tete.append(el("th", t === "Mails" ? "nombre" : "", t));
     table.append(el("thead"), el("tbody"));
     table.tHead!.append(tete);
     for (const l of liste) {

@@ -42,6 +42,12 @@
   const R = {
     listerDomainesEtDossiers: { domaines, dossiers },
     listerContacts: [], listerComptes: [],
+    annuaire: [
+      { contact: { email: "c.martin@ex.fr", nomAffiche: "Claire Martin", nom: "Martin", prenom: "Claire", telephone: "02 38 00 00 00", roles: [{ fonction: "Principale", lieu: "Collège Victor Hugo" }], creeLe: j(-30), modifieLe: j(-2) },
+        mails: 4, dernier: j(0), dossiers: [{ id: "hugo", nom: "Collège Victor Hugo", domaineId: "rpdm" }], domaineIds: ["rpdm"] },
+      { contact: { email: "a.leblanc@ex.fr", nomAffiche: "Anne Leblanc", nom: "Leblanc", prenom: "Anne", telephone: "", roles: [], creeLe: j(-20), modifieLe: j(-5) },
+        mails: 2, dernier: j(-2), dossiers: [{ id: "labo-v", nom: "Labo du bassin de Vierzon", domaineId: "labo" }], domaineIds: ["labo"] },
+    ],
     listerEtablissements: { etablissements: [{ uai: "0450000A", nom: "Collège Victor Hugo", type: "Collège", nature: "COLLEGE", section: false, statut: "Public", adresse: "", codePostal: "45000", commune: "Orléans", departement: "Loiret", telephone: "", mail: "", web: "", educationPrioritaire: "", caracteristiques: [], bassin: "", onisep: "" }], majLe: j(-3) },
     lireReglages: { apparence: P.get("theme") || "native", delaiRelanceJours: 7, delaiEcheanceJours: 7, seuilDiffusion: 15, joursAClasser: 14, debutAClasser: "", rappelSauvegardeJours: 14, derniereSauvegarde: j(-1), modeOptions: "expert", reglesIntegrees: { uai: true, role: true, personne: true, compte: true, diffusion: true } },
     vueAujourdhui: { aTraiter: [ligne("r1", "hugo", "a_traiter", c1), ligne("r2", "hugo", "a_traiter", c2, 1), ligne("r3", "labo-v", "a_traiter", c3, 2)], relances: [ligne("r4", "curie", "en_attente", c4, 9)], delaiJours: 7,

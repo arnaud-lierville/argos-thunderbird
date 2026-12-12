@@ -190,7 +190,7 @@ span.avec-chevron > input { flex: 1; min-width: 0; width: 100%; padding-right: 2
 .resume th { text-align: left; font-size: 12px; font-weight: 600; color: var(--gris); padding: 8px 12px; border-bottom: 1px solid var(--ligne); }
 .resume td { padding: 8px 12px; border-top: 1px solid var(--ligne); }
 .resume .nombre { text-align: right; font-variant-numeric: tabular-nums; width: 110px; }
-.resume th:nth-child(n+3) { text-align: right; }
+/* Colonnes numériques : la classe « nombre » sur le titre comme sur les cellules (jamais d'alignement par position). */
 .resume .fort { font-weight: 700; color: var(--accent); }
 .resume tr.veille td, .resume tr.clos td { color: var(--gris); }
 .lien { border: 0; background: none; padding: 0; color: var(--accent); font-weight: 600; text-align: left; }

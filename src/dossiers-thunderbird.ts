@@ -58,11 +58,13 @@ export const JOURS_FAIT_IMPORT = 30;
 
 /**
  * État d'un fil rattaché depuis un dossier Thunderbird : « Fait » si son dernier mail a plus de
- * 30 jours ; sinon comme dans « À classer » : « En attente » si j'ai écrit le dernier, « À traiter ».
+ * 30 jours ; sinon « En attente » si j'ai écrit le dernier ; « Pour info » si tous ses mails sont
+ * lus (lu et rangé : déjà vu, décidé le 12/12/2026) ; sinon « À traiter ».
  */
-export function etatImport(dernierMail: string, dernierDeMoi: boolean, maintenant = Date.now()): EtatRattachement {
+export function etatImport(dernierMail: string, dernierDeMoi: boolean, toutLu = false, maintenant = Date.now()): EtatRattachement {
   if (maintenant - new Date(dernierMail).getTime() > JOURS_FAIT_IMPORT * 24 * 60 * 60 * 1000) return "fait";
-  return dernierDeMoi ? "en_attente" : "a_traiter";
+  if (dernierDeMoi) return "en_attente";
+  return toutLu ? "pour_info" : "a_traiter";
 }
 
 /** Nom comparable : sans accents, minuscules, sans ponctuation ni mots vides (« collège », « de »…). */
