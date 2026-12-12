@@ -98,7 +98,8 @@ export type Requete =
   | { type: "ouvrirPopupRattachement"; dossierId?: string }
   /** Popup : suggestions pour le mail affiché, dossiers récents, choix présélectionné par le bandeau. */
   | { type: "aideAuRattachement"; messageId?: number }
-  | { type: "resumeDomaine"; domaineId: string }
+  /** Dossiers d'un domaine (sans domaineId : de tous les domaines), Général exclu, avec leurs compteurs. */
+  | { type: "resumeDomaine"; domaineId?: string }
   | { type: "deplacer"; rattachementId: string; dossierId: string }
   | { type: "detacher"; rattachementId: string }
   /** « Détacher ce mail… » : le mail et les réponses qu'il a reçues dans le fil (rien n'est changé). */
@@ -433,6 +434,8 @@ export interface ResumeDossier {
   aTraiter: number;
   enAttente: number;
   total: number;
+  /** Dernière activité (ISO) : changement d'état d'une conversation, sinon modification du dossier. */
+  activite: string;
 }
 
 export interface FilConversation {

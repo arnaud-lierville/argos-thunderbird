@@ -3338,19 +3338,23 @@ async function traiter(req: Requete, sender: { tab?: { id: number } }): Promise<
     }
 
     case "resumeDomaine": {
-      const dom = await get("domaines", req.domaineId);
       // Le dossier « Général » n'est pas un dossier comme les autres : la page du domaine l'affiche à part.
-      const dossiers = (await getByIndex("dossiers", "domaineId", req.domaineId)).filter(
-        (d) => d.id !== dom?.dossierGeneralId,
+      const domaines = req.domaineId ? [await get("domaines", req.domaineId)] : await getAll("domaines");
+      const generaux = new Set(domaines.map((d) => d?.dossierGeneralId).filter(Boolean));
+      const dossiers = (req.domaineId ? await getByIndex("dossiers", "domaineId", req.domaineId) : await getAll("dossiers")).filter(
+        (d) => !generaux.has(d.id) && domaines.some((x) => x?.id === d.domaineId),
       );
-      const ratts = (await getAll("rattachements")).filter((r) => r.domaineId === req.domaineId);
+      const ratts = (await getAll("rattachements")).filter((r) => !req.domaineId || r.domaineId === req.domaineId);
+      const parDossier = new Map<string, typeof ratts>();
+      for (const r of ratts) parDossier.set(r.dossierId, [...(parDossier.get(r.dossierId) ?? []), r]);
       const res: ResumeDossier[] = dossiers.map((dossier) => {
-        const siens = ratts.filter((r) => r.dossierId === dossier.id);
+        const siens = parDossier.get(dossier.id) ?? [];
         return {
           dossier,
           aTraiter: siens.filter((r) => r.etat === "a_traiter").length,
           enAttente: siens.filter((r) => r.etat === "en_attente").length,
           total: siens.length,
+          activite: siens.reduce((m, r) => (r.etatDepuis > m ? r.etatDepuis : m), dossier.modifieLe ?? ""),
         };
       });
       return res;

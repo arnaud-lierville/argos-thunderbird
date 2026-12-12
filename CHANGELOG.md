@@ -11,11 +11,15 @@ Rubriques : **Ajouté**, **Modifié**, **Corrigé**, **Retiré**, **Données** (
 ### En bref
 - [reglages] **Options en onglets** : un groupe de réglages à la fois (Démarrage, Classement, Rappels et agendas, Annuaire, Données).
 - [etincelles] **Mode simple ou expert** : le mode simple ne montre que l'essentiel ; les réglages avancés restent appliqués.
+- [dossier] **Arbre plus court** : le travail du jour, l'annuaire et les établissements, vos derniers dossiers ouverts et une ligne par domaine.
+- [tuiles] **Tous les dossiers** : tous les dossiers de tous les domaines, en tuiles ou en tableau, par nom, « à traiter d'abord » ou activité récente.
 
 ### Ajouté
+- Vue **Tous les dossiers** (première entrée du bloc « Dossiers » de l'arbre, avec « + Nouveau dossier ») : tous les dossiers de tous les domaines, en tuiles ou en tableau ; par nom (regroupés par domaine), « À traiter d'abord » ou « Activité récente » ; filtres par domaine, par état (le même que sur la page d'un domaine) et par nom. Les archivés restent sur la page de leur domaine.
 - Options : bascule **Simple | Expert** en haut de la colonne. Le mode simple masque les règles intégrées, le bilan et les suggestions écartées des règles, le nom court et la couleur des comptes, l'onglet Annuaire (diffusion large), Stockage, « Repartir de zéro », les copies automatiques et l'assistant Albert ; leurs réglages restent appliqués. L'assistant n'est proposé qu'en mode expert, aussi dans la fiche (« Rapport… », « Nouveau rapport… ») ; les rapports déjà faits restent affichés. Simple pour une installation neuve, expert pour une installation existante. Un lien vers une carte réservée au mode expert (ex. « Gérer les règles ») l'affiche le temps de la visite, sans changer le choix.
 
 ### Modifié
+- Arbre de l'onglet : Aujourd'hui, À classer et Agenda en haut (avec une icône) ; « Répertoires » : Annuaire et Établissements ; « Dossiers » : « Tous les dossiers », les 5 derniers dossiers ouverts (« Récents »), puis une ligne par domaine avec son nombre de dossiers (un clic ouvre la page du domaine ; le « + » de la ligne disparaît : « + Nouveau dossier » est sur la page du domaine et dans Tous les dossiers). Les entrées sont décalées sous leur titre. Les dossiers ne sont plus listés sous leur domaine, sauf pendant une recherche et pour le dossier ouvert ; le filtre par état de l'arbre et les domaines repliables disparaissent (le filtre par état est dans Tous les dossiers et sur la page d'un domaine).
 - Options : un onglet par groupe dans la colonne de gauche, avec les cartes de l'onglet ouvert en dessous ; le dernier onglet ouvert est retenu. « Suivi des mails » devient deux onglets : **Classement** (comptes, À classer, dossiers Thunderbird, règles) et **Rappels et agendas** (relances, échéances, agendas Google).
 
 ## [1.6.0-rc.2] — 2026-12-12 (manifest 1.5.99.2)

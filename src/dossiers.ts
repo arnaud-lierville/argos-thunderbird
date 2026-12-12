@@ -120,6 +120,8 @@ const AGENDA = "agenda";
 const STATISTIQUES = "statistiques";
 /** Vue « Depuis Thunderbird » : rattacher les fils des dossiers de rangement de Thunderbird (1.6). */
 const DOSSIERS_TB = "dossiersTb";
+/** Vue d'ensemble des dossiers de tous les domaines (titre « Dossiers » de l'arbre). */
+const DOSSIERS = "dossiers";
 let agendas: AgendaAffiche[] = [];
 let etablissements: Etablissement[] = [];
 let etablissementsMajLe: string | null = null;
@@ -1181,65 +1183,70 @@ function majListeEtablissements(): void {
 // Arbre et contenu
 // ---------------------------------------------------------------------------
 
-const CLE_FILTRE_ETAT = "argos.filtreEtatArbre";
-type FiltreEtat = "actifs" | "ouverts" | "tous";
-const FILTRES_ETAT: { id: FiltreEtat; libelle: string; aide: string }[] = [
-  { id: "actifs", libelle: "Actifs", aide: "Dossiers actifs seulement" },
-  { id: "ouverts", libelle: "+ en veille", aide: "Dossiers actifs et en veille" },
-  { id: "tous", libelle: "Tous", aide: "Tous les dossiers, clos compris (les archivés sont sur la page de leur domaine)" },
-];
-
-/** Dossiers montrés dans l'arbre selon leur état (réglage gardé dans localStorage, « Tous » par défaut). */
-function filtreEtat(): FiltreEtat {
-  const v = localStorage.getItem(CLE_FILTRE_ETAT);
-  return FILTRES_ETAT.some((f) => f.id === v) ? (v as FiltreEtat) : "tous";
+/** Titre de section de l'arbre (« Répertoires »). */
+function titreArbre(texte: string): HTMLElement {
+  return el("div", "titre-arbre", texte);
 }
 
-/** « Actifs · + en veille · Tous », au-dessus des domaines. */
-function barreFiltreEtat(): HTMLElement {
-  const actuel = filtreEtat();
-  const groupe = el("div", "segments filtre-arbre");
-  groupe.setAttribute("role", "group");
-  groupe.setAttribute("aria-label", "Dossiers affichés");
-  for (const f of FILTRES_ETAT) {
-    const b = el("button", f.id === actuel ? "segment actif" : "segment", f.libelle);
-    b.type = "button";
-    b.title = f.aide;
-    b.setAttribute("aria-pressed", String(f.id === actuel));
-    b.addEventListener("click", () => {
-      localStorage.setItem(CLE_FILTRE_ETAT, f.id);
-      afficherArbre();
-    });
-    groupe.append(b);
-  }
-  return groupe;
-}
-
-/** Domaines repliés ou dépliés à la main dans l'arbre (id → replié) ; sans choix : replié au-delà du seuil. */
-const CLE_DOMAINES_REPLIES = "argos.domainesReplies";
+/** Au-delà de ce nombre de dossiers, un domaine tient sur une ligne dans « Classer… ». */
 const SEUIL_REPLI = 10;
 
-function domainesReplies(): Record<string, boolean> {
+/** Derniers dossiers ouverts dans l'onglet (localStorage, le plus récent d'abord), montrés dans l'arbre. */
+const CLE_DOSSIERS_RECENTS = "argos.dossiersRecents";
+const NB_RECENTS = 5;
+
+function dossiersRecentsIds(): string[] {
   try {
-    return JSON.parse(localStorage.getItem(CLE_DOMAINES_REPLIES) ?? "{}") as Record<string, boolean>;
+    const v = JSON.parse(localStorage.getItem(CLE_DOSSIERS_RECENTS) ?? "[]") as unknown;
+    return Array.isArray(v) ? v.filter((x): x is string => typeof x === "string") : [];
   } catch {
-    return {};
+    return [];
   }
 }
 
-function retenirRepli(domaineId: string, replie: boolean): void {
-  localStorage.setItem(CLE_DOMAINES_REPLIES, JSON.stringify({ ...domainesReplies(), [domaineId]: replie }));
+/** Note l'ouverture d'un dossier (pas un Général : il s'affiche comme la page de son domaine). */
+function noterDossierOuvert(id: string): void {
+  const d = donnees.dossiers.find((x) => x.id === id);
+  if (!d || donnees.domaines.some((x) => x.dossierGeneralId === id)) return;
+  const liste = [id, ...dossiersRecentsIds().filter((x) => x !== id)].slice(0, 20); // marge : supprimés, archivés
+  localStorage.setItem(CLE_DOSSIERS_RECENTS, JSON.stringify(liste));
 }
+
+/** Les récents encore là, hors archivés. */
+function dossiersRecents(): Dossier[] {
+  return dossiersRecentsIds()
+    .map((id) => donnees.dossiers.find((d) => d.id === id))
+    .filter((d): d is Dossier => !!d && d.etat !== ARCHIVE)
+    .slice(0, NB_RECENTS);
+}
+
+/** Nœud d'un dossier dans l'arbre (`recent` : dans « Récents », au niveau des domaines). */
+function noeudDossier(d: Dossier, avecDomaine = false, recent = false): HTMLElement {
+  // La classe « actif » désigne le nœud sélectionné : pas l'état « actif » du dossier.
+  const cls = ["noeud", "dossier", recent ? "recent dans-bloc" : "", d.etat === "actif" ? "" : d.etat, selection === d.id ? "actif" : ""].filter(Boolean).join(" ");
+  const b = el("button", cls);
+  const nom = el("span", "nom-noeud", d.nom);
+  const dom = donnees.domaines.find((x) => x.id === d.domaineId);
+  b.title = dom ? `${d.nom} · ${dom.nom}` : d.nom;
+  if (selection === d.id) marquerCroquis(nom, "souligne", d.id);
+  if (avecDomaine && dom) b.append(marqueDomaine(dom));
+  b.append(nom);
+  if (d.etat !== "actif") b.append(el("span", "noeud-etat", { clos: "clos", veille: "en veille", archive: "archivé" }[d.etat]));
+  b.addEventListener("click", () => choisir(d.id));
+  return b;
+}
+
 
 function afficherArbre(): void {
   if (selection === OPTIONS) return; // le sommaire des options est dessiné par la vue elle-même
   const t = q.value.trim().toLowerCase();
   const items: HTMLElement[] = [];
 
-  const auj = el("button", selection === "aujourdhui" ? "noeud actif" : "noeud", "Aujourd'hui");
+  // Trois blocs : le travail (sans titre), Répertoires (annuaire, établissements), Dossiers (filtre par état).
+  const auj = avecIcone(el("button", selection === "aujourdhui" ? "noeud vue actif" : "noeud vue", "Aujourd'hui"), "soleil");
   auj.addEventListener("click", () => choisir("aujourdhui"));
   items.push(auj);
-  const acl = el("button", selection === A_CLASSER ? "noeud actif" : "noeud", "À classer");
+  const acl = avecIcone(el("button", selection === A_CLASSER ? "noeud vue actif" : "noeud vue", "À classer"), "boite");
   acl.title = "Mails récents qui ne sont dans aucun dossier";
   const n = nombreAClasser();
   if (n) acl.append(el("span", "compteur", String(n)));
@@ -1247,7 +1254,7 @@ function afficherArbre(): void {
   items.push(acl);
   // Agenda : avec des agendas Google, ou des tâches à échéance à placer dans le calendrier.
   if (agendas.length || donnees.dossiers.some((d) => d.taches?.some((t) => t.echeance && !t.faiteLe))) {
-    const ag = el("button", selection === AGENDA ? "noeud actif" : "noeud", "Agenda");
+    const ag = avecIcone(el("button", selection === AGENDA ? "noeud vue actif" : "noeud vue", "Agenda"), "calendrier");
     ag.title = agendas.length ? "Vos agendas Google (lecture seule) et vos tâches" : "Vos tâches à échéance";
     ag.addEventListener("click", () => choisir(AGENDA));
     items.push(ag);
@@ -1255,11 +1262,11 @@ function afficherArbre(): void {
 
   const dansAnnuaire = selection === ANNUAIRE || selection.startsWith(CONTACT);
   const dansEtabs = selection === ETABLISSEMENTS || selection.startsWith(ETAB);
-  const etabsNoeud = el("button", dansEtabs ? "noeud actif" : "noeud", "Établissements");
+  const etabsNoeud = avecIcone(el("button", dansEtabs ? "noeud vue dans-bloc actif" : "noeud vue dans-bloc", "Établissements"), "batiment");
   etabsNoeud.addEventListener("click", () => choisir(ETABLISSEMENTS));
-  const ann = el("button", dansAnnuaire ? "noeud actif" : "noeud", "Annuaire");
+  const ann = avecIcone(el("button", dansAnnuaire ? "noeud vue dans-bloc actif" : "noeud vue dans-bloc", "Annuaire"), "personnes");
   ann.addEventListener("click", () => choisir(ANNUAIRE));
-  items.push(ann);
+  items.push(titreArbre("Répertoires"), ann);
   // Pendant une recherche : les personnes qui correspondent (8 au plus).
   if (t) {
     const trouves = contacts.filter((c) => texteContact(c).includes(t)).slice(0, 8);
@@ -1283,74 +1290,47 @@ function afficherArbre(): void {
     }
   }
 
-  if (donnees.domaines.length) items.push(barreFiltreEtat());
-  const filtre = filtreEtat();
+  // Dossiers : la vue d'ensemble, les récents, puis une ligne par domaine (clic : sa page).
+  const tous = avecIcone(el("button", selection === DOSSIERS ? "noeud vue dans-bloc actif" : "noeud vue dans-bloc", "Tous les dossiers"), "tuiles");
+  tous.title = "Tous les dossiers, de tous les domaines (tuiles ou tableau)";
+  tous.addEventListener("click", () => choisir(DOSSIERS));
+  items.push(titreArbre("Dossiers"), tous);
+  const affiches = new Set<string>();
+  if (!t) {
+    const recents = dossiersRecents();
+    if (recents.length) {
+      items.push(el("div", "sous-titre-arbre dans-bloc", "Récents"));
+      for (const d of recents) {
+        items.push(noeudDossier(d, true, true));
+        affiches.add(d.id);
+      }
+    }
+  }
   for (const dom of donnees.domaines) {
     const cle = DOMAINE + dom.id;
-    // Ligne du domaine : son nom (ouvre sa page) et un « + » (nouveau dossier dans ce domaine).
-    const ligne = el("div", selection === cle ? "ligne-domaine actif" : "ligne-domaine");
-    const titre = el("button", selection === cle ? "noeud domaine actif" : "noeud domaine");
+    const siens = donnees.dossiers.filter((x) => x.domaineId === dom.id && x.id !== dom.dossierGeneralId);
+    // Ligne du domaine : marque, nom et nombre de dossiers ; ouvre sa page (où l'on crée un dossier).
+    const titre = el("button", selection === cle ? "noeud domaine dans-bloc actif" : "noeud domaine dans-bloc");
     titre.title = `Page du domaine ${dom.nom} : description, à attribuer, dossiers`;
-    titre.append(marqueDomaine(dom), document.createTextNode(dom.nom));
+    const nb = siens.filter((x) => x.etat !== ARCHIVE).length;
+    const n = el("span", "nombre-dossiers", `· ${nb}`);
+    n.title = `${nb} dossier${nb > 1 ? "s" : ""}`;
+    titre.append(marqueDomaine(dom), el("span", "nom-noeud", dom.nom), n);
     titre.addEventListener("click", () => choisir(cle));
-    const plus = avecIcone(el("button", "plus-domaine"), "plus", 15);
-    plus.title = `Nouveau dossier dans ${dom.nom}`;
-    plus.setAttribute("aria-label", `Nouveau dossier dans ${dom.nom}`);
-    plus.addEventListener("click", () => ouvrirNouveau({ domaineId: dom.id, nom: "" }));
-
-    const visibles = donnees.dossiers
-      .filter((x) => x.domaineId === dom.id)
-      .sort((a, b) => a.nom.localeCompare(b.nom, "fr"))
-      .filter((d) => {
-        if (d.id === dom.dossierGeneralId) return false; // présenté par le domaine lui-même
-        if (t && !d.nom.toLowerCase().includes(t)) return false;
-        if (d.etat === ARCHIVE && selection !== d.id) return false; // retrouvé par la recherche
-        // Filtre par état : sans effet pendant une recherche, ni sur le dossier ouvert.
-        if (!t && selection !== d.id) {
-          if (filtre === "actifs" && d.etat !== "actif") return false;
-          if (filtre === "ouverts" && d.etat === "clos") return false;
-        }
-        return true;
-      });
-    // Domaine replié : choix retenu, sinon replié au-delà de SEUIL_REPLI dossiers ; une recherche déplie tout.
-    const choixRepli = domainesReplies()[dom.id];
-    const replie = !t && (choixRepli ?? visibles.length > SEUIL_REPLI);
-    const fleche = avecIcone(el("button", "replier-domaine"), replie ? "droite" : "bas", 14);
-    fleche.type = "button";
-    fleche.setAttribute("aria-expanded", String(!replie));
-    fleche.setAttribute("aria-label", `${replie ? "Déplier" : "Replier"} ${dom.nom}`);
-    fleche.title = replie ? `Afficher les dossiers de ${dom.nom}` : `Masquer les dossiers de ${dom.nom}`;
-    fleche.disabled = !!t;
-    fleche.addEventListener("click", () => {
-      retenirRepli(dom.id, !replie);
-      afficherArbre();
-    });
-    if (replie) {
-      const n = el("span", "nombre-dossiers", String(visibles.length));
-      n.title = `${visibles.length} dossier${visibles.length > 1 ? "s" : ""}`;
-      titre.append(n);
-    }
-    ligne.append(fleche, titre, plus);
-    items.push(ligne);
-
-    for (const d of visibles) {
-      if (replie && selection !== d.id) continue; // replié : seul le dossier ouvert reste visible
-      // La classe « actif » désigne le nœud sélectionné : pas l'état « actif » du dossier.
-      const cls = ["noeud", "dossier", d.etat === "actif" ? "" : d.etat, selection === d.id ? "actif" : ""].filter(Boolean).join(" ");
-      const b = el("button", cls);
-      const nomDossierArbre = el("span", "nom-noeud", d.nom);
-      b.title = d.nom;
-      if (selection === d.id) marquerCroquis(nomDossierArbre, "souligne", d.id);
-      b.append(nomDossierArbre);
-      if (d.etat !== "actif") b.append(el("span", "noeud-etat", { clos: "clos", veille: "en veille", archive: "archivé" }[d.etat]));
-      b.addEventListener("click", () => choisir(d.id));
-      items.push(b);
-    }
-
+    items.push(titre);
+    // Sous le domaine : pendant une recherche, ses dossiers qui correspondent (archivés : seulement ouvert) ;
+    // sinon, le dossier ouvert s'il n'est pas déjà dans les récents (repère).
+    const dessous = t
+      ? siens
+          .filter((d) => d.nom.toLowerCase().includes(t) && (d.etat !== ARCHIVE || d.id === selection))
+          .sort((a, b) => a.nom.localeCompare(b.nom, "fr"))
+      : siens.filter((d) => d.id === selection && !affiches.has(d.id));
+    for (const d of dessous) items.push(noeudDossier(d));
   }
   const ajout = el("button", "noeud ajout", "+ Nouveau domaine");
   ajout.addEventListener("click", () => ouvrirDomaine());
   items.push(ajout);
+
   // Toujours à portée : signaler un problème, proposer une idée (carte d'Options).
   const retours = el("button", "noeud retours-arbre", "Un problème, une idée ?");
   retours.type = "button";
@@ -1507,6 +1487,12 @@ async function dessinerContenu(): Promise<void> {
       el("h2", "", `Relances — en attente depuis plus de ${vue.delaiJours} jours (${relances.length})`),
       listeConversations(relances, { dossier: true, relance: true, vide: "Aucune relance." }),
     );
+    return;
+  }
+  if (selection === DOSSIERS) {
+    const resume = await envoyer<ResumeDossier[]>({ type: "resumeDomaine" });
+    if (monTour !== tour) return;
+    afficherDossiers(resume);
     return;
   }
   if (selection.startsWith(DOMAINE)) {
@@ -1680,15 +1666,139 @@ function afficherDomaine(domaineId: string, resume: ResumeDossier[], aAttribuer:
   );
 }
 
+/** Vue Dossiers : domaine montré (id, ou "" : tous), tri, affichage (tuiles / tableau). */
+const CLE_DOMAINE_DOSSIERS = "argos.dossiersDomaine";
+const CLE_TRI_DOSSIERS = "argos.dossiersTri";
+const CLE_VUE_DOSSIERS = "argos.dossiersVue";
+
+/**
+ * Vue d'ensemble des dossiers de tous les domaines (titre « Dossiers » de l'arbre) : tuiles ou tableau,
+ * par domaine et par nom (défaut), ou en une liste « à traiter d'abord » / « activité récente » ;
+ * filtres : domaine, état (le même que sur la page d'un domaine), nom. Archivés et Généraux exclus.
+ */
+function afficherDossiers(resume: ResumeDossier[]): void {
+  resume = resume.filter((r) => r.dossier.etat !== ARCHIVE);
+  const doms = donnees.domaines.filter((d) => resume.some((r) => r.dossier.domaineId === d.id));
+  let texte = "";
+  const zone = el("div", "dossiers-domaine");
+  const corps = el("div");
+
+  const segments = (cle: string, actuel: string, choix: [string, string, NomIcone?][], aide: string, ensuite: () => void) => {
+    const g = el("div", "segments");
+    g.setAttribute("role", "group");
+    g.setAttribute("aria-label", aide);
+    for (const [id, libelle, ic] of choix) {
+      const b = el("button", id === actuel ? "segment actif" : "segment", libelle);
+      if (ic) b.prepend(icone(ic, 14));
+      b.type = "button";
+      b.setAttribute("aria-pressed", String(id === actuel));
+      b.addEventListener("click", () => {
+        localStorage.setItem(cle, id);
+        ensuite();
+      });
+      g.append(b);
+    }
+    return g;
+  };
+
+  const dessinerCorps = () => {
+    const vue = localStorage.getItem(CLE_VUE_DOSSIERS) === "tableau" ? "tableau" : "tuiles";
+    const tri = localStorage.getItem(CLE_TRI_DOSSIERS) ?? "nom";
+    const etat = localStorage.getItem(CLE_ETAT_DOMAINE) ?? "tous";
+    let domaine = localStorage.getItem(CLE_DOMAINE_DOSSIERS) ?? "";
+    if (!doms.some((d) => d.id === domaine)) domaine = "";
+    const mots = sansAccents(texte.trim().toLowerCase());
+    const lignes = resume.filter(
+      (r) =>
+        (!domaine || r.dossier.domaineId === domaine) &&
+        (etat === "tous" || (etat === "actifs" ? r.dossier.etat === "actif" : r.dossier.etat !== "clos")) &&
+        (!mots || sansAccents(r.dossier.nom.toLowerCase()).includes(mots)),
+    );
+    const parNom = (a: ResumeDossier, b: ResumeDossier) => a.dossier.nom.localeCompare(b.dossier.nom, "fr");
+    if (tri === "a-traiter") lignes.sort((a, b) => b.aTraiter - a.aTraiter || b.enAttente - a.enAttente || parNom(a, b));
+    else if (tri === "activite") lignes.sort((a, b) => b.activite.localeCompare(a.activite) || parNom(a, b));
+    else lignes.sort(parNom);
+
+    const domDe = (r: ResumeDossier) => donnees.domaines.find((x) => x.id === r.dossier.domaineId) as Domaine;
+    const bloc = (ls: ResumeDossier[], avecDomaine: boolean) => {
+      if (vue === "tableau") return tableauDossiers(ls, avecDomaine);
+      const t = el("div", "tuiles-fiche tuiles-dossiers");
+      for (const r of ls) t.append(tuileDossier(r, domDe(r), avecDomaine));
+      return t;
+    };
+    if (!resume.length) corps.replaceChildren(el("p", "vide", "Aucun dossier. Créez-en un avec le « + » d'un domaine, dans l'arbre."));
+    else if (!lignes.length) corps.replaceChildren(el("p", "vide", "Aucun dossier avec ces filtres."));
+    else if (tri !== "nom" || domaine || doms.length < 2) corps.replaceChildren(bloc(lignes, tri !== "nom" && !domaine && doms.length > 1));
+    else {
+      // Par domaine, dans l'ordre des domaines ; le titre ouvre la page du domaine.
+      corps.replaceChildren(
+        ...doms.flatMap((dom) => {
+          const siens = lignes.filter((r) => r.dossier.domaineId === dom.id);
+          if (!siens.length) return [];
+          const titre = el("button", "lien titre-groupe-dossiers");
+          titre.type = "button";
+          titre.title = `Page du domaine ${dom.nom}`;
+          titre.append(marqueDomaine(dom), document.createTextNode(`${dom.nom} (${siens.length})`));
+          titre.addEventListener("click", () => choisir(DOMAINE + dom.id));
+          const h = el("h2", "groupe-dossiers");
+          h.append(titre);
+          return [h, bloc(siens, false)];
+        }),
+      );
+    }
+    if (corps.isConnected) poserCroquis(contenu);
+  };
+
+  const dessinerBarre = () => {
+    const etat = localStorage.getItem(CLE_ETAT_DOMAINE) ?? "tous";
+    const tri = localStorage.getItem(CLE_TRI_DOSSIERS) ?? "nom";
+    const vue = localStorage.getItem(CLE_VUE_DOSSIERS) === "tableau" ? "tableau" : "tuiles";
+    const domaine = localStorage.getItem(CLE_DOMAINE_DOSSIERS) ?? "";
+    const tout = () => {
+      dessinerBarre();
+      dessinerCorps();
+    };
+    const barre = el("div", "barre-dossiers");
+    if (doms.length > 1) {
+      barre.append(segments(CLE_DOMAINE_DOSSIERS, doms.some((d) => d.id === domaine) ? domaine : "", [["", "Tous les domaines"], ...doms.map((d) => [d.id, d.nom] as [string, string])], "Domaine", tout));
+    }
+    barre.append(
+      segments(CLE_ETAT_DOMAINE, etat, [["actifs", "Actifs"], ["ouverts", "+ en veille"], ["tous", "Tous"]], "Dossiers affichés selon leur état", tout),
+      segments(CLE_TRI_DOSSIERS, tri, [["nom", "Par nom"], ["a-traiter", "À traiter d'abord"], ["activite", "Activité récente"]], "Ordre des dossiers", tout),
+      segments(CLE_VUE_DOSSIERS, vue, [["tuiles", "Tuiles", "tuiles"], ["tableau", "Tableau", "liste"]], "Affichage des dossiers", tout),
+      filtre,
+    );
+    zone.replaceChildren(...(resume.length ? [barre] : []), corps);
+  };
+
+  // Filtre par nom : seul le corps est redessiné (la saisie garde le focus).
+  const filtre = el("input", "filtre-dossiers");
+  filtre.type = "search";
+  filtre.placeholder = "Filtrer par nom…";
+  filtre.setAttribute("aria-label", "Filtrer les dossiers par nom");
+  filtre.addEventListener("input", () => {
+    texte = filtre.value;
+    dessinerCorps();
+  });
+
+  dessinerBarre();
+  dessinerCorps();
+  const ligneTitre = el("div", "ligne-titre");
+  const nouveau = el("button", "secondaire petit", "+ Nouveau dossier");
+  nouveau.addEventListener("click", () => ouvrirNouveau({ nom: "" }));
+  ligneTitre.append(el("h1", "titre-manuscrit", `Tous les dossiers (${resume.length})`), nouveau);
+  contenu.replaceChildren(ligneTitre, zone);
+}
+
 /** Page du domaine : affichage des dossiers (tuiles, tableau, carte) et filtres, gardés pour tous les domaines. */
 const CLE_VUE_DOMAINE = "argos.vueDomaine";
 const CLE_ETAT_DOMAINE = "argos.etatDomaine";
 
-/** Tableau des dossiers d'un domaine (affichage « Tableau »). */
-function tableauDossiers(lignes: ResumeDossier[]): HTMLElement {
+/** Tableau des dossiers (affichage « Tableau ») ; `avecDomaine` : colonne Domaine (vue Dossiers). */
+function tableauDossiers(lignes: ResumeDossier[], avecDomaine = false): HTMLElement {
   const table = el("table", "resume");
   const tete = el("tr");
-  for (const t of ["Dossier", "État", "À traiter", "En attente", "Conversations"]) tete.append(el("th", "", t));
+  for (const t of ["Dossier", ...(avecDomaine ? ["Domaine"] : []), "État", "À traiter", "En attente", "Conversations"]) tete.append(el("th", "", t));
   table.append(el("thead"), el("tbody"));
   table.tHead!.append(tete);
   for (const r of lignes) {
@@ -1698,7 +1808,13 @@ function tableauDossiers(lignes: ResumeDossier[]): HTMLElement {
     const tdNom = el("td");
     tdNom.append(nom);
     const etat = ETATS_DOSSIER.find((e) => e.id === r.dossier.etat)?.label ?? r.dossier.etat;
-    tr.append(tdNom, el("td", "", etat), celluleATraiter(r), el("td", "nombre", String(r.enAttente)), el("td", "nombre", String(r.total)));
+    if (avecDomaine) {
+      const dom = donnees.domaines.find((x) => x.id === r.dossier.domaineId);
+      const td = el("td", "cellule-domaine");
+      if (dom) td.append(marqueDomaine(dom), document.createTextNode(dom.nom));
+      tr.append(tdNom, td);
+    } else tr.append(tdNom);
+    tr.append(el("td", "", etat), celluleATraiter(r), el("td", "nombre", String(r.enAttente)), el("td", "nombre", String(r.total)));
     table.tBodies[0].append(tr);
   }
   return table;
@@ -1739,7 +1855,7 @@ function valeurCourte(c: ChampPropre, v: string): string {
  * Tuile d'un dossier (page du domaine) : nom et état, établissement, deux champs remplis choisis
  * d'office (ordre du domaine, hors échéances), ce qui attend.
  */
-function tuileDossier(r: ResumeDossier, dom: Domaine): HTMLElement {
+function tuileDossier(r: ResumeDossier, dom: Domaine, avecDomaine = false): HTMLElement {
   const d = r.dossier;
   const visibles = dom.champs.filter((c) => !c.masque && !d.champsMasques?.includes(c.id));
   const b = el("button", `tuile-fiche tuile-dossier etat-${d.etat}`);
@@ -1747,7 +1863,12 @@ function tuileDossier(r: ResumeDossier, dom: Domaine): HTMLElement {
   b.addEventListener("click", () => choisir(d.id));
 
   const tete = el("span", "tuile-titre");
-  tete.append(el("span", "tuile-nom", d.nom));
+  const nom = el("span", "tuile-nom", d.nom);
+  if (avecDomaine) {
+    nom.prepend(marqueDomaine(dom));
+    nom.title = `${d.nom} · ${dom.nom}`;
+  }
+  tete.append(nom);
   const etat = ETATS_DOSSIER.find((e) => e.id === d.etat)?.label ?? d.etat;
   tete.append(el("span", `pastille-etat ${d.etat}`, etat));
   b.append(tete);
@@ -3400,6 +3521,7 @@ function libelleSelection(id: string): string {
   if (id === AGENDA) return "Agenda";
   if (id === STATISTIQUES) return "Statistiques";
   if (id === DOSSIERS_TB) return "Depuis Thunderbird";
+  if (id === DOSSIERS) return "Tous les dossiers";
   if (id.startsWith(DOMAINE)) return donnees.domaines.find((d) => DOMAINE + d.id === id)?.nom ?? "Domaine";
   if (id.startsWith(CONTACT)) {
     const c = contacts.find((x) => x.email === id.slice(CONTACT.length));
@@ -3421,6 +3543,7 @@ function aller(id: string): void {
   void Promise.all([viderEnAttente(), enregistrerOptionsEnAttente()]).then(() => {
     if (id === OPTIONS && selection !== OPTIONS) avantOptions = selection;
     selection = id;
+    noterDossierOuvert(id);
     afficherArbre();
     return afficherContenu();
   }).catch(erreur);

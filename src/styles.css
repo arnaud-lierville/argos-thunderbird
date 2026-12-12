@@ -145,12 +145,21 @@ span.avec-chevron > input { flex: 1; min-width: 0; width: 100%; padding-right: 2
 .secondaire { height: var(--h-bouton); padding: 0 16px; border: 1px solid var(--bord); border-radius: var(--rayon); background: var(--surface); }
 
 /* Page du domaine, « Classer », retrait */
-.noeud.domaine { flex: 1; min-width: 0; display: flex; align-items: center; gap: 8px; padding: 7px 10px; font-weight: 600; }
-.filtre-arbre { align-self: flex-start; margin: 10px 0 0 6px; }
-.filtre-arbre .segment { padding: 2px 10px; font-size: 12px; }
-.ligne-domaine { display: flex; align-items: center; gap: 2px; margin-top: 10px; }
-.plus-domaine { flex: none; width: 28px; height: 28px; border: 0; border-radius: var(--rayon); background: none; color: var(--gris); font-size: 18px; line-height: 1; }
-.plus-domaine:hover, .plus-domaine:focus-visible { background: var(--accent-fond); color: var(--accent); }
+.noeud.domaine { flex: none; min-width: 0; display: flex; align-items: center; gap: 8px; padding: 7px 10px; font-weight: 600; }
+/* Arbre en trois blocs : vues de travail (icônes), « Dossiers » (filtre par état), « Répertoires ». */
+.noeud.vue { display: flex; align-items: center; gap: 8px; }
+.noeud.vue > svg { flex: none; color: var(--gris); }
+.noeud.vue.actif > svg { color: inherit; }
+.titre-arbre { display: flex; align-items: center; justify-content: space-between; gap: 6px; margin: 16px 0 2px; padding: 0 4px 0 10px; font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: .06em; color: var(--gris); }
+/* Blocs « Répertoires » et « Dossiers » : entrées décalées sous leur titre ; « Récents », une ligne par domaine. */
+.arbre .dans-bloc, .arbre .noeud.dossier { margin-left: 12px; }
+.sous-titre-arbre { margin: 6px 0 0; padding: 0 10px; font-size: 11px; color: var(--gris); }
+.noeud.dossier.recent { padding-left: 22px; }
+.noeud.dossier .pastille { flex: none; margin-right: 6px; align-self: center; }
+.noeud.dossier.recent + .noeud.domaine { margin-top: 8px; }
+/* Nom du domaine coupé par « … » s'il est trop long : marges pour ne pas rogner les lettres
+   (Caveat, penchée, dépasse de sa chasse à droite et sous la ligne). */
+.noeud.domaine .nom-noeud { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; padding: 2px 5px 2px 2px; margin-left: -2px; line-height: 1.3; }
 .conv-actions { display: flex; align-items: center; gap: 4px; flex: none; }
 .secondaire.petit { height: var(--h-petit); padding: 0 10px; font-size: 12px; border-radius: var(--rayon); }
 .retirer { width: 26px; height: var(--h-petit); border: 0; border-radius: var(--rayon); background: none; color: var(--gris); font-size: 16px; line-height: 1; }
@@ -191,7 +200,7 @@ span.avec-chevron > input { flex: 1; min-width: 0; width: 100%; padding-right: 2
 .dialogue.large { width: min(620px, calc(100vw - 32px)); }
 .dialogue fieldset { border: 0; margin: 0; padding: 0; }
 .dialogue legend { padding: 0; margin-bottom: 6px; }
-.noeud.ajout { margin-top: 14px; color: var(--accent); }
+.noeud.ajout { margin-top: 6px; color: var(--accent); }
 .palette { display: flex; gap: 8px; flex-wrap: wrap; }
 .nuance { position: relative; cursor: pointer; }
 .nuance input { position: absolute; opacity: 0; width: 100%; height: 100%; margin: 0; cursor: pointer; }
@@ -379,7 +388,7 @@ li.deplie > .fil-ligne .fil-mail { background: var(--accent-fond); }
 
 /* Icônes (src/icones.ts) */
 .icone { flex: none; vertical-align: -2px; }
-.deplier, .retirer, .plus-domaine, .fil-ouvrir, .renommer { display: inline-flex; align-items: center; justify-content: center; }
+.deplier, .retirer, .fil-ouvrir, .renommer { display: inline-flex; align-items: center; justify-content: center; }
 .fil-pj li { display: flex; align-items: center; gap: 4px; }
 
 /* Couleurs des états (rattachements et dossiers) */
@@ -891,6 +900,13 @@ div.accueil-modele { cursor: default; }
 /* Page du domaine : dossiers en tuiles, tableau ou carte */
 .barre-dossiers { display: flex; flex-wrap: wrap; gap: 8px 12px; margin: 0 0 10px; }
 .barre-dossiers .segment { display: inline-flex; align-items: center; gap: 5px; }
+/* Vue Dossiers : groupes par domaine, filtre par nom, marque du domaine sur les tuiles et dans le tableau */
+.filtre-dossiers { min-width: 180px; }
+.contenu h2.groupe-dossiers { margin: 18px 0 8px; }
+.titre-groupe-dossiers { display: inline-flex; align-items: center; gap: 8px; font: inherit; color: inherit; }
+.tuile-nom .pastille { margin-right: 6px; vertical-align: -2px; }
+.cellule-domaine { white-space: nowrap; }
+.cellule-domaine .pastille { margin-right: 6px; vertical-align: -2px; }
 .tuiles-dossiers { grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); }
 .tuile-dossier .tuile-titre { width: 100%; align-items: flex-start; }
 .tuile-dossier .tuile-nom { flex: 1; min-width: 0; overflow-wrap: anywhere; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
@@ -900,14 +916,11 @@ div.accueil-modele { cursor: default; }
 .pastille-etat { flex: none; font-size: 11px; font-weight: 500; padding: 1px 6px; border-radius: 999px; border: 1px solid var(--ligne); color: var(--gris); }
 .pastille-etat.actif { border-color: var(--accent); color: var(--accent); }
 
-/* Arbre : une ligne par dossier, domaines repliables */
+/* Arbre : une ligne par dossier */
 .noeud.dossier { display: flex; align-items: baseline; min-width: 0; }
 .noeud.dossier .nom-noeud { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .noeud.dossier .noeud-etat { flex: none; }
-.replier-domaine { flex: none; width: 22px; height: 28px; margin-right: -6px; padding: 0; border: 0; border-radius: var(--rayon); background: none; color: var(--gris); display: inline-flex; align-items: center; justify-content: center; }
-.replier-domaine:hover:not(:disabled), .replier-domaine:focus-visible { background: var(--accent-fond); color: var(--accent); }
-.replier-domaine:disabled { opacity: .35; }
-.nombre-dossiers { margin-left: auto; padding: 0 6px; border-radius: var(--rayon-pilule); background: var(--fond); color: var(--gris); font-size: 11px; font-weight: 600; }
+.nombre-dossiers { flex: none; color: var(--gris); font-size: 12px; font-weight: 400; }
 
 /* Vue « Depuis vos dossiers Thunderbird » (1.6) : à gauche Thunderbird (neutre), à droite Argos (accent) */
 .tb-tete h1 { margin-bottom: 4px; }
