@@ -3493,9 +3493,18 @@ function afficherContact(f: FicheContact): void {
         retirer.type = "button";
         retirer.setAttribute("aria-label", "Retirer ce rôle");
         retirer.addEventListener("click", () => {
-          roles.splice(i, 1);
+          const [ote] = roles.splice(i, 1);
           dessinerRoles();
           majRoles();
+          toast({
+            message: `Rôle retiré : ${[ote.fonction, ote.lieu].filter((x) => x.trim()).join(", ") || "vide"}.`,
+            icone: "coche",
+            annulerLocal: () => {
+              roles.splice(Math.min(i, roles.length), 0, ote);
+              dessinerRoles();
+              majRoles();
+            },
+          });
         });
         const blocFonction = avecSuggestions(fonction, suggestionsFonctions);
         // Fonction : largeur fixe (« Principale adjointe ») ; le lieu, souvent un établissement, prend le reste.

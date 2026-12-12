@@ -8,8 +8,9 @@ import { saisieLieu } from "./vue-deplacements";
 import type { LieuxDeplacement, LigneDeplacement } from "./deplacements";
 import { confirmer } from "./ui";
 import { toast } from "./toast";
+import { avecSuggestions } from "./suggestions";
 import { marqueDomaine } from "./icones-domaines";
-import type { LieuDeplacement, Profil, RoleProfil } from "./types";
+import type { Contact, LieuDeplacement, Profil, RoleProfil } from "./types";
 
 function el<K extends keyof HTMLElementTagNameMap>(tag: K, cls = "", txt = ""): HTMLElementTagNameMap[K] {
   const e = document.createElement(tag);
@@ -31,6 +32,23 @@ function texte(valeur: string, placeholder: string, surChangement: (v: string) =
   const i = Object.assign(el("input"), { value: valeur, placeholder, autocomplete: "off" });
   i.addEventListener("change", () => surChangement(i.value));
   return i;
+}
+
+/** Fonctions déjà saisies dans l'Annuaire (mêmes libellés partout). Lues une fois par page. */
+let fonctionsAnnuaire: Promise<string[]> | null = null;
+function lireFonctions(): Promise<string[]> {
+  fonctionsAnnuaire ??= envoyer<Contact[]>({ type: "listerContacts" })
+    .then((cs) => [...new Set(cs.flatMap((c) => c.roles.map((r) => r.fonction.trim())).filter(Boolean))].sort((a, b) => a.localeCompare(b, "fr")))
+    .catch(() => []);
+  return fonctionsAnnuaire;
+}
+
+/** Saisie d'une fonction, avec les fonctions de l'Annuaire en suggestions. */
+function saisieFonction(valeur: string, surChangement: (v: string) => void): HTMLElement {
+  let liste: string[] = [];
+  void lireFonctions().then((l) => (liste = l));
+  const i = texte(valeur, "Ex. : IA-IPR de mathématiques, chargé de mission", surChangement);
+  return avecSuggestions(i, () => liste);
 }
 
 /** Résidence personnelle : adresse (facultative) + commune (sa position sert à l'estimation des km). */
@@ -193,7 +211,7 @@ export function installerOptionsProfil(): void {
       }
       bloc.append(
         tete,
-        champ("Fonction", texte(r.fonction, "Ex. : IA-IPR de mathématiques, chargé de mission", (v) => ((r.fonction = v), enregistrer()))),
+        champ("Fonction", saisieFonction(r.fonction, (v) => ((r.fonction = v), enregistrer()))),
         champ("Lieu", lieu.element),
         lAutre,
         ligneResidence,
@@ -266,7 +284,7 @@ export async function etapeProfilAccueil(b: BrouillonProfil): Promise<HTMLElemen
   form.append(
     champ("Prénom", texte(b.prenom, "Prénom", (v) => (b.prenom = v))),
     champ("Nom", texte(b.nom, "Nom", (v) => (b.nom = v))),
-    champ("Fonction", texte(b.fonction, "Ex. : IA-IPR de mathématiques, chargé de mission", (v) => (b.fonction = v))),
+    champ("Fonction", saisieFonction(b.fonction, (v) => (b.fonction = v))),
     champ("Lieu", lieu.element),
     el("h3", "", "Lieu de résidence personnelle"),
     ...saisieDomicile(b.domicile ?? undefined, (l) => (b.domicile = l)),
