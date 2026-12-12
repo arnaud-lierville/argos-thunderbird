@@ -8,6 +8,11 @@ Rubriques : **Ajouté**, **Modifié**, **Corrigé**, **Retiré**, **Données** (
 
 ## [Non publié]
 
+## [1.6.0-rc.5] — 2026-12-12 (manifest 1.5.99.5)
+
+### En bref
+- [telecharger] **Sauvegarde avant chaque mise à jour** : dès qu'une nouvelle version est annoncée, Argos télécharge une sauvegarde complète dans vos téléchargements (Options → Sauvegarde).
+
 ### Ajouté
 - **Sauvegarde avant chaque mise à jour** (Options → Sauvegarde, case cochée d'office dès que l'autorisation « Téléchargements » est accordée) : dès qu'une nouvelle version d'Argos est annoncée, une sauvegarde complète est téléchargée d'office (« argos-avant-mise-a-jour-<version>-<date>.json »), avant la copie automatique. Le fichier survit à une désinstallation, contrairement aux copies gardées dans la base.
 
