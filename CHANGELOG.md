@@ -6,7 +6,7 @@ Format inspiré de [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/) ; nu
 
 Rubriques : **Ajouté**, **Modifié**, **Corrigé**, **Retiré**, **Données** (format, migrations : ce qui touche vos données), **Confidentialité** (ce qui sort de l'ordinateur, permissions).
 
-## [Non publié]
+## [1.6.0-rc.2] — 2026-12-12 (manifest 1.5.99.2)
 
 ### En bref
 - [archive] **Grist mis de côté** : l'import depuis LaboMath (Grist) est retiré pour l'instant ; vos dossiers restent.
