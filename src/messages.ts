@@ -4,6 +4,7 @@
 import type { EvenementAgenda } from "./agenda-commun";
 import type { BilanRegle, PropositionDeRegle, StatSuggestion } from "./apprentissage";
 import type { EtatModeBase } from "./mode-base";
+import type { LieuxDeplacement } from "./deplacements";
 import type {
   Apparence,
   ModeOptions,
@@ -20,6 +21,10 @@ import type {
   Role,
   RegleIntegree,
   Tache,
+  Deplacement,
+  EtapeFrais,
+  EtapeOM,
+  Profil,
 } from "./types";
 
 /**
@@ -35,8 +40,13 @@ export interface DomaineSaisi {
   compteHabituel?: string;
   /** Icône (clé de `ICONES_DOMAINES`) ; "" pour aucune. */
   icone?: string;
+  /** Les dossiers du domaine comportent des déplacements. */
+  deplacements?: boolean;
   champs: (Omit<ChampPropre, "id"> & { id?: string })[];
 }
+
+/** Déplacement tel que saisi : sans dates de création ni de modification (posées par l'arrière-plan). */
+export type DeplacementSaisi = Omit<Deplacement, "id" | "creeLe" | "modifieLe"> & { id?: string };
 
 /** Ce qu'on peut modifier sur un dossier depuis sa fiche. `valeurs` est fusionné champ par champ. */
 export type ModifsDossier = Partial<Pick<Dossier, "nom" | "etat" | "notes" | "valeurs" | "champsMasques">>;
@@ -122,6 +132,18 @@ export type Requete =
   /** `echeance: ""` retire l'échéance. */
   | { type: "modifierTache"; dossierId: string; tacheId: string; texte?: string; echeance?: string; faite?: boolean }
   | { type: "supprimerTache"; dossierId: string; tacheId: string }
+  /** Déplacements (Dossier.deplacements) : ceux d'un dossier (créés là ou qui le visitent), ou de tous / d'un domaine. */
+  | { type: "deplacementsDuDossier"; dossierId: string }
+  | { type: "listerDeplacements"; domaineId?: string }
+  /** Crée (sans `id`) ou remplace un déplacement du dossier `dossierId` (celui qui l'a créé). */
+  | { type: "enregistrerDeplacement"; dossierId: string; deplacement: DeplacementSaisi }
+  | { type: "etapesDeplacement"; dossierId: string; deplacementId: string; om?: EtapeOM; frais?: EtapeFrais }
+  | { type: "supprimerDeplacement"; dossierId: string; deplacementId: string }
+  /** Domicile (sur cet ordinateur seulement) et rectorat : départs des déplacements. `null` retire. */
+  | { type: "lieuxDeplacement" }
+  | { type: "modifierLieuxDeplacement"; domicile: LieuxDeplacement["domicile"] | null }
+  | { type: "profil" }
+  | { type: "modifierProfil"; profil: Profil }
   | { type: "tachesDuDossier"; dossierId: string }
   /** Mode développement, base illisible (src/mode-base.ts) : sans attendre les données. */
   | { type: "etatModeBase" }

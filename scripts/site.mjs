@@ -101,6 +101,7 @@ ${capture("aujourdhui", "Aujourd'hui : ce qui est à traiter, les échéances pr
   <article><h2>Reprendre vos dossiers Thunderbird</h2><p>Vous rangez déjà vos mails dans des dossiers Thunderbird ? Argos propose pour chacun un dossier (existant ou nouveau) et y rattache leurs fils en une fois. Ensuite, chaque mail rangé là, à la main ou par un filtre, rejoint son dossier d'Argos. Les mails ne bougent pas.</p></article>
   <article><h2>Tout le dossier au même endroit</h2><p>Champs propres au domaine (établissement, dates, personnes), notes en Markdown avec formules, interlocuteurs, pièces jointes et liens trouvés dans les mails, rendez-vous de l'agenda.</p></article>
   <article><h2>Les tâches avec</h2><p>Chaque dossier a sa liste de tâches, avec une échéance si besoin : elles remontent dans Aujourd'hui et se placent dans le calendrier. Une tâche peut naître d'un mail ou d'un rendez-vous, et partir vers Google Agenda en un clic.</p></article>
+  <article><h2>Vos déplacements</h2><p>Dans les domaines qui en comportent, notez chaque déplacement : un parcours en plusieurs étapes depuis votre lieu de résidence personnelle ou la résidence administrative de votre rôle (Mon profil), les km (estimés sans connexion, que vous corrigez), l'ordre de mission et le remboursement des frais. Une synthèse par année scolaire, par domaine et pour tous ; Aujourd'hui rappelle les OM à demander et les frais à saisir.</p></article>
   <article><h2>Vos chiffres</h2><p>Les statistiques montrent vos dossiers par état, l'activité des douze dernières semaines, la part des suggestions suivies et vos délais de réponse. Calculées sur l'ordinateur, comme tout le reste.</p></article>
   <article><h2>Le point par Albert</h2><p>Si vous l'activez, Albert, l'IA de l'État, rédige le rapport d'activité d'un dossier : en bref, chronologie, ce qui est en cours, prochaines étapes. Les rapports restent dans la fiche, datés. Vous voyez avant ce qui part, sans aucune adresse e-mail ; certains domaines peuvent être exclus.</p></article>
   <article><h2>Vos agendas à côté</h2><p>Si vous le souhaitez, vos agendas Google s'affichent en lecture seule, par mois, semaine ou jour, et dans Aujourd'hui. Un rendez-vous se rattache à un dossier ; Argos propose le bon d'après les invités.</p></article>
@@ -150,6 +151,7 @@ const confidentialite = `
   <li>Les domaines, dossiers, notes, rattachements et l'annuaire des interlocuteurs : dans une base locale de Thunderbird.</li>
   <li>Les mails ne sont jamais déplacés, modifiés ni copiés : Argos garde seulement leur identifiant pour les retrouver.</li>
   <li>Les sauvegardes sont des fichiers que vous enregistrez où vous voulez.</li>
+  <li>Mon profil (nom, rôles, résidences administratives) est sur votre ordinateur, comme le reste. L'adresse de votre lieu de résidence personnelle (point de départ des déplacements) n'est même pas dans les sauvegardes exportées. Les km sont estimés sur votre ordinateur, sans aucune connexion.</li>
 </ul>
 <h2>Les seules connexions</h2>
 <p>Quelques exceptions. Toutes sont en lecture seule, sauf l'assistant Albert, désactivé par défaut, qui n'envoie qu'à votre clic :</p>

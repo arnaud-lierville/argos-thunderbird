@@ -8,6 +8,7 @@ import { installerOptionsStockage } from "./vue-statistiques";
 import { installerOptionsRetours } from "./retours";
 import { installerOptionsAssistant } from "./vue-assistant";
 import { installerOptionsDossiersTb } from "./vue-dossiers-thunderbird";
+import { installerOptionsProfil } from "./vue-profil";
 import { toast } from "./toast";
 import { envoyer, type CompteArgos, type BilanImport, type InfosMiseAJour, type Reglages, type VerificationMiseAJour } from "./messages";
 import { exporter, importerFichier, nomHorodate, telecharger, ouvrirDossierSauvegardes } from "./sauvegarde";
@@ -230,6 +231,7 @@ export function afficherOptions(zoneSommaire: HTMLElement, zoneContenu: HTMLElem
   installerOptionsRetours((message) => toast({ message }));
   installerOptionsAssistant();
   installerOptionsDossiersTb(actions.dossiersTb);
+  installerOptionsProfil();
   installerOptionsStockage({ statistiques: actions.statistiques, confirmer: (m, t) => confirmer(m, { titre: t, ok: "Continuer" }) });
   document.getElementById("site-argos")?.addEventListener("click", () => {
     const url = messenger.runtime.getManifest().homepage_url as string | undefined;

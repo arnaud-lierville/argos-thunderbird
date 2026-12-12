@@ -108,6 +108,8 @@ import {
 import { conversationDesParents, etatApresDetachement, parentsProches } from "./detachement";
 import { MOTIF_ADRESSE_AGENDA, ORIGINE_GOOGLE_AGENDA, lireAgenda, type EvenementAgenda } from "./agenda";
 import { trierTaches } from "./taches";
+import type { LieuxDeplacement, LigneDeplacement } from "./deplacements";
+import type { Deplacement, LieuDeplacement, Profil, RoleProfil } from "./types";
 import { completer, modelesAlbert, type MessageAssistant } from "./assistant";
 import {
   cleDossierTb,
@@ -3073,6 +3075,7 @@ async function traiter(req: Requete, sender: { tab?: { id: number } }): Promise<
         ...(saisi.description ? { description: saisi.description } : {}),
         ...(saisi.compteHabituel ? { compteHabituel: saisi.compteHabituel } : {}),
         ...(saisi.icone ? { icone: saisi.icone } : {}),
+        ...(saisi.deplacements ? { deplacements: true } : {}),
         ordre: Math.max(0, ...domaines.map((d) => d.ordre)) + 1,
       };
       await put("domaines", dom);
@@ -3116,6 +3119,10 @@ async function traiter(req: Requete, sender: { tab?: { id: number } }): Promise<
       if (saisi.icone !== undefined) {
         if (saisi.icone) modifie.icone = saisi.icone;
         else delete modifie.icone;
+      }
+      if (saisi.deplacements !== undefined) {
+        if (saisi.deplacements) modifie.deplacements = true;
+        else delete modifie.deplacements;
       }
       await put("domaines", modifie);
       const res: DomaineModifie = { domaine: modifie };
@@ -3667,6 +3674,40 @@ async function traiter(req: Requete, sender: { tab?: { id: number } }): Promise<
     case "supprimerTache":
       return supprimerTache(req.dossierId, req.tacheId);
 
+    case "deplacementsDuDossier":
+      return lignesDeplacements((l) => l.dossierId === req.dossierId || l.aussi.some((x) => x.id === req.dossierId));
+
+    case "listerDeplacements": {
+      const domaineId = req.domaineId;
+      return lignesDeplacements(domaineId ? (l) => l.domaineId === domaineId || l.aussi.some((x) => x.domaineId === domaineId) : undefined);
+    }
+
+    case "enregistrerDeplacement":
+      return enregistrerDeplacement(req);
+
+    case "etapesDeplacement":
+      return etapesDeplacement(req);
+
+    case "supprimerDeplacement":
+      return supprimerDeplacement(req.dossierId, req.deplacementId);
+
+    case "lieuxDeplacement":
+      return lireLieuxDeplacement();
+
+    case "modifierLieuxDeplacement":
+      if (req.domicile === null) await remove("reglages", CLE_DOMICILE);
+      else await put("reglages", { cle: CLE_DOMICILE, valeur: lieuValide(req.domicile) });
+      return lireLieuxDeplacement();
+
+    case "profil":
+      return lireProfil();
+
+    case "modifierProfil": {
+      const profil = profilValide(req.profil, new Set((await getAll("domaines")).map((d) => d.id)));
+      await put("reglages", { cle: CLE_PROFIL, valeur: profil });
+      return profil;
+    }
+
     case "etatStockage":
       return etatStockage();
 
@@ -4060,7 +4101,7 @@ async function ficheContact(email: string): Promise<FicheContact> {
 const CLE_AGENDAS = "agendas";
 const CLE_CACHE_AGENDAS = "agendaCache";
 /** Réglages propres à cet ordinateur : hors des sauvegardes, gardés lors d'un import ou d'une restauration. */
-const REGLAGES_LOCAUX = [CLE_AGENDAS, CLE_CACHE_AGENDAS, "assistant", "assistantJournal"];
+const REGLAGES_LOCAUX = [CLE_AGENDAS, CLE_CACHE_AGENDAS, "assistant", "assistantJournal", "deplacementDomicile"];
 /** Relecture au plus toutes les 30 minutes (à la demande d'une vue), ou sur « Actualiser ». */
 const FRAICHEUR_AGENDA_MS = 30 * 60 * 1000;
 /** Période gardée : de 60 jours avant aujourd'hui à 180 jours après. */
@@ -4490,6 +4531,181 @@ async function supprimerTache(dossierId: string, tacheId: string): Promise<void>
   if (!d.taches.length) delete d.taches;
   d.modifieLe = new Date().toISOString();
   await put("dossiers", d);
+}
+
+// ---------------------------------------------------------------------------
+// Déplacements (Dossier.deplacements) : parcours, km, ordre de mission, remboursement (pages :
+// deplacements.ts, vue-deplacements.ts). Un déplacement vit dans le dossier qui l'a créé ; `aussi`
+// le fait apparaître dans les autres dossiers visités, compté une fois. Résidence personnelle
+// (`domicile`) : sur cet ordinateur seulement (REGLAGES_LOCAUX) ; résidences administratives : celles
+// des rôles de Mon profil (réglage `profil`, dans les sauvegardes).
+// ---------------------------------------------------------------------------
+
+const CLE_DOMICILE = "deplacementDomicile";
+const CLE_PROFIL = "profil";
+const ETAPES_OM_VALIDES = ["sans", "a_demander", "demande", "valide", "recu"];
+const ETAPES_FRAIS_VALIDES = ["sans", "a_saisir", "saisi", "rembourse"];
+
+async function lireLieuxDeplacement(): Promise<LieuxDeplacement> {
+  const domicile = (await get("reglages", CLE_DOMICILE))?.valeur as LieuDeplacement | undefined;
+  const profil = await lireProfil();
+  // Résidence administrative d'un rôle : celle saisie, sinon le lieu du rôle.
+  const administratives = (profil?.roles ?? []).map((r) => ({
+    roleId: r.id,
+    fonction: r.fonction,
+    ...((r.residence ?? r.lieu) ? { lieu: r.residence ?? r.lieu } : {}),
+    domaines: r.domaines,
+    principal: r.principal,
+  }));
+  const rectorat = administratives.find((r) => r.principal)?.lieu;
+  return { ...(domicile ? { domicile } : {}), ...(rectorat ? { rectorat } : {}), administratives };
+}
+
+async function lireProfil(): Promise<Profil | null> {
+  return ((await get("reglages", CLE_PROFIL))?.valeur as Profil | undefined) ?? null;
+}
+
+/** Profil saisi : textes nettoyés, lieux vérifiés, domaines existants, un seul rôle principal (le premier à défaut). */
+function profilValide(p: Profil, domaines: Set<string>): Profil {
+  const lieu = (l: LieuDeplacement | undefined) => (l?.libelle?.trim() ? lieuValide(l) : undefined);
+  const roles: RoleProfil[] = (p.roles ?? []).map((r) => {
+    const l = lieu(r.lieu);
+    const res = lieu(r.residence);
+    return {
+      id: r.id || newId(),
+      fonction: (r.fonction ?? "").trim(),
+      ...(l ? { lieu: l } : {}),
+      ...(res ? { residence: res } : {}),
+      domaines: [...new Set(r.domaines ?? [])].filter((id) => domaines.has(id)),
+      principal: !!r.principal,
+    };
+  }).filter((r) => r.fonction || r.lieu || r.residence);
+  const principal = roles.findIndex((r) => r.principal);
+  roles.forEach((r, i) => (r.principal = i === (principal < 0 ? 0 : principal)));
+  const tel = p.telephone?.trim();
+  return { prenom: (p.prenom ?? "").trim(), nom: (p.nom ?? "").trim(), ...(tel ? { telephone: tel } : {}), roles };
+}
+
+/** Lieu saisi : libellé obligatoire, position seulement si elle est plausible. */
+function lieuValide(l: LieuDeplacement | undefined): LieuDeplacement {
+  const libelle = (l?.libelle ?? "").trim();
+  if (!libelle) throw new Error("Chaque lieu du parcours a besoin d'un nom ou d'une adresse.");
+  const pos = typeof l?.lat === "number" && typeof l.lon === "number" && Math.abs(l.lat) <= 90 && Math.abs(l.lon) <= 180;
+  return { libelle, ...(l?.uai ? { uai: l.uai } : {}), ...(pos ? { lat: l!.lat, lon: l!.lon } : {}) };
+}
+
+/** Toutes les lignes (déplacement, dossier qui l'a créé, autres dossiers visités). */
+async function lignesDeplacements(filtre?: (l: LigneDeplacement) => boolean): Promise<LigneDeplacement[]> {
+  const dossiers = await getAll("dossiers");
+  const domaines = new Map((await getAll("domaines")).map((d) => [d.id, d]));
+  const parId = new Map(dossiers.map((d) => [d.id, d]));
+  const nom = (d: Dossier) => (domaines.get(d.domaineId)?.dossierGeneralId === d.id ? (domaines.get(d.domaineId)?.nom ?? d.nom) : d.nom);
+  const res: LigneDeplacement[] = [];
+  for (const d of dossiers) {
+    if (!domaines.has(d.domaineId)) continue;
+    for (const deplacement of d.deplacements ?? []) {
+      const aussi = (deplacement.aussi ?? [])
+        .map((id) => parId.get(id))
+        .filter((x): x is Dossier => !!x && x.id !== d.id)
+        .map((x) => ({ id: x.id, nom: nom(x), domaineId: x.domaineId }));
+      const l: LigneDeplacement = { deplacement, dossierId: d.id, dossier: nom(d), domaineId: d.domaineId, aussi };
+      if (!filtre || filtre(l)) res.push(l);
+    }
+  }
+  return res.sort((a, b) => b.deplacement.date.localeCompare(a.deplacement.date));
+}
+
+async function enregistrerDeplacement(req: Extract<Requete, { type: "enregistrerDeplacement" }>): Promise<Deplacement> {
+  const d = await get("dossiers", req.dossierId);
+  if (!d) throw new Error("Dossier introuvable.");
+  const s = req.deplacement;
+  if (!DATE_JOUR.test(s.date)) throw new Error("La date du déplacement est obligatoire.");
+  if (s.dateRetour && (!DATE_JOUR.test(s.dateRetour) || s.dateRetour < s.date)) throw new Error("La date de retour doit suivre la date de départ.");
+  if (!s.etapes.length) throw new Error("Un déplacement a au moins une étape.");
+  if (!ETAPES_OM_VALIDES.includes(s.om) || !ETAPES_FRAIS_VALIDES.includes(s.frais)) throw new Error("Étape d'ordre de mission ou de frais inconnue.");
+  if (s.km !== undefined && (!Number.isFinite(s.km) || s.km < 0 || s.km > 100_000)) throw new Error("Km invalides.");
+  const depart: Deplacement["depart"] =
+    s.depart.type === "autre"
+      ? { type: "autre", lieu: lieuValide(s.depart.lieu) }
+      : s.depart.type === "rectorat"
+        ? { type: "rectorat", ...(typeof s.depart.roleId === "string" && s.depart.roleId ? { roleId: s.depart.roleId } : {}) }
+        : { type: "domicile" };
+  const existants = new Set((await getAll("dossiers")).map((x) => x.id));
+  const aussi = [...new Set(s.aussi ?? [])].filter((id) => id !== d.id && existants.has(id));
+  const maintenant = new Date().toISOString();
+  const ancien = s.id ? d.deplacements?.find((x) => x.id === s.id) : undefined;
+  if (s.id && !ancien) throw new Error("Déplacement introuvable.");
+  const objet = s.objet.trim();
+  const note = s.note?.trim();
+  const numero = s.omNumero?.trim();
+  const dep: Deplacement = {
+    id: ancien?.id ?? newId(),
+    date: s.date,
+    ...(s.dateRetour && s.dateRetour !== s.date ? { dateRetour: s.dateRetour } : {}),
+    objet,
+    depart,
+    etapes: s.etapes.map(lieuValide),
+    retour: !!s.retour,
+    ...(s.km !== undefined ? { km: Math.round(s.km) } : {}),
+    ...(s.km !== undefined && s.kmEstimes ? { kmEstimes: true } : {}),
+    om: s.om,
+    ...(numero && s.om !== "sans" ? { omNumero: numero } : {}),
+    frais: s.frais,
+    ...(note ? { note } : {}),
+    ...(aussi.length ? { aussi } : {}),
+    ...(s.rendezVous ? { rendezVous: s.rendezVous } : ancien?.rendezVous ? { rendezVous: ancien.rendezVous } : {}),
+    creeLe: ancien?.creeLe ?? maintenant,
+    modifieLe: maintenant,
+  };
+  d.deplacements = ancien ? (d.deplacements ?? []).map((x) => (x.id === dep.id ? dep : x)) : [...(d.deplacements ?? []), dep];
+  d.modifieLe = maintenant;
+  await put("dossiers", d);
+  return dep;
+}
+
+async function etapesDeplacement(req: Extract<Requete, { type: "etapesDeplacement" }>): Promise<Deplacement> {
+  const d = await get("dossiers", req.dossierId);
+  const dep = d?.deplacements?.find((x) => x.id === req.deplacementId);
+  if (!d || !dep) throw new Error("Déplacement introuvable.");
+  if (req.om !== undefined) {
+    if (!ETAPES_OM_VALIDES.includes(req.om)) throw new Error("Étape d'ordre de mission inconnue.");
+    dep.om = req.om;
+    if (req.om === "sans") delete dep.omNumero;
+  }
+  if (req.frais !== undefined) {
+    if (!ETAPES_FRAIS_VALIDES.includes(req.frais)) throw new Error("Étape de frais inconnue.");
+    dep.frais = req.frais;
+  }
+  dep.modifieLe = d.modifieLe = new Date().toISOString();
+  await put("dossiers", d);
+  return dep;
+}
+
+async function supprimerDeplacement(dossierId: string, deplacementId: string): Promise<void> {
+  const d = await get("dossiers", dossierId);
+  if (!d) throw new Error("Dossier introuvable.");
+  d.deplacements = (d.deplacements ?? []).filter((x) => x.id !== deplacementId);
+  if (!d.deplacements.length) delete d.deplacements;
+  d.modifieLe = new Date().toISOString();
+  await put("dossiers", d);
+}
+
+/**
+ * Avant la suppression d'un dossier : ses déplacements qui visitent d'autres dossiers passent dans
+ * le premier d'entre eux (un déplacement fait reste compté) ; les autres disparaissent avec lui.
+ */
+async function transmettreDeplacements(d: Dossier): Promise<void> {
+  for (const dep of d.deplacements ?? []) {
+    for (const id of dep.aussi ?? []) {
+      const autre = id !== d.id ? await get("dossiers", id) : undefined;
+      if (!autre) continue;
+      const reste = (dep.aussi ?? []).filter((x) => x !== id && x !== d.id);
+      const { aussi: _ancien, ...sans } = dep;
+      autre.deplacements = [...(autre.deplacements ?? []), { ...sans, ...(reste.length ? { aussi: reste } : {}) }];
+      await put("dossiers", autre);
+      break;
+    }
+  }
 }
 
 // ---------------------------------------------------------------------------
@@ -5469,6 +5685,7 @@ async function supprimerDossier(dossierId: string): Promise<BilanSuppression> {
     if (autres.some((x) => x.dossierId === general.id)) await remove("rattachements", r.id);
     else await put("rattachements", { ...r, dossierId: general.id });
   }
+  await transmettreDeplacements(d);
   await remove("dossiers", d.id);
   return { dossiers: 1, rattachements: ratts.length, conversationsOubliees: 0 };
 }
@@ -5534,6 +5751,7 @@ async function validerDomaine(d: DomaineSaisi, autres: Domaine[]): Promise<Domai
     ...(d.compteHabituel !== undefined ? { compteHabituel: d.compteHabituel } : {}),
     // Icône inconnue (sauvegarde d'une version plus récente, par exemple) : aucune.
     ...(d.icone !== undefined ? { icone: d.icone in ICONES_DOMAINES ? d.icone : "" } : {}),
+    ...(d.deplacements !== undefined ? { deplacements: !!d.deplacements } : {}),
   };
 }
 

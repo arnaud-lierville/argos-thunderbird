@@ -13,6 +13,8 @@ export interface OptionsToast {
   annulations?: (string | undefined)[];
   /** Après une annulation réussie : la page se redessine. */
   apresAnnulation?: () => unknown;
+  /** « Annuler » fait côté page (rien à défaire dans l'arrière-plan, ex. un réglage). */
+  annulerLocal?: () => unknown;
 }
 
 let zone: HTMLElement | null = null;
@@ -59,6 +61,23 @@ export function toast(o: OptionsToast): void {
       }
       toast({ message: res.message, icone: res.ok ? "actualiser" : "x" });
       if (res.ok) await o.apresAnnulation?.();
+    });
+    t.append(annuler);
+  } else if (o.annulerLocal) {
+    const annuler = document.createElement("button");
+    annuler.type = "button";
+    annuler.className = "toast-annuler";
+    annuler.textContent = "Annuler";
+    const faire = o.annulerLocal;
+    annuler.addEventListener("click", async () => {
+      annuler.disabled = true;
+      try {
+        await faire();
+        toast({ message: "C'est annulé.", icone: "actualiser" });
+      } catch (e) {
+        console.error("Argos : annulation", e);
+        toast({ message: "L'annulation a échoué : voir la console.", icone: "x" });
+      }
     });
     t.append(annuler);
   }

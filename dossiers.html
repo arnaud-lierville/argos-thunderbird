@@ -31,7 +31,7 @@
       <p class="mode-temporaire" hidden>Affiché en mode expert pour cette carte.</p>
       <ul class="onglets-options">
         <li data-groupe="demarrage"><button type="button" class="onglet-options" aria-controls="g-demarrage">Démarrage</button>
-          <ul><li><a href="#t-premiers-pas">Premiers pas</a></li><li><a href="#t-apparence">Apparence</a></li><li><a href="#t-retours">Un problème, une idée ?</a></li></ul></li>
+          <ul><li><a href="#t-premiers-pas">Premiers pas</a></li><li><a href="#t-profil">Mon profil</a></li><li><a href="#t-apparence">Apparence</a></li><li><a href="#t-retours">Un problème, une idée ?</a></li></ul></li>
         <li data-groupe="classement"><button type="button" class="onglet-options" aria-controls="g-classement">Classement</button>
           <ul><li><a href="#t-comptes">Comptes</a></li><li><a href="#t-a-classer">À classer</a></li><li><a href="#t-dossiers-tb">Dossiers Thunderbird</a></li><li><a href="#t-regles">Règles</a></li></ul></li>
         <li data-groupe="rappels"><button type="button" class="onglet-options" aria-controls="g-rappels">Rappels et agendas</button>
@@ -49,9 +49,14 @@
         <section class="carte-options large" aria-labelledby="t-premiers-pas" data-icone="drapeau">
           <h3 id="t-premiers-pas">Premiers pas</h3>
           <div class="ligne-premiers-pas">
-            <p>Présentation d'Argos et de la confidentialité de vos données, choix de l'apparence, création de domaines à partir des modèles.</p>
+            <p>Présentation d'Argos et de la confidentialité de vos données, choix de l'apparence, votre profil, création de domaines à partir des modèles.</p>
             <button id="premiers-pas" type="button" class="secondaire">Revoir les premiers pas</button>
           </div>
+        </section>
+        <section class="carte-options large" aria-labelledby="t-profil" data-icone="personne">
+          <h3 id="t-profil">Mon profil</h3>
+          <p>Vous, vos rôles et vos lieux de résidence. Ils servent de points de départ aux déplacements (dans les domaines qui les ont activés : Modifier le domaine) ; les km sont estimés sans connexion, à vol d'oiseau × 1,3.</p>
+          <div id="zone-profil"></div>
         </section>
         <section class="carte-options large" aria-labelledby="t-apparence" data-icone="palette">
           <h3 id="t-apparence">Apparence</h3>
@@ -296,6 +301,8 @@
       <label class="saisie"><span>Description</span><textarea id="dm-description" class="notes" rows="3" placeholder="Objet du domaine, interlocuteurs, liens, calendrier…"></textarea></label>
       <label class="saisie" id="dm-compte-bloc" hidden><span>Compte habituel</span><select id="dm-compte"></select>
         <small class="aide">Ses dossiers passent devant dans les suggestions d'« À classer » pour les mails de ce compte. Les autres comptes restent possibles.</small></label>
+      <label class="case dm-deplacements"><input type="checkbox" id="dm-deplacements"> Les dossiers de ce domaine comportent des déplacements
+        <small class="aide">Section « Déplacements » de la fiche (parcours, km, ordre de mission, frais), synthèse sur la page du domaine.</small></label>
       <fieldset class="saisie couleurs">
         <legend>Couleur</legend>
         <div id="dm-couleurs" class="palette"></div>

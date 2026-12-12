@@ -9,7 +9,7 @@
   const j = (n) => new Date(Date.now() + n * 864e5).toISOString();
   const jour = (n) => j(n).slice(0, 10);
   const domaines = [
-    { id: "rpdm", nom: "RPDM2", couleur: "#1d6fd8", icone: "ecole", ordre: 1, dossierGeneralId: "g1", description: "",
+    { id: "rpdm", nom: "RPDM2", couleur: "#1d6fd8", icone: "ecole", ordre: 1, deplacements: true, dossierGeneralId: "g1", description: "",
       champs: [{ id: "etab", label: "Établissement", type: "etablissement" }, { id: "visite", label: "Prochaine visite", type: "date", echeance: true }, { id: "statut", label: "Statut", type: "choix", options: ["Projet", "Suivi", "Bilan"] }] },
     { id: "labo", nom: "Labomaths", couleur: "#15803d", icone: "calculatrice", ordre: 2, dossierGeneralId: "g2", champs: [{ id: "coord", label: "Coordonnateur", type: "texte" }] },
     { id: "ppcr", nom: "PPCR", couleur: "#7c3aed", icone: "calendrier", ordre: 3, dossierGeneralId: "g3", champs: [{ id: "date", label: "Date du rendez-vous", type: "date", echeance: true }] },
@@ -23,6 +23,12 @@
     d("labo-v", "labo", "Labo du bassin de Vierzon", { coord: "Mme Leblanc" }),
     d("labo-o", "labo", "Labo Orléans Nord"),
     d("rdv", "ppcr", "Rendez-vous de carrière — 1er échelon", { date: jour(1) }),
+  ];
+  const dep = (id, n, objet, etapes, km, om, frais, estimes) => ({ id, date: jour(n), objet, depart: { type: "domicile" }, etapes, retour: true, km, ...(estimes ? { kmEstimes: true } : {}), om, frais, creeLe: j(-30), modifieLe: j(-1) });
+  const deplacements = [
+    { deplacement: dep("p1", 4, "Visite de classe", [{ uai: "0450000A", libelle: "Collège Victor Hugo, Orléans", lat: 47.9, lon: 1.9 }], 18, "a_demander", "a_saisir", true), dossierId: "hugo", dossier: "Collège Victor Hugo", domaineId: "rpdm", aussi: [] },
+    { deplacement: dep("p2", -6, "Conseil pédagogique", [{ libelle: "Chartres", lat: 48.45, lon: 1.49 }, { libelle: "Dreux", lat: 48.74, lon: 1.37 }], 214, "valide", "a_saisir"), dossierId: "curie", dossier: "Collège Marie Curie", domaineId: "rpdm", aussi: [] },
+    { deplacement: dep("p3", -20, "Séance labo", [{ libelle: "Vierzon", lat: 47.22, lon: 2.07 }], 162, "sans", "rembourse"), dossierId: "labo-v", dossier: "Labo du bassin de Vierzon", domaineId: "labo", aussi: [] },
   ];
   const taches = [
     { id: "t1", texte: "Envoyer le compte rendu de visite", echeance: jour(0), creeLe: j(-3) },
@@ -42,6 +48,14 @@
   const R = {
     listerDomainesEtDossiers: { domaines, dossiers },
     listerContacts: [], listerComptes: [],
+    lieuxDeplacement: { domicile: { libelle: "Olivet", lat: 47.86, lon: 1.9 }, rectorat: { libelle: "Rectorat, Orléans", lat: 47.9, lon: 1.91 },
+      administratives: [{ roleId: "r1", fonction: "IA-IPR de mathématiques", lieu: { libelle: "Rectorat, Orléans", lat: 47.9, lon: 1.91 }, domaines: ["ppcr"], principal: true },
+        { roleId: "r2", fonction: "Chargée de mission RPDM2", lieu: { libelle: "Lycée Pothier, Orléans", lat: 47.9, lon: 1.9 }, domaines: ["rpdm"], principal: false }] },
+    profil: { prenom: "Camille", nom: "Durand", roles: [
+      { id: "r1", fonction: "IA-IPR de mathématiques", lieu: { libelle: "Rectorat, Orléans", lat: 47.9, lon: 1.91 }, domaines: ["ppcr"], principal: true },
+      { id: "r2", fonction: "Chargée de mission RPDM2", lieu: { libelle: "Lycée Pothier, Orléans", lat: 47.9, lon: 1.9 }, domaines: ["rpdm"], principal: false }] },
+    listerDeplacements: deplacements,
+    deplacementsDuDossier: deplacements.filter((l) => l.dossierId === "hugo"),
     annuaire: [
       { contact: { email: "c.martin@ex.fr", nomAffiche: "Claire Martin", nom: "Martin", prenom: "Claire", telephone: "02 38 00 00 00", roles: [{ fonction: "Principale", lieu: "Collège Victor Hugo" }], creeLe: j(-30), modifieLe: j(-2) },
         mails: 4, dernier: j(0), dossiers: [{ id: "hugo", nom: "Collège Victor Hugo", domaineId: "rpdm" }], domaineIds: ["rpdm"] },

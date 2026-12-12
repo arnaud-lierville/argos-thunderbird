@@ -1063,3 +1063,58 @@ div.accueil-modele { cursor: default; }
 .tb-menu-groupe-bouton { display: flex; align-items: center; gap: 6px; width: 100%; padding: 2px 4px; border: 0; border-radius: var(--rayon); background: none; color: inherit; font: inherit; cursor: pointer; text-align: left; }
 .tb-menu-groupe-bouton:hover, .tb-menu-groupe-bouton:focus-visible { background: var(--accent-fond); }
 .tb-menu-compte { margin-left: auto; font-weight: 400; }
+
+/* Déplacements : fenêtre de saisie, section de la fiche, synthèses, encart d'Aujourd'hui, Options */
+.editeur-deplacement form { display: flex; flex-direction: column; gap: 10px; }
+.editeur-deplacement :is(input:not([type]), input[type="date"], input[type="number"], select, textarea) { font: inherit; padding: 6px 8px; border: 1px solid var(--bord); border-radius: var(--rayon); background: var(--surface); color: var(--texte); box-sizing: border-box; }
+.editeur-deplacement :is(input:not([type]), textarea) { width: 100%; }
+.editeur-deplacement input[type="number"] { width: 90px; }
+.ligne-champs { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+.editeur-deplacement .parcours { display: flex; flex-direction: column; gap: 6px; border: 1px solid var(--ligne); border-radius: var(--rayon); padding: 8px 12px 12px; }
+.editeur-deplacement .parcours legend { font-size: 13px; color: var(--gris); padding: 0 4px; }
+.libelle-etapes { font-size: 13px; color: var(--gris); }
+.etapes-deplacement { margin: 0; padding-left: 22px; display: flex; flex-direction: column; gap: 6px; }
+.etapes-deplacement li { display: flex; align-items: center; gap: 6px; }
+.etapes-deplacement + button { align-self: flex-start; }
+.estimation-km { flex: 1; min-width: 0; }
+.om-numero { max-width: 160px; }
+.aussi-deplacement { display: flex; flex-wrap: wrap; gap: 6px 14px; border: 0; padding: 0; margin: 0; }
+.aussi-deplacement legend { font-size: 13px; color: var(--gris); margin-bottom: 4px; }
+.aussi-deplacement small { flex-basis: 100%; }
+.dm-deplacements { display: flex; flex-wrap: wrap; }
+.dm-deplacements small { flex-basis: 100%; }
+.deplacements-liste { list-style: none; margin: 8px 0 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
+.deplacement { padding: 8px 10px; border: 1px solid var(--ligne); border-radius: var(--rayon); background: var(--surface); }
+.deplacement.a-faire { border-left: 3px solid var(--e-traiter); }
+.deplacement-tete { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; }
+.deplacement-objet { font-weight: 600; text-align: left; }
+.deplacement-km { color: var(--gris); font-size: 13px; margin-left: auto; font-variant-numeric: tabular-nums; }
+.etape-deplacement { font: inherit; font-size: 12px; padding: 2px 6px; border: 1px solid var(--bord); border-radius: var(--rayon); background: var(--surface); color: var(--texte); }
+.etape-deplacement.a-faire { border-color: var(--e-traiter); color: var(--e-traiter); background: var(--e-traiter-fond); }
+.deplacement-parcours, .deplacement-aussi { margin-top: 4px; }
+.synthese-deplacements .barre-dossiers select { font: inherit; padding: 4px 8px; border: 1px solid var(--bord); border-radius: var(--rayon); background: var(--surface); color: var(--texte); }
+.bilan-deplacements { margin: 6px 0 2px; }
+.a-faire-deplacements { margin: 0 0 6px; color: var(--gris); }
+.a-faire-deplacements.alerte, .deplacements-table td.etape.alerte { color: var(--e-traiter); font-weight: 600; }
+.deplacements-table .parcours-court { color: var(--gris); font-size: 12px; max-width: 320px; }
+.deplacements-table td.etape, .deplacements-table td:first-child { white-space: nowrap; }
+.encart-deplacements h3 { margin: 6px 0 0; font-size: 13px; }
+.encart-deplacements .deplacement-tete .aide { font-size: 12px; }
+.libelle-lieu { width: 80px; flex: none; }
+@media (max-width: 700px) { .ligne-champs { grid-template-columns: 1fr; } }
+
+/* Mon profil (Options, premiers pas) */
+.bloc-profil { display: flex; flex-direction: column; gap: 6px; margin-bottom: 12px; }
+.bloc-profil h4, .accueil-profil h3 { margin: 6px 0 2px; font-size: 13px; }
+.ligne-profil { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.ligne-profil > .libelle-lieu { width: 90px; flex: none; }
+.ligne-reglage.ligne-profil > input, .ligne-profil > .avec-chevron { flex: 1; width: auto; min-width: 200px; max-width: 520px; box-sizing: border-box; }
+.ligne-profil input:not([type]) { font: inherit; padding: 6px 8px; border: 1px solid var(--bord); border-radius: var(--rayon); background: var(--surface); color: var(--texte); }
+.roles-profil { display: flex; flex-direction: column; gap: 8px; }
+.role-profil { display: flex; flex-direction: column; gap: 6px; border: 1px solid var(--ligne); border-radius: var(--rayon); padding: 8px 12px; margin: 0; }
+.role-profil-tete { display: flex; align-items: center; gap: 8px; }
+.role-profil-tete .espace { flex: 1; }
+.domaines-role { display: flex; flex-wrap: wrap; gap: 4px 14px; }
+.domaines-role input[type="checkbox"] { width: auto; padding: 0; border: 0; }
+.bloc-profil > button { align-self: flex-start; }
+.accueil-profil { display: flex; flex-direction: column; gap: 6px; max-width: 640px; }

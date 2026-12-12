@@ -44,6 +44,9 @@ import { verifierModeBase } from "./mode-base-page";
 import { messageErreur } from "./retours";
 import { assistantPour, ouvrirRapport, remplirRapports } from "./vue-assistant";
 import { definirActionsTaches, listeTachesAujourdhui, remplirTachesFiche } from "./vue-taches";
+import { etapeProfilAccueil, enregistrerProfilAccueil, type BrouillonProfil } from "./vue-profil";
+import { definirContexteDeplacements, encartDeplacements, ouvrirDeplacement, remplirDeplacementsFiche, resumeDeplacements, syntheseDeplacements } from "./vue-deplacements";
+import { lieuEtablissement, type LigneDeplacement } from "./deplacements";
 import { afficherVueAgenda, blocAgendaAujourdhui, definirActionsRendezVous, encartRendezVousSupprimes, remplirRendezVousFiche } from "./vue-agenda";
 import journalArgos from "../CHANGELOG.md?raw";
 import { notesDepuis, versionLisible } from "./nouveautes";
@@ -122,6 +125,8 @@ const STATISTIQUES = "statistiques";
 const DOSSIERS_TB = "dossiersTb";
 /** Vue d'ensemble des dossiers de tous les domaines (titre « Dossiers » de l'arbre). */
 const DOSSIERS = "dossiers";
+/** Synthèse des déplacements de tous les domaines. */
+const DEPLACEMENTS = "deplacements";
 let agendas: AgendaAffiche[] = [];
 let etablissements: Etablissement[] = [];
 let etablissementsMajLe: string | null = null;
@@ -1183,6 +1188,20 @@ function majListeEtablissements(): void {
 // Arbre et contenu
 // ---------------------------------------------------------------------------
 
+/** Aujourd'hui : OM à demander, frais à saisir (rempli après coup ; rien s'il n'y a rien à faire). */
+function zoneDeplacementsAujourdhui(): HTMLElement {
+  const zone = el("div");
+  void encartDeplacements().then((e) => {
+    if (e) zone.replaceChildren(el("h2", "", "Déplacements"), e);
+  }, erreur);
+  return zone;
+}
+
+/** Un domaine a les déplacements, ou un dossier en a déjà : l'entrée « Déplacements » de l'arbre. */
+function avecDeplacements(): boolean {
+  return donnees.domaines.some((d) => d.deplacements) || donnees.dossiers.some((d) => d.deplacements?.length);
+}
+
 /** Titre de section de l'arbre (« Répertoires »). */
 function titreArbre(texte: string): HTMLElement {
   return el("div", "titre-arbre", texte);
@@ -1295,6 +1314,12 @@ function afficherArbre(): void {
   tous.title = "Tous les dossiers, de tous les domaines (tuiles ou tableau)";
   tous.addEventListener("click", () => choisir(DOSSIERS));
   items.push(titreArbre("Dossiers"), tous);
+  if (avecDeplacements()) {
+    const dep = avecIcone(el("button", selection === DEPLACEMENTS ? "noeud vue dans-bloc actif" : "noeud vue dans-bloc", "Déplacements"), "voiture");
+    dep.title = "Tous les déplacements : km, ordres de mission, frais à saisir";
+    dep.addEventListener("click", () => choisir(DEPLACEMENTS));
+    items.push(dep);
+  }
   const affiches = new Set<string>();
   if (!t) {
     const recents = dossiersRecents();
@@ -1480,6 +1505,7 @@ async function dessinerContenu(): Promise<void> {
             listeTachesAujourdhui(vue.taches, () => void relireDomaines().then(afficherContenu).catch(erreur)),
           ]
         : []),
+      ...(avecDeplacements() ? [zoneDeplacementsAujourdhui()] : []),
       el("h2", "", `À traiter (${aTraiter.length})`),
       listeConversations(aTraiter, { dossier: true, vide: filtreCompte() ? "Rien à traiter sur ce compte." : "Rien à traiter." }),
       el("h2", "", `Échéances — dans les ${vue.delaiEcheanceJours} jours ou dépassées (${vue.echeances.length})`),
@@ -1487,6 +1513,10 @@ async function dessinerContenu(): Promise<void> {
       el("h2", "", `Relances — en attente depuis plus de ${vue.delaiJours} jours (${relances.length})`),
       listeConversations(relances, { dossier: true, relance: true, vide: "Aucune relance." }),
     );
+    return;
+  }
+  if (selection === DEPLACEMENTS) {
+    contenu.replaceChildren(el("h1", "titre-manuscrit", "Déplacements"), syntheseDeplacements({}));
     return;
   }
   if (selection === DOSSIERS) {
@@ -1662,6 +1692,7 @@ function afficherDomaine(domaineId: string, resume: ResumeDossier[], aAttribuer:
     }),
     titreAvecAction(`Dossiers (${lignesTriees.length})`, "+ Nouveau dossier", () => ouvrirNouveau({ domaineId: dom.id, nom: "" })),
     zoneDossiers,
+    ...(dom.deplacements || resume.some((r) => r.dossier.deplacements?.length) ? [el("h2", "", "Déplacements"), syntheseDeplacements({ domaineId: dom.id })] : []),
     ...(archives.length ? [blocArchives(archives.map((r) => r.dossier))] : []),
   );
 }
@@ -2004,6 +2035,18 @@ function afficherFiche(d: Dossier, convs: LigneConversation[]): void {
   rapport.addEventListener("click", nouveauRapport);
   // Grille des tuiles (affichage « tuiles ») : créée plus bas, mise à jour quand une section change.
   let grille: { element: HTMLElement; maj: () => void } | null = null;
+  // Déplacements : domaine qui les a activés, ou dossier qui en a (créés ici ou qui le visitent).
+  const avecDeplacementsFiche =
+    !!dom?.deplacements || !!d.deplacements?.length || donnees.dossiers.some((x) => x.deplacements?.some((dep) => dep.aussi?.includes(d.id)));
+  // Avant la lecture de la section : ceux de ce dossier et ceux d'autres dossiers qui le visitent (pour la tuile).
+  let lignesDep: LigneDeplacement[] = donnees.dossiers.flatMap((x) =>
+    (x.deplacements ?? [])
+      .filter((dep) => x.id === d.id || dep.aussi?.includes(d.id))
+      .map((deplacement) => ({ deplacement, dossierId: x.id, dossier: x.nom, domaineId: x.domaineId, aussi: [] })),
+  );
+  // Première étape proposée : l'établissement du dossier.
+  const etabDuDossier = (dom?.champs ?? []).filter((c) => c.type === "etablissement" && !c.masque).map((c) => etabParUai.get(d.valeurs[c.id] ?? "")).find(Boolean);
+  const etapeDuDossier = etabDuDossier ? lieuEtablissement(etabDuDossier) : undefined;
   // Section « Rapports » : visible s'il y en a, ou si l'assistant sert pour ce domaine.
   let assistantDispo = false;
   let corpsRapports: HTMLElement | null = null;
@@ -2104,6 +2147,29 @@ function afficherFiche(d: Dossier, convs: LigneConversation[]): void {
                   })
                   .catch(erreur),
               ouvrirAgenda: () => choisir(AGENDA),
+              ...(avecDeplacementsFiche
+                ? {
+                    deplacement: (e, serie, jour) =>
+                      void ouvrirDeplacement({
+                        dossierId: d.id,
+                        date: jour,
+                        objet: e.titre,
+                        ...(etapeDuDossier ? { etape: etapeDuDossier } : e.lieu ? { etape: { libelle: e.lieu } } : {}),
+                        rendezVous: { uid: e.uid, ...(serie ? {} : { cle: e.cle }), titre: e.titre },
+                        apres: () => void afficherContenu().catch(erreur),
+                      }).catch(erreur),
+                  }
+                : {}),
+            }),
+          ),
+        ]
+      : []),
+    ...(avecDeplacementsFiche
+      ? [
+          sectionRepliable("deplacements", `Déplacements (${lignesDep.length})`, false, (corps, titre) =>
+            remplirDeplacementsFiche(d.id, etapeDuDossier, corps, titre, (lignes) => {
+              lignesDep = lignes;
+              grille?.maj();
             }),
           ),
         ]
@@ -2152,6 +2218,9 @@ function afficherFiche(d: Dossier, convs: LigneConversation[]): void {
             return prochain ? `Prochain : ${jourCourt(prochain)}` : d.rendezVous?.length ? pluriel(d.rendezVous.length, "rendez-vous passé") : "Aucun rendez-vous";
           },
         },
+        ...(avecDeplacementsFiche
+          ? [{ cle: "deplacements", titre: "Déplacements", icone: "voiture" as const, resume: () => resumeDeplacements(lignesDep).texte, alerte: () => resumeDeplacements(lignesDep).alerte }]
+          : []),
         {
           cle: "interlocuteurs", titre: "Interlocuteurs", icone: "personnes",
           resume: () => {
@@ -3523,6 +3592,7 @@ function libelleSelection(id: string): string {
   if (id === STATISTIQUES) return "Statistiques";
   if (id === DOSSIERS_TB) return "Depuis Thunderbird";
   if (id === DOSSIERS) return "Tous les dossiers";
+  if (id === DEPLACEMENTS) return "Déplacements";
   if (id.startsWith(DOMAINE)) return donnees.domaines.find((d) => DOMAINE + d.id === id)?.nom ?? "Domaine";
   if (id.startsWith(CONTACT)) {
     const c = contacts.find((x) => x.email === id.slice(CONTACT.length));
@@ -5156,6 +5226,7 @@ const dmTitre = document.getElementById("dm-titre") as HTMLElement;
 const dmNom = document.getElementById("dm-nom") as HTMLInputElement;
 const dmDescription = document.getElementById("dm-description") as HTMLTextAreaElement;
 const dmCompte = document.getElementById("dm-compte") as HTMLSelectElement;
+const dmDeplacements = document.getElementById("dm-deplacements") as HTMLInputElement;
 const dmCompteBloc = document.getElementById("dm-compte-bloc") as HTMLElement;
 const dmDepartBloc = document.getElementById("dm-depart-bloc") as HTMLElement;
 const dmDepart = document.getElementById("dm-depart") as HTMLSelectElement;
@@ -5185,6 +5256,7 @@ function ouvrirDomaine(dom?: Domaine): void {
   dmCompteBloc.hidden = comptes.length < 2;
   dmCompte.replaceChildren(new Option("Aucun", ""), ...comptes.map((c) => new Option(`${c.nom} (${c.nomThunderbird})`, c.id)));
   dmCompte.value = dom?.compteHabituel ?? "";
+  dmDeplacements.checked = !!dom?.deplacements;
   // Nouvelle couleur par défaut : la première de la palette pas encore prise.
   const prises = new Set(donnees.domaines.map((d) => d.couleur.toLowerCase()));
   dmCouleur = dom?.couleur.toLowerCase() ?? (PALETTE.find((p) => !prises.has(p.couleur)) ?? PALETTE[0]).couleur;
@@ -5288,6 +5360,7 @@ dmDepart.addEventListener("change", () => {
   }));
   // Nom et description : proposés par un modèle, sans écraser ce que l'utilisateur a tapé.
   const suggestion = { nom: modele?.nom ?? "", description: modele?.description ?? "", icone: modele?.icone ?? "" };
+  dmDeplacements.checked = !!(modele?.deplacements ?? domaine?.deplacements);
   if (dmNom.value.trim() === dmSuggestion.nom) dmNom.value = suggestion.nom;
   if (dmDescription.value.trim() === dmSuggestion.description) dmDescription.value = suggestion.description;
   if (dmIcone === dmSuggestion.icone) dmIcone = suggestion.icone;
@@ -5457,6 +5530,7 @@ function champsSaisis(champs: ChampEdite[]): DomaineSaisi["champs"] {
     description: dmDescription.value,
     icone: dmIcone,
     ...(dmCompteBloc.hidden ? {} : { compteHabituel: dmCompte.value }),
+    deplacements: dmDeplacements.checked,
     champs: champsSaisis(dmChamps),
   };
   if (dmAccueil) {
@@ -5581,7 +5655,11 @@ const ACCUEIL = "accueil";
 /** dossiers.html?accueil=1 : l'accueil en mode essai (rien n'est enregistré, aucun domaine créé). */
 const ACCUEIL_ESSAI = new URLSearchParams(location.search).get("accueil") === "1";
 if (ACCUEIL_ESSAI) selection = ACCUEIL;
-let etapeAccueil = 1;
+/** Étapes de l'accueil. */
+const E_BIENVENUE = 1, E_APPARENCE = 2, E_PROFIL = 3, E_DOMAINES = 4, E_RECAP = 5;
+let etapeAccueil = E_BIENVENUE;
+/** Étape « Mon profil » : brouillon, enregistré au dernier bouton. */
+let profilAccueil: BrouillonProfil = { prenom: "", nom: "", fonction: "" };
 /** Apparence choisie à l'étape 2 (essayée en direct, enregistrée au dernier bouton de l'accueil). */
 let apparenceEssayee: Apparence | null = null;
 
@@ -5590,7 +5668,7 @@ async function afficherAccueil(): Promise<void> {
   if (ACCUEIL_ESSAI) page.append(el("p", "accueil-essai", "Mode essai : rien n'est enregistré, aucun domaine n'est créé."));
 
   const etapes = el("ol", "accueil-etapes");
-  ["Bienvenue", "Apparence", "Domaines", "Récapitulatif"].forEach((t, i) => {
+  ["Bienvenue", "Apparence", "Mon profil", "Domaines", "Récapitulatif"].forEach((t, i) => {
     const li = el("li", i + 1 === etapeAccueil ? "actif" : i + 1 < etapeAccueil ? "fait" : "", t);
     if (i + 1 === etapeAccueil) li.setAttribute("aria-current", "step");
     etapes.append(li);
@@ -5598,9 +5676,10 @@ async function afficherAccueil(): Promise<void> {
   page.append(etapes);
 
   const corps = el("div", "accueil-corps");
-  if (etapeAccueil === 1) corps.append(...accueilBienvenue());
-  else if (etapeAccueil === 2) corps.append(...(await accueilApparence()));
-  else if (etapeAccueil === 3) corps.append(...accueilDomaine());
+  if (etapeAccueil === E_BIENVENUE) corps.append(...accueilBienvenue());
+  else if (etapeAccueil === E_APPARENCE) corps.append(...(await accueilApparence()));
+  else if (etapeAccueil === E_PROFIL) corps.append(...(await etapeProfilAccueil(profilAccueil)));
+  else if (etapeAccueil === E_DOMAINES) corps.append(...accueilDomaine());
   else corps.append(...(await accueilRecapitulatif()));
   page.append(corps);
 
@@ -5611,10 +5690,10 @@ async function afficherAccueil(): Promise<void> {
     nav.append(prec);
   }
   nav.append(el("span", "espace"));
-  if (etapeAccueil < 4) {
-    // Rien n'est enregistré avant le dernier bouton ; à l'étape 3, il faut au moins un domaine (prévu ou existant).
+  if (etapeAccueil < E_RECAP) {
+    // Rien n'est enregistré avant le dernier bouton ; à l'étape Domaines, il faut au moins un domaine (prévu ou existant).
     const suiv = el("button", "primaire", "Suivant →");
-    if (etapeAccueil === 3 && !donnees.domaines.length && !domainesAcreer().length) {
+    if (etapeAccueil === E_DOMAINES && !donnees.domaines.length && !domainesAcreer().length) {
       suiv.disabled = true;
       suiv.title = "Cochez au moins un domaine à créer";
     }
@@ -5633,7 +5712,12 @@ async function afficherAccueil(): Promise<void> {
         appliquerApparence(apparenceEssayee); // retenue aussi pour l'affichage des autres pages
         apparenceEssayee = null; // enregistrée : plus rien à rétablir en quittant l'accueil
       }
-      if (n && !(await creerDomainesCoches())) return; // étape 4 redessinée, erreur sous le domaine en cause
+      try {
+        await enregistrerProfilAccueil(profilAccueil);
+      } catch (e) {
+        console.error(e); // le profil se complète dans Options : on n'arrête pas l'accueil pour lui
+      }
+      if (n && !(await creerDomainesCoches())) return; // récapitulatif redessiné, erreur sous le domaine en cause
       // Vers le premier domaine créé (encadré « Pour commencer »), sinon le premier domaine.
       const premier = domainesCreesAccueil.find((id) => donnees.domaines.some((d) => d.id === id)) ?? donnees.domaines[0]?.id;
       if (premier) choisir(DOMAINE + premier);
@@ -5727,7 +5811,7 @@ async function accueilApparence(): Promise<HTMLElement[]> {
       apparenceEssayee = a.id;
       // Essai en direct : toute la page prend l'apparence (enregistrée seulement à la fin de l'accueil).
       document.documentElement.dataset.theme = a.id;
-      allerEtape(2);
+      allerEtape(E_APPARENCE);
     });
     choix.append(b);
   }
@@ -5780,7 +5864,7 @@ function apercuFiche(): HTMLElement {
   return fiche;
 }
 
-/** Étape 3 : modèles cochés, créés tels quels. */
+/** Étape Domaines : modèles cochés, créés tels quels. */
 const modelesCoches = new Set<string>();
 /** Domaines créés pendant cet accueil (récapitulatif de l'étape 4, « Terminer » mène au premier). */
 let domainesCreesAccueil: string[] = [];
@@ -5798,6 +5882,7 @@ interface BrouillonDomaine {
   description: string;
   couleur: string;
   icone: string;
+  deplacements?: boolean;
   champs: ChampEdite[];
 }
 let brouillons: BrouillonDomaine[] = [];
@@ -5827,7 +5912,7 @@ function brouillonsLibres(): BrouillonDomaine[] {
 }
 
 function saisieDuBrouillon(b: BrouillonDomaine): DomaineSaisi {
-  return { nom: b.nom, couleur: b.couleur, icone: b.icone, description: b.description, champs: champsSaisis(b.champs) };
+  return { nom: b.nom, couleur: b.couleur, icone: b.icone, description: b.description, deplacements: !!b.deplacements, champs: champsSaisis(b.champs) };
 }
 
 interface DomaineAcreer {
@@ -5866,7 +5951,7 @@ function domainesAcreer(): DomaineAcreer[] {
       const couleur = (PALETTE.find((p) => !prises.has(p.couleur)) ?? PALETTE[prises.size % PALETTE.length]).couleur;
       prises.add(couleur);
       res.push({
-        saisi: { nom: m.nom, couleur, icone: m.icone, description: m.description, champs: champsDuModele(m) },
+        saisi: { nom: m.nom, couleur, icone: m.icone, description: m.description, deplacements: !!m.deplacements, champs: champsDuModele(m) },
         retirer: () => modelesCoches.delete(m.id),
         decocher: () => modelesCoches.delete(m.id),
         modifier: () => ouvrirDomaineAccueil(m.id, undefined, couleur),
@@ -5921,7 +6006,7 @@ function accueilChoixModeles(): HTMLElement[] {
     caseModele.addEventListener("change", () => {
       if (caseModele.checked) modelesCoches.add(m.id);
       else modelesCoches.delete(m.id);
-      allerEtape(3);
+      allerEtape(E_DOMAINES);
     });
     tete.append(caseModele, marqueDomaine({ couleur: "currentColor", icone: m.icone }), el("strong", "", m.titre));
     const champs = champsDuModele(m).map((c) => c.label);
@@ -5957,7 +6042,7 @@ function carteBrouillon(b: BrouillonDomaine, m?: ModeleDomaine): HTMLElement {
   caseB.checked = b.coche;
   caseB.addEventListener("change", () => {
     b.coche = caseB.checked;
-    allerEtape(3);
+    allerEtape(E_DOMAINES);
   });
   tete.append(caseB, marqueDomaine(b), el("strong", "", b.nom));
   const retirer = avecIcone(el("button", "retirer"), "x", 14);
@@ -5974,7 +6059,7 @@ function carteBrouillon(b: BrouillonDomaine, m?: ModeleDomaine): HTMLElement {
     if (!ok) return;
     brouillons = brouillons.filter((x) => x !== b);
     if (m && b.coche) modelesCoches.add(m.id);
-    allerEtape(3);
+    allerEtape(E_DOMAINES);
   });
   haut.append(tete, retirer);
   carte.append(haut, el("span", "accueil-badge", m ? `Personnalisé · modèle ${m.titre}` : "Personnalisé"));
@@ -6007,7 +6092,7 @@ async function creerDomainesCoches(): Promise<boolean> {
     } catch (e) {
       console.error(e);
       erreurCreationAccueil = { nom: saisi.nom, message: e instanceof Error ? e.message : "Création impossible : voir la console." };
-      await charger(); // redessine l'étape 4
+      await charger(); // redessine le récapitulatif
       return false;
     }
   }
@@ -6040,7 +6125,7 @@ async function ajouterBrouillon(saisi: DomaineSaisi): Promise<void> {
     dmErreur.hidden = false;
     return;
   }
-  const etat = { nom, description: (saisi.description ?? "").trim(), couleur: saisi.couleur, icone: saisi.icone ?? "", champs: dmChamps.map((c) => ({ ...c })) };
+  const etat = { nom, description: (saisi.description ?? "").trim(), couleur: saisi.couleur, icone: saisi.icone ?? "", deplacements: !!saisi.deplacements, champs: dmChamps.map((c) => ({ ...c })) };
   if (edite) {
     Object.assign(edite, etat);
   } else {
@@ -6048,7 +6133,7 @@ async function ajouterBrouillon(saisi: DomaineSaisi): Promise<void> {
     if (modeleId) modelesCoches.delete(modeleId);
   }
   dlgDomaine.close();
-  allerEtape(etapeAccueil); // étape 3 ou récapitulatif
+  allerEtape(etapeAccueil); // étape Domaines ou récapitulatif
 }
 
 /** Résumé des champs d'un domaine (récapitulatif). */
@@ -6070,13 +6155,13 @@ function ligneRecap(nom: string, marque: { couleur: string; icone?: string }, de
   return li;
 }
 
-/** Étape 4 : apparence choisie et domaines prévus (rien n'est encore enregistré). */
+/** Récapitulatif : apparence choisie, profil et domaines prévus (rien n'est encore enregistré). */
 async function accueilRecapitulatif(): Promise<HTMLElement[]> {
   const apparence = apparenceEssayee ?? (await envoyer<Reglages>({ type: "lireReglages" })).apparence;
   const blocApparence = el("div", "accueil-recap-ligne");
   const changer = el("button", "lien", "Changer");
   changer.type = "button";
-  changer.addEventListener("click", () => allerEtape(2));
+  changer.addEventListener("click", () => allerEtape(E_APPARENCE));
   blocApparence.append(el("span", "", APPARENCES.find((a) => a.id === apparence)?.label ?? apparence), changer);
 
   const prevus = el("ul", "accueil-recap");
@@ -6089,7 +6174,7 @@ async function accueilRecapitulatif(): Promise<HTMLElement[]> {
     retirer.title = "Ne pas créer ce domaine (il reste proposé, décoché, à l'étape précédente)";
     retirer.addEventListener("click", () => {
       d.decocher();
-      allerEtape(4);
+      allerEtape(E_RECAP);
     });
     const li = ligneRecap(d.saisi.nom, d.saisi, d.saisi.description, resumeChamps(d.saisi.champs), [modifier, retirer]);
     if (erreurCreationAccueil?.nom === d.saisi.nom) li.append(el("p", "conv-erreur", erreurCreationAccueil.message));
@@ -6107,11 +6192,25 @@ async function accueilRecapitulatif(): Promise<HTMLElement[]> {
     el("p", "aide", "Rien n'est encore enregistré : vérifiez, puis créez. Tout reste modifiable ensuite (Options, « Modifier le domaine »)."),
     el("h2", "", "Apparence"),
     blocApparence,
+    el("h2", "", "Mon profil"),
+    ligneProfilRecap(),
     el("h2", "", `Domaines à créer (${prevus.children.length})`),
     prevus.children.length ? prevus : el("p", "vide", "Aucun domaine à créer : revenez à l'étape précédente pour en cocher."),
   ];
   if (donnees.domaines.length) res.push(el("h2", "", `Déjà créés (${donnees.domaines.length})`), existants);
   return res;
+}
+
+/** Récapitulatif : ce qui sera enregistré du profil (ou rien). */
+function ligneProfilRecap(): HTMLElement {
+  const b = profilAccueil;
+  const parts = [[b.prenom, b.nom].filter((x) => x.trim()).join(" "), b.fonction.trim(), b.lieu?.libelle ?? "", b.domicile ? `résidence personnelle : ${b.domicile.libelle}` : ""].filter(Boolean);
+  const ligne = el("div", "accueil-recap-ligne");
+  const changer = el("button", "lien", "Changer");
+  changer.type = "button";
+  changer.addEventListener("click", () => allerEtape(E_PROFIL));
+  ligne.append(el("span", parts.length ? "" : "aide", parts.length ? parts.join(" · ") : "Non renseigné (facultatif)"), changer);
+  return ligne;
 }
 
 /** Formulaire de domaine habituel, déjà rempli par le modèle choisi (« » : domaine vide). */
@@ -6126,6 +6225,7 @@ function ouvrirDomaineAccueil(modeleId: string, brouillon?: BrouillonDomaine, co
     dmDescription.value = brouillon.description;
     dmCouleur = brouillon.couleur;
     dmIcone = brouillon.icone;
+    dmDeplacements.checked = !!brouillon.deplacements;
     dmChamps = brouillon.champs.map((c) => ({ ...c }));
     dmDepartBloc.hidden = true;
     afficherChampsDomaine();
@@ -6157,7 +6257,8 @@ function pourCommencer(): HTMLElement {
 
 /** « Revoir les premiers pas » (page Options) : l'accueil, repris du début. */
 function revoirPremiersPas(): void {
-  etapeAccueil = 1;
+  etapeAccueil = E_BIENVENUE;
+  profilAccueil = { prenom: "", nom: "", fonction: "" };
   modelesCoches.clear();
   brouillons = [];
   domainesCreesAccueil = [];
@@ -6231,6 +6332,21 @@ definirActionsTaches({
       .catch(erreur),
   annoncer: (message) => toast({ message, icone: "coche" }),
   erreur,
+});
+definirContexteDeplacements({
+  etablissements: () => etablissements,
+  dossiersDeLUai: (uai) =>
+    donnees.dossiers
+      .filter((d) => d.etat !== ARCHIVE && !domaineDuGeneral(d.id))
+      .filter((d) => (donnees.domaines.find((x) => x.id === d.domaineId)?.champs ?? []).some((c) => c.type === "etablissement" && !c.masque && d.valeurs[c.id] === uai))
+      .map((d) => ({ id: d.id, nom: d.nom, domaineId: d.domaineId })),
+  domaine: (id) => donnees.domaines.find((x) => x.id === id),
+  domaineDuDossier: (id) => donnees.dossiers.find((x) => x.id === id)?.domaineId,
+  ouvrirProfil: () => ouvrirOptionsSur("t-profil"),
+  ouvrirDossier: (id) => choisir(id),
+  annoncer: (message) => toast({ message, icone: "coche" }),
+  erreur,
+  changes: () => void relireDomaines().catch(erreur),
 });
 definirActionsRendezVous({
   choisirDossier: choisirDossierPour,
