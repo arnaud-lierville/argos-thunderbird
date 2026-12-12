@@ -871,18 +871,7 @@ div.accueil-modele { cursor: default; }
 .tuile-fiche.alerte .tuile-resume { color: var(--danger); }
 .section-fiche.hors-tuile { display: none; }
 
-/* Import Grist : aperçu */
-.dialogue.boite.apercu-grist { width: min(760px, calc(100vw - 32px)); }
-.apercu-corps { max-height: 55vh; overflow: auto; display: flex; flex-direction: column; gap: 14px; }
 .apercu-bloc h3 { margin: 0 0 6px; font-size: 14px; }
-.apercu-lignes { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
-.apercu-ligne { padding: 6px 8px; border: 1px solid var(--ligne); border-radius: var(--rayon); }
-.apercu-ligne .aide { font-size: 12px; color: var(--gris); }
-.apercu-action { font-size: 11px; padding: 1px 6px; border-radius: var(--rayon); background: var(--accent-fond); color: var(--accent); }
-.apercu-changements { margin: 4px 0 0 26px; padding-left: 14px; font-size: 12px; color: var(--gris); }
-.apercu-etat { margin: 4px 0 0 26px; font-size: 12px; }
-.apercu-inchanges { margin-top: 6px; font-size: 12px; color: var(--gris); }
-.apercu-inchanges .apercu-lignes { margin-top: 4px; gap: 2px; }
 
 /* Page du domaine : dossiers en tuiles, tableau ou carte */
 .barre-dossiers { display: flex; flex-wrap: wrap; gap: 8px 12px; margin: 0 0 10px; }
@@ -895,7 +884,6 @@ div.accueil-modele { cursor: default; }
 .tuile-dossier.alerte .tuile-activite { color: var(--danger); font-weight: 600; }
 .pastille-etat { flex: none; font-size: 11px; font-weight: 500; padding: 1px 6px; border-radius: 999px; border: 1px solid var(--ligne); color: var(--gris); }
 .pastille-etat.actif { border-color: var(--accent); color: var(--accent); }
-.marque-grist { flex: none; font-size: 10px; font-weight: 600; padding: 1px 5px; border-radius: var(--rayon); background: var(--accent-fond); color: var(--accent); }
 
 /* Arbre : une ligne par dossier, domaines repliables */
 .noeud.dossier { display: flex; align-items: baseline; min-width: 0; }
@@ -905,8 +893,6 @@ div.accueil-modele { cursor: default; }
 .replier-domaine:hover:not(:disabled), .replier-domaine:focus-visible { background: var(--accent-fond); color: var(--accent); }
 .replier-domaine:disabled { opacity: .35; }
 .nombre-dossiers { margin-left: auto; padding: 0 6px; border-radius: var(--rayon-pilule); background: var(--fond); color: var(--gris); font-size: 11px; font-weight: 600; }
-.separateur-arbre { display: flex; align-items: center; gap: 8px; margin: 6px 0 2px 28px; font-size: 11px; color: var(--gris); }
-.separateur-arbre::after { content: ""; flex: 1; border-top: 1px solid var(--ligne); }
 
 /* Vue « Depuis vos dossiers Thunderbird » (1.6) : à gauche Thunderbird (neutre), à droite Argos (accent) */
 .tb-tete h1 { margin-bottom: 4px; }
@@ -1045,3 +1031,7 @@ div.accueil-modele { cursor: default; }
 .danger-contour { border-color: var(--danger); color: var(--danger); }
 .dialogue .danger { height: var(--h-bouton); padding: 0 16px; border: 0; border-radius: var(--rayon); background: var(--danger); color: var(--sur-accent); font-weight: 600; }
 .dialogue .danger:disabled { opacity: .5; }
+/* Menu « Depuis vos dossiers Thunderbird » : grand domaine repliable */
+.tb-menu-groupe-bouton { display: flex; align-items: center; gap: 6px; width: 100%; padding: 2px 4px; border: 0; border-radius: var(--rayon); background: none; color: inherit; font: inherit; cursor: pointer; text-align: left; }
+.tb-menu-groupe-bouton:hover, .tb-menu-groupe-bouton:focus-visible { background: var(--accent-fond); }
+.tb-menu-compte { margin-left: auto; font-weight: 400; }

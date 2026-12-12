@@ -1,4 +1,4 @@
-// Carte (MapLibre GL JS 5.24.1 + fond OpenFreeMap Positron, comme grist-labomath-app).
+// Carte (MapLibre GL JS 5.24.1 + fond OpenFreeMap Positron).
 // Chargée à la demande par l'onglet (import dynamique) : la bibliothèque pèse ~800 ko.
 //
 // Réseau : seuls le style, les tuiles et les polices d'OpenFreeMap sont chargés (données

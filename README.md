@@ -16,10 +16,9 @@ Les mails ne sont jamais déplacés ni modifiés. Toutes les données restent da
 - **Agenda** : vos agendas Google (adresse iCal secrète ou publique), en lecture seule, par mois, semaine ou jour ; un rendez-vous se rattache à un dossier, qui le montre dans sa fiche.
 - **À classer** : les mails récents hors dossiers, avec des suggestions ; des règles peuvent classer d'office. Argos propose des règles d'après vos classements, les passe en automatique avec votre accord et met en pause celles qui se trompent.
 - **Depuis vos dossiers Thunderbird** : les mails déjà rangés dans vos dossiers Thunderbird rejoignent des dossiers d'Argos, en une fois, puis au fil de l'eau (un mail rangé, à la main ou par un filtre, suit son dossier).
-- **Page d'un domaine** : ses dossiers en tuiles (ce qui attend chacun), en tableau ou sur la carte, filtrés par état ou par origine (Grist / Argos).
+- **Page d'un domaine** : ses dossiers en tuiles (ce qui attend chacun), en tableau ou sur la carte, filtrés par état.
 - **Fiche de dossier**, en tuiles (un résumé par section) ou en liste : champs propres au domaine, notes en Markdown avec formules, interlocuteurs, pièces jointes et liens trouvés dans les mails.
 - **Rapport d'activité par Albert** (facultatif, désactivé par défaut) : l'IA de l'État rédige le point d'un dossier, à votre clic, après vous avoir montré le texte envoyé (sans adresses e-mail ; notes et texte des mails seulement si vous cochez) ; rapports gardés dans la fiche, datés ; domaines exclus (PPCR d'office).
-- **Import depuis LaboMath (Grist)** (facultatif, désactivé par défaut) : les laboratoires deviennent des dossiers, leurs personnes rejoignent l'annuaire, après un aperçu ; un nouvel import met à jour sans dupliquer. Lecture seule.
 - **Stockage et statistiques** : ce qu'Argos occupe, un peu de ménage, et vos chiffres (états, activité des 12 dernières semaines, classement, délais de réponse), calculés sur l'ordinateur.
 - Annuaire des établissements de l'académie d'Orléans-Tours, carte, recherche, plusieurs comptes, quatre apparences, une icône par domaine si vous le souhaitez.
 
@@ -35,7 +34,7 @@ Thunderbird 128 ou plus, sur Mac ou Windows.
 
 ## Vos données
 
-Tout reste dans Thunderbird. Seules connexions, en lecture seule : l'Annuaire de l'éducation (liste des établissements), le fond de carte OpenFreeMap, la vérification quotidienne des mises à jour sur GitHub et, si vous en ajoutez, vos agendas Google (calendar.google.com). Si vous activez l'import Grist, Argos lit votre document LaboMath sur grist.numerique.gouv.fr quand vous le demandez. Si vous activez l'assistant, « Rapport… » envoie à Albert (albert.api.etalab.gouv.fr), à votre clic, le texte que vous voyez dans l'aperçu. « Ouvrir le dossier des sauvegardes » demande à son premier clic l'autorisation « Téléchargements » (sans connexion). « Ajouter à Google Agenda » sur une tâche, ou « Signaler un problème » sur GitHub, ouvre la page dans votre navigateur, à votre clic. Détails : [Vos données](https://arnaud-lierville.github.io/argos-thunderbird/confidentialite.html).
+Tout reste dans Thunderbird. Seules connexions, en lecture seule : l'Annuaire de l'éducation (liste des établissements), le fond de carte OpenFreeMap, la vérification quotidienne des mises à jour sur GitHub et, si vous en ajoutez, vos agendas Google (calendar.google.com). Si vous activez l'assistant, « Rapport… » envoie à Albert (albert.api.etalab.gouv.fr), à votre clic, le texte que vous voyez dans l'aperçu. « Ouvrir le dossier des sauvegardes » demande à son premier clic l'autorisation « Téléchargements » (sans connexion). « Ajouter à Google Agenda » sur une tâche, ou « Signaler un problème » sur GitHub, ouvre la page dans votre navigateur, à votre clic. Détails : [Vos données](https://arnaud-lierville.github.io/argos-thunderbird/confidentialite.html).
 
 ## Un problème, une idée ?
 

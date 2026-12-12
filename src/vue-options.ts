@@ -7,7 +7,6 @@ import { installerOptionsAgendas } from "./vue-agenda";
 import { installerOptionsStockage } from "./vue-statistiques";
 import { installerOptionsRetours } from "./retours";
 import { installerOptionsAssistant } from "./vue-assistant";
-import { installerOptionsGrist } from "./vue-grist";
 import { installerOptionsDossiersTb } from "./vue-dossiers-thunderbird";
 import { toast } from "./toast";
 import { envoyer, type CompteArgos, type BilanImport, type InfosMiseAJour, type Reglages, type VerificationMiseAJour } from "./messages";
@@ -129,7 +128,6 @@ export function afficherOptions(zoneSommaire: HTMLElement, zoneContenu: HTMLElem
   installerOptionsAgendas(actions.agendasChanges);
   installerOptionsRetours((message) => toast({ message }));
   installerOptionsAssistant();
-  installerOptionsGrist();
   installerOptionsDossiersTb(actions.dossiersTb);
   installerOptionsStockage({ statistiques: actions.statistiques, confirmer: (m, t) => confirmer(m, { titre: t, ok: "Continuer" }) });
   document.getElementById("site-argos")?.addEventListener("click", () => {
@@ -647,7 +645,7 @@ async function repartirDeZero(): Promise<void> {
   const caseGarder = document.createElement("input");
   caseGarder.type = "checkbox";
   caseGarder.checked = true;
-  garder.append(caseGarder, " Garder les réglages de cet ordinateur (apparence, comptes, agendas, clés Albert et Grist, délais)");
+  garder.append(caseGarder, " Garder les réglages de cet ordinateur (apparence, comptes, agendas, clé Albert, délais)");
   const saisie = document.createElement("label");
   saisie.className = "saisie";
   const champ = document.createElement("input");
