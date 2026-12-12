@@ -9,14 +9,24 @@ Rubriques : **Ajouté**, **Modifié**, **Corrigé**, **Retiré**, **Données** (
 ## [Non publié]
 
 ### En bref
+- [archive] **Grist mis de côté** : l'import depuis LaboMath (Grist) est retiré pour l'instant ; vos dossiers restent.
 - [personnes] **Suggestions d'après les fiches** : un mail d'une personne inscrite dans un dossier (coordonnateur d'un labo…) propose ce dossier.
 - [liste] **Classer dans un grand domaine** : les domaines de plus de 10 dossiers tiennent sur une ligne dans la liste, à déplier ou à chercher.
 
 ### Ajouté
-- Suggestions de classement (« À classer », bandeau, fenêtre de rattachement, rendez-vous) : une personne inscrite dans un champ « Personne » ou « Liste de personnes » d'un dossier (par exemple les coordonnateurs d'un laboratoire importé de Grist) le fait proposer : sûr si elle écrit ou si vous lui écrivez, probable si elle est seulement en copie. Même sans aucune conversation encore rattachée. Comptée dans les statistiques des suggestions (Options → Règles) ; désactivable avec « Personne déjà dans le dossier ».
+- Suggestions de classement (« À classer », bandeau, fenêtre de rattachement, rendez-vous) : une personne inscrite dans un champ « Personne » ou « Liste de personnes » d'un dossier (par exemple les coordonnateurs d'un laboratoire) le fait proposer : sûr si elle écrit ou si vous lui écrivez, probable si elle est seulement en copie. Même sans aucune conversation encore rattachée. Comptée dans les statistiques des suggestions (Options → Règles) ; désactivable avec « Personne déjà dans le dossier ».
 
 ### Modifié
-- Fenêtre de rattachement (bandeau, clic droit) et « Classer… » : sans recherche, un domaine de plus de 10 dossiers tient sur une ligne (« Labomaths · 112 dossiers ▸ »), à déplier d'un clic ou d'Entrée, puis à replier de la même façon ; taper un nom cherche dans tous. Même chose dans le menu de destination de « Depuis vos dossiers Thunderbird » (le domaine de la destination choisie reste déplié). Dans un domaine, les dossiers créés dans Argos viennent avant ceux importés de Grist (marqués « Grist »).
+- Fenêtre de rattachement (bandeau, clic droit) et « Classer… » : sans recherche, un domaine de plus de 10 dossiers tient sur une ligne (« Labomaths · 112 dossiers ▸ »), à déplier d'un clic ou d'Entrée, puis à replier de la même façon ; taper un nom cherche dans tous. Même chose dans le menu de destination de « Depuis vos dossiers Thunderbird » (le domaine de la destination choisie reste déplié).
+
+### Retiré
+- **Import depuis Grist** (LaboMath), arrivé en 1.6.0-rc.1 : carte « Applications Grist » d'Options, bouton « Ouvrir l'application Grist » de la fiche, séparateur « Importés de Grist » de l'arbre, filtre par origine de la page du domaine. Mis de côté pour une version ultérieure. Les dossiers et les fiches de l'annuaire déjà importés restent, comme des dossiers et des fiches ordinaires.
+
+### Données
+- Le réglage de l'import Grist (clé d'API comprise) est effacé au démarrage. Les dossiers et fiches importés gardent leur origine (`source`), sans usage. Pas de conversion.
+
+### Confidentialité
+- Plus aucune connexion à grist.numerique.gouv.fr ; la permission facultative d'accès à grist.numerique.gouv.fr est retirée, et la clé d'API Grist effacée de cet ordinateur.
 
 ## [1.6.0-rc.1] — 2026-12-11 (manifest 1.5.99.1)
 

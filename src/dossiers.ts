@@ -43,7 +43,6 @@ import { afficherDossiersTb } from "./vue-dossiers-thunderbird";
 import { verifierModeBase } from "./mode-base-page";
 import { messageErreur } from "./retours";
 import { assistantPour, ouvrirRapport, remplirRapports } from "./vue-assistant";
-import { estAdresseGrist } from "./grist-commun";
 import { definirActionsTaches, listeTachesAujourdhui, remplirTachesFiche } from "./vue-taches";
 import { afficherVueAgenda, blocAgendaAujourdhui, definirActionsRendezVous, encartRendezVousSupprimes, remplirRendezVousFiche } from "./vue-agenda";
 import journalArgos from "../CHANGELOG.md?raw";
@@ -1130,7 +1129,7 @@ function noteDeSaisie(c: ChampPropre, saisie: SaisieChamp): HTMLElement | null {
       else note.textContent = v.includes("@") ? "Adresse hors annuaire" : "Non reconnu : choisissez dans la liste ou tapez une adresse";
     } else {
       const url = lienOuvrable(v);
-      if (url) bouton(estAdresseGrist(url) ? libelleOuvrirGrist() : "Ouvrir dans le navigateur", () => void envoyer({ type: "ouvrirDansNavigateur", url }).catch(erreur));
+      if (url) bouton("Ouvrir dans le navigateur", () => void envoyer({ type: "ouvrirDansNavigateur", url }).catch(erreur));
       else note.textContent = "Adresse web invalide (https://…)";
     }
   };
@@ -1214,18 +1213,6 @@ function barreFiltreEtat(): HTMLElement {
     groupe.append(b);
   }
   return groupe;
-}
-
-/** Où s'ouvre Grist (réglage d'Options → Applications Grist), lu au chargement de l'onglet. */
-let ouvrirGristDans: "thunderbird" | "navigateur" = "thunderbird";
-
-// Réglage changé dans Options (vue-grist.ts) : les prochaines fiches prennent le bon libellé.
-document.addEventListener("argos-grist-ouverture", (e) => {
-  ouvrirGristDans = (e as CustomEvent<"thunderbird" | "navigateur">).detail;
-});
-
-function libelleOuvrirGrist(): string {
-  return ouvrirGristDans === "thunderbird" ? "Ouvrir l'application Grist dans un onglet" : "Ouvrir l'application Grist dans le navigateur";
 }
 
 /** Domaines repliés ou dépliés à la main dans l'arbre (id → replié) ; sans choix : replié au-delà du seuil. */
@@ -1324,9 +1311,7 @@ function afficherArbre(): void {
           if (filtre === "ouverts" && d.etat === "clos") return false;
         }
         return true;
-      })
-      // Dossiers créés dans Argos d'abord, puis ceux importés de Grist (séparés par un trait).
-      .sort((a, b) => Number(!!a.source) - Number(!!b.source));
+      });
     // Domaine replié : choix retenu, sinon replié au-delà de SEUIL_REPLI dossiers ; une recherche déplie tout.
     const choixRepli = domainesReplies()[dom.id];
     const replie = !t && (choixRepli ?? visibles.length > SEUIL_REPLI);
@@ -1348,17 +1333,8 @@ function afficherArbre(): void {
     ligne.append(fleche, titre, plus);
     items.push(ligne);
 
-    let argosVus = false;
-    let separe = false;
     for (const d of visibles) {
       if (replie && selection !== d.id) continue; // replié : seul le dossier ouvert reste visible
-      if (!d.source) argosVus = true;
-      else if (argosVus && !separe) {
-        separe = true;
-        const sep = el("div", "separateur-arbre", "Importés de Grist");
-        sep.setAttribute("role", "separator");
-        items.push(sep);
-      }
       // La classe « actif » désigne le nœud sélectionné : pas l'état « actif » du dossier.
       const cls = ["noeud", "dossier", d.etat === "actif" ? "" : d.etat, selection === d.id ? "actif" : ""].filter(Boolean).join(" ");
       const b = el("button", cls);
@@ -1634,17 +1610,13 @@ function afficherDomaine(domaineId: string, resume: ResumeDossier[], aAttribuer:
       }
     }
   }
-  // Dossiers : Tuiles (par défaut) | Tableau | Carte, filtrés par état et par origine (Grist / Argos).
+  // Dossiers : Tuiles (par défaut) | Tableau | Carte, filtrés par état.
   const zoneDossiers = el("div", "dossiers-domaine");
-  const avecGrist = lignesTriees.some((r) => r.dossier.source);
   const dessinerDossiers = () => {
     let vue = localStorage.getItem(CLE_VUE_DOMAINE) ?? "tuiles";
     if (vue === "carte" && !pointsDossiers.length) vue = "tuiles";
     const etat = localStorage.getItem(CLE_ETAT_DOMAINE) ?? "tous";
-    const origine = avecGrist ? (localStorage.getItem(CLE_ORIGINE_DOMAINE) ?? "tous") : "tous";
-    const garder = (r: ResumeDossier) =>
-      (etat === "tous" || (etat === "actifs" ? r.dossier.etat === "actif" : r.dossier.etat !== "clos")) &&
-      (origine === "tous" || (origine === "grist") === !!r.dossier.source);
+    const garder = (r: ResumeDossier) => etat === "tous" || (etat === "actifs" ? r.dossier.etat === "actif" : r.dossier.etat !== "clos");
     const lignes = lignesTriees.filter(garder);
 
     const segments = (cle: string, actuel: string, choix: [string, string, NomIcone?][], aide: string) => {
@@ -1667,7 +1639,6 @@ function afficherDomaine(domaineId: string, resume: ResumeDossier[], aAttribuer:
     const barre = el("div", "barre-dossiers");
     barre.append(
       segments(CLE_ETAT_DOMAINE, etat, [["actifs", "Actifs"], ["ouverts", "+ en veille"], ["tous", "Tous"]], "Dossiers affichés selon leur état"),
-      ...(avecGrist ? [segments(CLE_ORIGINE_DOMAINE, origine, [["tous", "Toutes origines"], ["grist", "Grist"], ["argos", "Argos"]], "Origine des dossiers")] : []),
       segments(
         CLE_VUE_DOMAINE,
         vue,
@@ -1711,7 +1682,6 @@ function afficherDomaine(domaineId: string, resume: ResumeDossier[], aAttribuer:
 /** Page du domaine : affichage des dossiers (tuiles, tableau, carte) et filtres, gardés pour tous les domaines. */
 const CLE_VUE_DOMAINE = "argos.vueDomaine";
 const CLE_ETAT_DOMAINE = "argos.etatDomaine";
-const CLE_ORIGINE_DOMAINE = "argos.origineDomaine";
 
 /** Tableau des dossiers d'un domaine (affichage « Tableau »). */
 function tableauDossiers(lignes: ResumeDossier[]): HTMLElement {
@@ -1766,7 +1736,7 @@ function valeurCourte(c: ChampPropre, v: string): string {
 
 /**
  * Tuile d'un dossier (page du domaine) : nom et état, établissement, deux champs remplis choisis
- * d'office (ordre du domaine, hors échéances), ce qui attend, marque « Grist » si importé.
+ * d'office (ordre du domaine, hors échéances), ce qui attend.
  */
 function tuileDossier(r: ResumeDossier, dom: Domaine): HTMLElement {
   const d = r.dossier;
@@ -1779,11 +1749,6 @@ function tuileDossier(r: ResumeDossier, dom: Domaine): HTMLElement {
   tete.append(el("span", "tuile-nom", d.nom));
   const etat = ETATS_DOSSIER.find((e) => e.id === d.etat)?.label ?? d.etat;
   tete.append(el("span", `pastille-etat ${d.etat}`, etat));
-  if (d.source) {
-    const g = el("span", "marque-grist", "Grist");
-    g.title = `Importé de Grist (table ${d.source.table}, ligne ${d.source.ligne}) : un nouvel import le met à jour`;
-    tete.append(g);
-  }
   b.append(tete);
 
   const champEtab = visibles.find((c) => c.type === "etablissement" && d.valeurs[c.id]);
@@ -1914,15 +1879,6 @@ function afficherFiche(d: Dossier, convs: LigneConversation[]): void {
       dessinerRapports();
     });
   rapport.addEventListener("click", nouveauRapport);
-  // Dossier importé de Grist : « Ouvrir l'application Grist… » (adresse du document, gardée dans un champ lien).
-  const adresseGrist = d.source
-    ? dom?.champs.filter((c) => c.type === "lien").map((c) => d.valeurs[c.id] ?? "").find(estAdresseGrist)
-    : undefined;
-  const ouvrirGrist = el("button", "secondaire petit", libelleOuvrirGrist());
-  ouvrirGrist.prepend(icone("tableur", 14));
-  ouvrirGrist.title = "Ouvre le document Grist d'où vient ce dossier";
-  ouvrirGrist.hidden = !adresseGrist;
-  if (adresseGrist) ouvrirGrist.addEventListener("click", () => void envoyer({ type: "ouvrirDansNavigateur", url: adresseGrist }).catch(erreur));
   // Grille des tuiles (affichage « tuiles ») : créée plus bas, mise à jour quand une section change.
   let grille: { element: HTMLElement; maj: () => void } | null = null;
   // Section « Rapports » : visible s'il y en a, ou si l'assistant sert pour ce domaine.
@@ -1957,7 +1913,7 @@ function afficherFiche(d: Dossier, convs: LigneConversation[]): void {
     assistantDispo = ok;
     dessinerRapports();
   });
-  ligneTitre.append(titreRenommable(d), etats, ouvrirGrist, rapport, supprimer, el("span", "statut", ""));
+  ligneTitre.append(titreRenommable(d), etats, rapport, supprimer, el("span", "statut", ""));
   (ligneTitre.lastChild as HTMLElement).id = "statut";
   (ligneTitre.lastChild as HTMLElement).setAttribute("aria-live", "polite");
   entete.append(sur, ligneTitre);
@@ -3492,7 +3448,6 @@ async function charger(): Promise<void> {
   definirEtablissements(liste);
   majListePersonnes();
   agendas = (await envoyer<AgendaAffiche[] | null>({ type: "listerAgendas" }).catch(() => null)) ?? [];
-  ouvrirGristDans = (await envoyer<{ ouvrirDans?: "thunderbird" | "navigateur" }>({ type: "etatGrist" }).catch(() => null))?.ouvrirDans ?? "thunderbird";
   // Installation neuve (aucun domaine) : l'accueil à la place de la vue Aujourd'hui.
   if (!donnees.domaines.length && selection === "aujourdhui") selection = ACCUEIL;
   afficherArbre();
@@ -4839,7 +4794,7 @@ const depliesClasser = new Set<string>();
 
 /**
  * Choix de la fenêtre « Classer… » : avec une recherche, les dossiers qui correspondent (par nom) ;
- * sans recherche, par domaine (dossiers d'Argos, puis importés de Grist), un grand domaine replié
+ * sans recherche, par domaine, un grand domaine replié
  * sur une ligne (`replie` : nombre de dossiers). « À attribuer plus tard » en dernier.
  */
 function choixClasser(t: string): { id: string; nom: string; domaine: Domaine; replie?: number; ouvert?: boolean }[] {
@@ -4847,11 +4802,11 @@ function choixClasser(t: string): { id: string; nom: string; domaine: Domaine; r
   const general: { id: string; nom: string; domaine: Domaine }[] = [];
   const garde = (x: { nom: string; domaine: Domaine }) => !t || sansAccents(`${x.domaine.nom} ${x.nom}`).includes(sansAccents(t));
   for (const domaine of donnees.domaines) {
-    const ici: { id: string; nom: string; domaine: Domaine; grist: boolean }[] = [];
+    const ici: { id: string; nom: string; domaine: Domaine }[] = [];
     for (const d of donnees.dossiers.filter((x) => x.domaineId === domaine.id && x.etat !== "clos")) {
       if (d.etat === ARCHIVE) continue;
       if (d.id === domaine.dossierGeneralId) general.push({ id: d.id, nom: `${domaine.nom} (à attribuer plus tard)`, domaine });
-      else ici.push({ id: d.id, nom: d.nom, domaine, grist: !!d.source });
+      else ici.push({ id: d.id, nom: d.nom, domaine });
     }
     const gardes = ici.filter(garde);
     if (!t && gardes.length > SEUIL_REPLI) {
@@ -4860,8 +4815,8 @@ function choixClasser(t: string): { id: string; nom: string; domaine: Domaine; r
       res.push({ id: domaine.id, nom: domaine.nom, domaine, replie: gardes.length, ouvert });
       if (!ouvert) continue;
     }
-    gardes.sort((a, b) => (t ? 0 : Number(a.grist) - Number(b.grist)) || a.nom.localeCompare(b.nom, "fr"));
-    res.push(...gardes.map(({ grist: _, ...x }) => x));
+    gardes.sort((a, b) => a.nom.localeCompare(b.nom, "fr"));
+    res.push(...gardes);
   }
   if (t) res.sort((a, b) => a.nom.localeCompare(b.nom, "fr"));
   return [...res, ...general.filter(garde)];

@@ -125,13 +125,12 @@ function calculerChoix(): void {
     }
   }
   const groupeTous = choix.length ? "Tous les dossiers" : undefined;
-  // Par domaine ; dans un domaine, les dossiers d'Argos puis ceux importés de Grist. Sans recherche,
-  // un domaine de plus de SEUIL_REPLI dossiers tient sur une ligne (Entrée ou clic le déplie).
+  // Par domaine, par nom. Sans recherche, un domaine de plus de SEUIL_REPLI dossiers tient sur une ligne (Entrée ou clic le déplie).
   for (const domaine of donnees.domaines) {
     const ici = donnees.dossiers
       .filter((d) => d.domaineId === domaine.id && d.etat !== "clos" && d.etat !== "archive" && !generaux.has(d.id) && !dejaListes.has(d.id))
       .filter((d) => !t || normaliser(`${domaine.nom} ${d.nom}`).includes(t))
-      .sort((a, b) => Number(!!a.source) - Number(!!b.source) || a.nom.localeCompare(b.nom, "fr"));
+      .sort((a, b) => a.nom.localeCompare(b.nom, "fr"));
     if (!t && ici.length > SEUIL_REPLI) {
       // Grand domaine : une ligne qui le déplie ou le replie (Entrée ou clic).
       const ouvert = deplies.has(domaine.id);
@@ -157,7 +156,7 @@ function calculerChoix(): void {
         groupe: groupeTous,
         dossierId: d.id,
         libelle: d.nom,
-        sousLibelle: d.source ? `${domaine.nom} · Grist` : domaine.nom,
+        sousLibelle: domaine.nom,
         marque: domaine,
         action: () => rattacher(d.id),
       });
