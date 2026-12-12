@@ -1192,15 +1192,6 @@ function majListeEtablissements(): void {
 // Arbre et contenu
 // ---------------------------------------------------------------------------
 
-/** Aujourd'hui : OM à demander, frais à saisir (rempli après coup ; rien s'il n'y a rien à faire). */
-function zoneDeplacementsAujourdhui(): HTMLElement {
-  const zone = el("div");
-  void encartDeplacements().then((e) => {
-    if (e) zone.replaceChildren(el("h2", "", "Déplacements"), e);
-  }, erreur);
-  return zone;
-}
-
 /** Domaines dépliés dans l'arbre (repliés par défaut). */
 const CLE_DEPLIES = "argos.domainesDeplies";
 /** Dossiers montrés sous un domaine déplié, au plus (ensuite : « Tous les N dossiers → »). */
@@ -1572,29 +1563,7 @@ async function dessinerContenu(): Promise<void> {
       !filtreCompte() || !l.conversation.comptes?.length || l.conversation.comptes.includes(filtreCompte());
     const aTraiter = vue.aTraiter.filter(duCompte);
     const relances = vue.relances.filter(duCompte);
-    contenu.replaceChildren(
-      el("h1", "titre-manuscrit", "Aujourd'hui"),
-      ...(vue.rappelSauvegarde ? [rappelSauvegarde(vue.rappelSauvegarde.derniere)] : []),
-      infoAClasser(),
-      ...vue.reglesEnPause.map(encartPause),
-      ...(vue.rendezVousSupprimes?.length ? [encartRendezVousSupprimes(vue.rendezVousSupprimes, () => void afficherContenu().catch(erreur))] : []),
-      ...(vue.classeesParRegle.length ? [encartRegles(vue.classeesParRegle)] : []),
-      ...barreComptes(() => void afficherContenu().catch(erreur)),
-      ...(agendas.some((a) => !a.masque) ? [blocAgendaAujourdhui(() => choisir(AGENDA), () => void afficherContenu().catch(erreur))] : []),
-      ...(vue.taches?.length
-        ? [
-            el("h2", "", `Tâches — aujourd'hui ou en retard (${vue.taches.length})`),
-            listeTachesAujourdhui(vue.taches, () => void relireDomaines().then(afficherContenu).catch(erreur)),
-          ]
-        : []),
-      ...(avecDeplacements() ? [zoneDeplacementsAujourdhui()] : []),
-      el("h2", "", `À traiter (${aTraiter.length})`),
-      listeConversations(aTraiter, { dossier: true, vide: filtreCompte() ? "Rien à traiter sur ce compte." : "Rien à traiter." }),
-      el("h2", "", `Échéances — dans les ${vue.delaiEcheanceJours} jours ou dépassées (${vue.echeances.length})`),
-      listeEcheances(vue.echeances),
-      el("h2", "", `Relances — en attente depuis plus de ${vue.delaiJours} jours (${relances.length})`),
-      listeConversations(relances, { dossier: true, relance: true, vide: "Aucune relance." }),
-    );
+    afficherAujourdhui(vue, aTraiter, relances);
     return;
   }
   if (selection === DEPLACEMENTS) {
@@ -1767,15 +1736,239 @@ function afficherDomaine(domaineId: string, resume: ResumeDossier[], aAttribuer:
     ...(resume.length || aAttribuer.length ? [] : [pourCommencer()]),
     el("h2", "", "Description"),
     zoneDescription,
-    el("h2", "", `À attribuer à un dossier (${aAttribuer.length})`),
-    listeConversations(aAttribuer, {
-      dossier: false,
-      vide: "Aucune conversation en attente d'attribution.",
-    }),
+    blocAAttribuer(aAttribuer),
     titreAvecAction(`Dossiers (${lignesTriees.length})`, "+ Nouveau dossier", () => ouvrirNouveau({ domaineId: dom.id, nom: "" })),
     zoneDossiers,
     ...(dom.deplacements || resume.some((r) => r.dossier.deplacements?.length) ? [el("h2", "", "Déplacements"), syntheseDeplacements({ domaineId: dom.id })] : []),
     ...(archives.length ? [blocArchives(archives.map((r) => r.dossier))] : []),
+  );
+}
+
+/**
+ * Section repliable (titre h2 + contenu rempli à la première ouverture), repliée par défaut ;
+ * ouverte ou repliée : retenu dans `localStorage` sous `cle` ("1" / "0").
+ */
+function blocRepliable(cle: string, titre: string, remplir: () => HTMLElement, classe = ""): HTMLElement {
+  const details = el("details", `section-fiche ${classe}`.trim());
+  const resume = el("summary");
+  resume.append(el("h2", "", titre));
+  const corps = el("div", "section-corps");
+  details.append(resume, corps);
+  let rempli = false;
+  const ouvrir = () => {
+    if (rempli) return;
+    rempli = true;
+    corps.append(remplir());
+    poserCroquis(corps);
+  };
+  details.open = localStorage.getItem(cle) === "1";
+  if (details.open) ouvrir();
+  details.addEventListener("toggle", () => {
+    if (details.open) ouvrir();
+    localStorage.setItem(cle, details.open ? "1" : "0");
+  });
+  return details;
+}
+
+/** « À attribuer » de la page du domaine : repliable, replié par défaut (retenu pour tous les domaines). */
+function blocAAttribuer(aAttribuer: LigneConversation[]): HTMLElement {
+  return blocRepliable("argos.aAttribuerOuvert", `À attribuer à un dossier (${aAttribuer.length})`, () =>
+    listeConversations(aAttribuer, { dossier: false, vide: "Aucune conversation en attente d'attribution." }),
+  "section-a-attribuer");
+}
+
+// ---------------------------------------------------------------------------
+// Aujourd'hui : chiffres, puis sections en tuiles (défaut) ou en liste
+// ---------------------------------------------------------------------------
+
+const CLE_AFFICHAGE_AUJOURDHUI = "argos.aujourdhuiAffichage";
+const CLE_TUILE_AUJOURDHUI = "argos.aujourdhuiTuile";
+const CLE_SECTIONS_AUJOURDHUI = "argos.aujourdhuiSections";
+/** En liste : sections repliées par défaut. */
+const REPLIEES_AUJOURDHUI = new Set(["aTraiter", "deplacements"]);
+
+function lireSectionsAujourdhui(): Record<string, boolean> {
+  try {
+    const v = JSON.parse(localStorage.getItem(CLE_SECTIONS_AUJOURDHUI) ?? "{}");
+    return v && typeof v === "object" ? v : {};
+  } catch {
+    return {};
+  }
+}
+
+function afficherAujourdhui(vue: VueAujourdhui, aTraiter: LigneConversation[], relances: LigneConversation[]): void {
+  const redessiner = () => void afficherContenu().catch(erreur);
+  const tuiles = localStorage.getItem(CLE_AFFICHAGE_AUJOURDHUI) !== "liste";
+  // Première fois en tuiles : « À traiter » ouvert.
+  if (tuiles && localStorage.getItem(CLE_TUILE_AUJOURDHUI) === null) localStorage.setItem(CLE_TUILE_AUJOURDHUI, "aTraiter");
+  const ouvertes = lireSectionsAujourdhui();
+  const section = (cle: string, titre: string, contenu: HTMLElement): HTMLDetailsElement => {
+    const details = el("details", "section-fiche section-aujourdhui");
+    details.dataset.section = cle;
+    const resume = el("summary");
+    resume.append(el("h2", "", titre));
+    const corps = el("div", "section-corps");
+    corps.append(contenu);
+    details.append(resume, corps);
+    details.open = tuiles ? localStorage.getItem(CLE_TUILE_AUJOURDHUI) === cle : (ouvertes[cle] ?? !REPLIEES_AUJOURDHUI.has(cle));
+    details.addEventListener("toggle", () => {
+      if (details.open) poserCroquis(corps);
+      if (tuiles) {
+        if (!details.open && localStorage.getItem(CLE_TUILE_AUJOURDHUI) === cle) {
+          localStorage.setItem(CLE_TUILE_AUJOURDHUI, "");
+          details.dispatchEvent(new Event("argos-tuile", { bubbles: true }));
+        }
+        return;
+      }
+      localStorage.setItem(CLE_SECTIONS_AUJOURDHUI, JSON.stringify({ ...lireSectionsAujourdhui(), [cle]: details.open }));
+    });
+    return details;
+  };
+
+  const sections: HTMLDetailsElement[] = [];
+  const defs: TuileFiche[] = [];
+  const pluriel = (n: number, mot: string) => `${n} ${mot}${n > 1 ? "s" : ""}`;
+
+  // Agenda (agendas Google affichés) : aujourd'hui et demain.
+  if (agendas.some((a) => !a.masque)) {
+    const bloc = blocAgendaAujourdhui(() => choisir(AGENDA), redessiner);
+    bloc.classList.add("dans-section");
+    const voir = el("button", "lien", "Voir l'agenda");
+    voir.type = "button";
+    voir.addEventListener("click", () => choisir(AGENDA));
+    const corps = el("div");
+    corps.append(bloc, voir);
+    sections.push(section("agenda", "Agenda — aujourd'hui et demain", corps));
+    const compter = (jour: number) => bloc.querySelectorAll(`.agenda-jour:nth-of-type(${jour + 1}) ul.evenements > li`).length;
+    defs.push({
+      cle: "agenda", titre: "Agenda", icone: "calendrier",
+      resume: () => (bloc.querySelector(".agenda-jours") ? `${compter(0)} aujourd'hui · ${compter(1)} demain` : "Lecture des agendas…"),
+      vide: () => !!bloc.querySelector(".agenda-jours") && !bloc.querySelector("ul.evenements > li"),
+    });
+    new MutationObserver(() => grille?.maj()).observe(bloc, { childList: true });
+  }
+
+  // Tâches du jour ou en retard.
+  const taches = vue.taches ?? [];
+  const enRetard = taches.filter((t) => (t.tache.echeance ?? "") < aujourdhuiAAAAMMJJ()).length;
+  sections.push(section("taches", `Tâches — aujourd'hui ou en retard (${taches.length})`,
+    taches.length ? listeTachesAujourdhui(taches, () => void relireDomaines().then(afficherContenu).catch(erreur)) : el("p", "vide", "Aucune tâche pour aujourd'hui.")));
+  defs.push({
+    cle: "taches", titre: "Tâches", icone: "coche",
+    resume: () => (taches.length ? `${taches.length}${enRetard ? ` · dont ${enRetard} en retard` : " aujourd'hui"}` : "Rien pour aujourd'hui"),
+    alerte: () => enRetard > 0,
+    vide: () => !taches.length,
+  });
+
+  // Déplacements : OM à demander, frais à saisir (lus après coup).
+  if (avecDeplacements()) {
+    const corps = el("div");
+    corps.append(el("p", "vide", "Lecture des déplacements…"));
+    let om = 0, frais = 0, lu = false;
+    const sec = section("deplacements", "Déplacements", corps);
+    sections.push(sec);
+    defs.push({
+      cle: "deplacements", titre: "Déplacements", icone: "voiture",
+      resume: () => (!lu ? "Lecture…" : om || frais ? [om ? `${pluriel(om, "OM")} à demander` : "", frais ? `${frais} frais à saisir` : ""].filter(Boolean).join(" · ") : "Rien à faire"),
+      alerte: () => om + frais > 0,
+      vide: () => lu && !om && !frais,
+    });
+    void encartDeplacements().then((e) => {
+      lu = true;
+      if (e) {
+        om = e.querySelectorAll(".groupe-om li").length;
+        frais = e.querySelectorAll(".groupe-frais li").length;
+        corps.replaceChildren(e);
+      } else corps.replaceChildren(el("p", "vide", "Aucun ordre de mission à demander ni frais à saisir."));
+      sec.querySelector("summary h2")!.textContent = `Déplacements (${om + frais})`;
+      grille?.maj();
+    }, erreur);
+  }
+
+  // À traiter, échéances, relances.
+  const plusAncien = aTraiter.reduce((m, l) => (l.etatDepuis < m ? l.etatDepuis : m), "9999");
+  const joursDepuis = (iso: string) => Math.max(0, Math.floor((Date.now() - new Date(iso).getTime()) / 864e5));
+  sections.push(section("aTraiter", `À traiter (${aTraiter.length})`,
+    listeConversations(aTraiter, { dossier: true, vide: filtreCompte() ? "Rien à traiter sur ce compte." : "Rien à traiter." })));
+  defs.push({
+    cle: "aTraiter", titre: "À traiter", icone: "boite",
+    resume: () => (aTraiter.length ? `${aTraiter.length} · la plus ancienne depuis ${pluriel(joursDepuis(plusAncien), "jour")}` : "Rien à traiter"),
+    alerte: () => aTraiter.length > 0,
+    vide: () => !aTraiter.length,
+  });
+  const depassees = vue.echeances.filter((e) => e.jours < 0).length;
+  const prochaine = vue.echeances.find((e) => e.jours >= 0);
+  sections.push(section("echeances", `Échéances — dans les ${vue.delaiEcheanceJours} jours ou dépassées (${vue.echeances.length})`, listeEcheances(vue.echeances)));
+  defs.push({
+    cle: "echeances", titre: "Échéances", icone: "horloge",
+    resume: () => (vue.echeances.length ? [depassees ? `${pluriel(depassees, "dépassée")}` : "", prochaine ? `prochaine ${jourCourt(prochaine.date)}` : ""].filter(Boolean).join(" · ") : `Aucune dans les ${vue.delaiEcheanceJours} jours`),
+    alerte: () => depassees > 0,
+    vide: () => !vue.echeances.length,
+  });
+  const plusVieille = relances.reduce((m, l) => (l.etatDepuis < m ? l.etatDepuis : m), "9999");
+  sections.push(section("relances", `Relances — en attente depuis plus de ${vue.delaiJours} jours (${relances.length})`,
+    listeConversations(relances, { dossier: true, relance: true, vide: "Aucune relance." })));
+  defs.push({
+    cle: "relances", titre: "Relances", icone: "bulle",
+    resume: () => (relances.length ? `${relances.length} · jusqu'à ${pluriel(joursDepuis(plusVieille), "jour")} sans réponse` : "Aucune relance"),
+    alerte: () => relances.length > 0,
+    vide: () => !relances.length,
+  });
+
+  const grille: ReturnType<typeof grilleTuiles> | null = tuiles ? grilleTuiles(sections, defs, CLE_TUILE_AUJOURDHUI, "Sections d'Aujourd'hui") : null;
+  const ouvrirSection = (cle: string) => {
+    if (grille) return grille.choisir(cle);
+    const d = sections.find((x) => x.dataset.section === cle);
+    if (!d) return;
+    d.open = true;
+    d.scrollIntoView({ block: "nearest", behavior: "smooth" });
+  };
+
+  // Deux lignes de chiffres : maintenant, et la semaine en cours.
+  const chiffre = (n: number, libelle: string, action?: () => void) => {
+    const c = el(action ? "button" : "span", action ? "chiffre lien" : "chiffre");
+    if (c instanceof HTMLButtonElement) {
+      c.type = "button";
+      c.addEventListener("click", action!);
+    }
+    c.append(el("strong", "", String(n)), document.createTextNode(` ${libelle}`));
+    return c;
+  };
+  const ligne = (titre: string, items: HTMLElement[]) => {
+    const p = el("p", "chiffres-aujourdhui");
+    p.append(el("span", "titre-chiffres", titre));
+    items.forEach((x, i) => p.append(...(i ? [document.createTextNode(" · ")] : []), x));
+    return p;
+  };
+  const sem = vue.chiffres.semaine;
+  const maintenant = ligne("Maintenant", [
+    chiffre(nombreAClasser(), "à classer", () => choisir(A_CLASSER)),
+    chiffre(aTraiter.length, "à traiter", () => ouvrirSection("aTraiter")),
+    chiffre(vue.chiffres.enAttente, "en attente"),
+    chiffre(relances.length, relances.length > 1 ? "relances" : "relance", () => ouvrirSection("relances")),
+    chiffre(taches.length, taches.length > 1 ? "tâches" : "tâche", () => ouvrirSection("taches")),
+  ]);
+  const semaine = ligne("Cette semaine", [
+    chiffre(sem.classees, sem.classees > 1 ? "classées" : "classée", () => choisir(STATISTIQUES)),
+    chiffre(sem.faites, sem.faites > 1 ? "passées à Fait" : "passée à Fait", () => choisir(STATISTIQUES)),
+    chiffre(sem.tachesFaites, sem.tachesFaites > 1 ? "tâches faites" : "tâche faite", () => choisir(STATISTIQUES)),
+    ...(avecDeplacements() ? [chiffre(sem.deplacements, `${sem.deplacements > 1 ? "déplacements" : "déplacement"}, ${sem.km} km`, () => choisir(DEPLACEMENTS))] : []),
+  ]);
+
+  const entete = el("div", "entete-aujourdhui");
+  entete.append(el("h1", "titre-manuscrit", "Aujourd'hui"), basculeAffichageFiche(redessiner, CLE_AFFICHAGE_AUJOURDHUI, "Affichage d'Aujourd'hui"));
+  contenu.replaceChildren(
+    entete,
+    maintenant,
+    semaine,
+    ...(vue.rappelSauvegarde ? [rappelSauvegarde(vue.rappelSauvegarde.derniere)] : []),
+    infoAClasser(),
+    ...vue.reglesEnPause.map(encartPause),
+    ...(vue.rendezVousSupprimes?.length ? [encartRendezVousSupprimes(vue.rendezVousSupprimes, redessiner)] : []),
+    ...(vue.classeesParRegle.length ? [encartRegles(vue.classeesParRegle)] : []),
+    ...barreComptes(redessiner),
+    ...(grille ? [grille.element] : []),
+    ...sections,
   );
 }
 
@@ -2570,6 +2763,8 @@ interface TuileFiche {
   resume: () => string;
   /** Quelque chose attend (à traiter, en retard) : tuile marquée. */
   alerte?: () => boolean;
+  /** Rien dedans : tuile grisée (gardée à sa place). */
+  vide?: () => boolean;
 }
 
 /**
@@ -2577,10 +2772,15 @@ interface TuileFiche {
  * (`sectionRepliable`) : seule la choisie est montrée, ouverte, sous la grille. `maj` recalcule
  * les résumés et suit les sections cachées (ex. Rapports sans assistant).
  */
-function grilleTuiles(sections: HTMLElement[], tuiles: TuileFiche[]): { element: HTMLElement; maj: () => void } {
+function grilleTuiles(
+  sections: HTMLElement[],
+  tuiles: TuileFiche[],
+  cleTuile = CLE_TUILE_FICHE,
+  libelle = "Sections du dossier",
+): { element: HTMLElement; maj: () => void; choisir: (cle: string | null) => void } {
   const grille = el("div", "tuiles-fiche");
   grille.setAttribute("role", "group");
-  grille.setAttribute("aria-label", "Sections du dossier");
+  grille.setAttribute("aria-label", libelle);
   const parCle = new Map(sections.map((x) => [x.dataset.section ?? "", x as HTMLDetailsElement]));
   const boutons = new Map<string, { b: HTMLButtonElement; resume: HTMLElement; t: TuileFiche }>();
   for (const t of tuiles) {
@@ -2591,13 +2791,13 @@ function grilleTuiles(sections: HTMLElement[], tuiles: TuileFiche[]): { element:
     tete.append(icone(t.icone, 16), el("span", "", t.titre));
     const resume = el("span", "tuile-resume");
     b.append(tete, resume);
-    b.addEventListener("click", () => choisirTuile(localStorage.getItem(CLE_TUILE_FICHE) === t.cle ? null : t.cle));
+    b.addEventListener("click", () => choisirTuile(localStorage.getItem(cleTuile) === t.cle ? null : t.cle));
     boutons.set(t.cle, { b, resume, t });
     grille.append(b);
   }
   const choisirTuile = (cle: string | null) => {
-    if (cle) localStorage.setItem(CLE_TUILE_FICHE, cle);
-    else localStorage.removeItem(CLE_TUILE_FICHE);
+    // "" : aucune section choisie (absent : celle par défaut, s'il y en a une).
+    localStorage.setItem(cleTuile, cle ?? "");
     for (const [c, sec] of parCle) {
       const choisie = c === cle;
       sec.classList.toggle("hors-tuile", !choisie);
@@ -2607,40 +2807,41 @@ function grilleTuiles(sections: HTMLElement[], tuiles: TuileFiche[]): { element:
     if (cle) parCle.get(cle)?.scrollIntoView({ block: "nearest", behavior: "smooth" });
   };
   const maj = () => {
-    const choisie = localStorage.getItem(CLE_TUILE_FICHE);
+    const choisie = localStorage.getItem(cleTuile);
     for (const [c, { b, resume, t }] of boutons) {
       b.hidden = !!parCle.get(c)?.hidden;
       b.classList.toggle("choisie", c === choisie);
       b.setAttribute("aria-pressed", String(c === choisie));
       b.classList.toggle("alerte", !!t.alerte?.());
+      b.classList.toggle("vide", !!t.vide?.());
       resume.textContent = t.resume();
     }
   };
   // Une section repliée par son titre (ou cachée) libère sa tuile.
   for (const sec of parCle.values()) {
-    sec.classList.toggle("hors-tuile", localStorage.getItem(CLE_TUILE_FICHE) !== sec.dataset.section);
+    sec.classList.toggle("hors-tuile", localStorage.getItem(cleTuile) !== sec.dataset.section);
     sec.addEventListener("argos-tuile", () => {
       sec.classList.add("hors-tuile");
       maj();
     });
   }
   maj();
-  return { element: grille, maj };
+  return { element: grille, maj, choisir: choisirTuile };
 }
 
 /** Bascule Tuiles / Liste de la fiche (le choix vaut pour toutes les fiches). */
-function basculeAffichageFiche(redessiner: () => void): HTMLElement {
+function basculeAffichageFiche(redessiner: () => void, cle = CLE_AFFICHAGE_FICHE, libelle = "Affichage de la fiche"): HTMLElement {
   const bascule = el("div", "segments affichage-fiche");
   bascule.setAttribute("role", "group");
-  bascule.setAttribute("aria-label", "Affichage de la fiche");
-  const actuel = ficheEnTuiles() ? "tuiles" : "liste";
+  bascule.setAttribute("aria-label", libelle);
+  const actuel = localStorage.getItem(cle) !== "liste" ? "tuiles" : "liste";
   for (const [id, libelle, ic] of [["tuiles", "Tuiles", "tuiles"], ["liste", "Liste", "liste"]] as const) {
     const b = avecIcone(el("button", id === actuel ? "segment actif" : "segment", libelle), ic, 14);
     b.type = "button";
     b.setAttribute("aria-pressed", String(id === actuel));
     b.addEventListener("click", () => {
       if (id === actuel) return;
-      localStorage.setItem(CLE_AFFICHAGE_FICHE, id);
+      localStorage.setItem(cle, id);
       redessiner();
     });
     bascule.append(b);

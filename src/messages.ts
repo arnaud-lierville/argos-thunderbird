@@ -489,6 +489,11 @@ export interface VueAujourdhui {
   rendezVousSupprimes: RendezVousSupprime[];
   /** Tâches à faire dont l'échéance est aujourd'hui ou passée. */
   taches: TacheAffichee[];
+  /** Lignes de chiffres d'Aujourd'hui : conversations en attente (dossiers ouverts), semaine en cours (depuis lundi). */
+  chiffres: {
+    enAttente: number;
+    semaine: { classees: number; faites: number; tachesFaites: number; deplacements: number; km: number };
+  };
 }
 
 /** Une tâche avec son dossier (Aujourd'hui, calendrier, export). */

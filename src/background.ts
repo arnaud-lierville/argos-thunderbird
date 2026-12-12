@@ -433,10 +433,9 @@ async function vueAujourdhui(): Promise<VueAujourdhui> {
   const delaiJours = reglages.delaiRelanceJours;
   const limite = new Date(Date.now() - delaiJours * JOUR_MS).toISOString();
   const tous = await getAll("rattachements");
+  const tousDossiers = await getAll("dossiers");
   // Un rattachement à un dossier clos ne remonte plus.
-  const dossiersClos = new Set(
-    (await getAll("dossiers")).filter((d) => d.etat === "clos" || d.etat === "archive").map((d) => d.id),
-  );
+  const dossiersClos = new Set(tousDossiers.filter((d) => d.etat === "clos" || d.etat === "archive").map((d) => d.id));
   const ouverts = tous.filter((r) => !dossiersClos.has(r.dossierId));
   const reglesEnPause = (await lireRegles())
     .filter((r) => !r.active && r.pauseAuto && !r.pauseAuto.vu)
@@ -454,7 +453,26 @@ async function vueAujourdhui(): Promise<VueAujourdhui> {
     classeesParRegle: await classeesAujourdhui(),
     rendezVousSupprimes: await rendezVousSupprimes().catch(() => []),
     taches: (await tachesDesDossiers()).filter((t) => !t.tache.faiteLe && t.tache.echeance && t.tache.echeance <= jourLocalIso()),
+    chiffres: await chiffresAujourdhui(ouverts, tous, tousDossiers),
   };
+}
+
+/** Chiffres d'Aujourd'hui : en attente, et la semaine en cours (mêmes sources que les Statistiques). */
+async function chiffresAujourdhui(ouverts: Rattachement[], tous: Rattachement[], dossiers: Dossier[]): Promise<VueAujourdhui["chiffres"]> {
+  const lundi = lundiDe(new Date());
+  const cetteSemaine = (iso: string | undefined) => !!iso && lundiDe(new Date(iso.length === 10 ? `${iso}T12:00` : iso)) === lundi;
+  const semaine = { classees: 0, faites: 0, tachesFaites: 0, deplacements: 0, km: 0 };
+  for (const e of await lireJournal()) if (e.type === "classement" && cetteSemaine(e.le)) semaine.classees++;
+  for (const r of tous) if (r.etat === "fait" && cetteSemaine(r.etatDepuis)) semaine.faites++;
+  for (const d of dossiers) {
+    for (const t of d.taches ?? []) if (cetteSemaine(t.faiteLe)) semaine.tachesFaites++;
+    for (const dep of d.deplacements ?? []) {
+      if (!cetteSemaine(dep.date)) continue;
+      semaine.deplacements++;
+      semaine.km += dep.km ?? 0;
+    }
+  }
+  return { enAttente: ouverts.filter((r) => r.etat === "en_attente").length, semaine };
 }
 
 /**

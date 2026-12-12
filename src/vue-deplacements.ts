@@ -1061,7 +1061,7 @@ export async function encartDeplacements(lieux?: LieuxDeplacement): Promise<HTML
   const groupe = (titre: string, liste: LigneDeplacement[], quoi: "om" | "frais", suivant: EtapeOM | EtapeFrais, libelle: string) => {
     if (!liste.length) return;
     bloc.append(el("h3", "", `${titre} (${liste.length})`));
-    const ul = el("ul", "deplacements-liste");
+    const ul = el("ul", `deplacements-liste groupe-${quoi}`);
     for (const l of liste) {
       const d = l.deplacement;
       const li = el("li", "deplacement");

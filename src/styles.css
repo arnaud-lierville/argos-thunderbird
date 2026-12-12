@@ -1149,3 +1149,13 @@ div.accueil-modele { cursor: default; }
 .encart-tracer { margin: 8px 0; padding: 8px 12px; border-left: 4px solid var(--accent); background: var(--accent-fond); border-radius: var(--rayon); font-size: 13px; }
 .plier-recents { display: flex; align-items: center; gap: 4px; width: 100%; border: 0; background: none; text-align: left; cursor: pointer; font: inherit; font-size: 11px; }
 .plier-recents:hover { color: var(--texte); }
+/* Aujourd'hui : en-tête, chiffres, sections */
+.entete-aujourdhui { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
+.entete-aujourdhui .affichage-fiche { margin: 0; }
+.chiffres-aujourdhui { margin: 2px 0; font-size: 13px; color: var(--gris); }
+.chiffres-aujourdhui .titre-chiffres { display: inline-block; min-width: 105px; font-size: 12px; }
+.chiffres-aujourdhui .chiffre { color: var(--texte); }
+.chiffres-aujourdhui .chiffre.lien { padding: 0; border: 0; background: none; font: inherit; cursor: pointer; }
+.chiffres-aujourdhui .chiffre.lien:hover { text-decoration: underline; color: var(--accent); }
+.tuile-fiche.vide { opacity: 0.6; }
+.agenda-aujourdhui.dans-section > h2 { display: none; }
