@@ -3200,18 +3200,19 @@ async function traiter(req: Requete, sender: { tab?: { id: number } }): Promise<
     }
 
     case "exporter": {
-      const sauvegarde: Sauvegarde = {
-        format: "argos",
-        version: SCHEMA_DONNEES,
-        exporteLe: new Date().toISOString(),
-        donnees: await toutLire(),
-      };
-      // Les agendas (adresses secrètes) restent sur cet ordinateur.
-      sauvegarde.donnees.reglages = sauvegarde.donnees.reglages.filter((r) => !REGLAGES_LOCAUX.includes((r as { cle: string }).cle));
+      const sauvegarde = await construireSauvegarde();
       // Le rappel de sauvegarde repart de maintenant (le fichier est téléchargé par la page).
       await put("reglages", { cle: "derniereSauvegarde", valeur: sauvegarde.exporteLe });
       return sauvegarde;
     }
+
+    case "sauvegardeAvantMaj":
+      // Absent = actif (il faut aussi la permission « downloads », vérifiée par la page).
+      return (await reglage(CLE_SAUVEGARDE_AVANT_MAJ)) !== false;
+
+    case "reglerSauvegardeAvantMaj":
+      await put("reglages", { cle: CLE_SAUVEGARDE_AVANT_MAJ, valeur: req.actif });
+      return req.actif;
 
     case "infosMiseAJour":
       return infosMiseAJour();
@@ -4184,7 +4185,7 @@ async function ficheContact(email: string): Promise<FicheContact> {
 const CLE_AGENDAS = "agendas";
 const CLE_CACHE_AGENDAS = "agendaCache";
 /** Réglages propres à cet ordinateur : hors des sauvegardes, gardés lors d'un import ou d'une restauration. */
-const REGLAGES_LOCAUX = [CLE_AGENDAS, CLE_CACHE_AGENDAS, "assistant", "assistantJournal", "deplacementDomicile", "itinerairesIgn"];
+const REGLAGES_LOCAUX = [CLE_AGENDAS, CLE_CACHE_AGENDAS, "assistant", "assistantJournal", "deplacementDomicile", "itinerairesIgn", "sauvegardeAvantMaj"];
 /** Relecture au plus toutes les 30 minutes (à la demande d'une vue), ou sur « Actualiser ». */
 const FRAICHEUR_AGENDA_MS = 30 * 60 * 1000;
 /** Période gardée : de 60 jours avant aujourd'hui à 180 jours après. */
@@ -5663,8 +5664,60 @@ async function migrerSiBesoin(): Promise<void> {
 async function preparerMiseAJour(nouvelle: string): Promise<void> {
   await donneesPretes;
   if ((await reglage("majEnAttente")) === nouvelle) return; // déjà préparée
+  // D'abord le fichier, hors de la base : si la mise à jour tourne mal (désinstallation, 12/12/2026),
+  // la copie automatique disparaît avec la base, pas lui.
+  await telechargerSauvegardeAvantMaj(nouvelle).catch((e) => console.error("Argos : sauvegarde avant mise à jour", e));
   await prendreInstantane(`avant la mise à jour ${versionArgos()} → ${nouvelle}`);
   await put("reglages", { cle: "majEnAttente", valeur: nouvelle });
+}
+
+/** Réglage (local) : télécharger une sauvegarde quand une mise à jour est annoncée. Absent = oui. */
+const CLE_SAUVEGARDE_AVANT_MAJ = "sauvegardeAvantMaj";
+
+/** Toutes les données, comme « Exporter » : sans les réglages propres à cet ordinateur (adresses d'agendas…). */
+async function construireSauvegarde(): Promise<Sauvegarde> {
+  const sauvegarde: Sauvegarde = {
+    format: "argos",
+    version: SCHEMA_DONNEES,
+    exporteLe: new Date().toISOString(),
+    donnees: await toutLire(),
+  };
+  sauvegarde.donnees.reglages = sauvegarde.donnees.reglages.filter((r) => !REGLAGES_LOCAUX.includes((r as { cle: string }).cle));
+  return sauvegarde;
+}
+
+/**
+ * Mise à jour annoncée : télécharge une sauvegarde complète dans le dossier des téléchargements,
+ * sans rien demander (« argos-avant-mise-a-jour-<version>-<date>.json »). Seulement si la permission
+ * facultative « downloads » est accordée (elle ne peut être demandée qu'après un clic : Options)
+ * et que le réglage n'a pas été décoché. Renvoie true si le téléchargement a démarré.
+ */
+async function telechargerSauvegardeAvantMaj(nouvelle: string): Promise<boolean> {
+  if ((await reglage(CLE_SAUVEGARDE_AVANT_MAJ)) === false) return false;
+  if (!(await messenger.permissions.contains({ permissions: ["downloads"] }).catch(() => false))) {
+    console.warn("Argos : mise à jour annoncée, pas de sauvegarde téléchargée (permission « Téléchargements » non accordée)");
+    return false;
+  }
+  const sauvegarde = await construireSauvegarde();
+  const d = new Date();
+  const deux = (n: number) => String(n).padStart(2, "0");
+  const horodatage = `${d.getFullYear()}-${deux(d.getMonth() + 1)}-${deux(d.getDate())}-${deux(d.getHours())}${deux(d.getMinutes())}`;
+  const url = URL.createObjectURL(new Blob([JSON.stringify(sauvegarde, null, 2)], { type: "application/json" }));
+  try {
+    await messenger.downloads.download({
+      url,
+      filename: `argos-avant-mise-a-jour-${nouvelle}-${horodatage}.json`,
+      conflictAction: "uniquify",
+      saveAs: false,
+    });
+  } catch (e) {
+    URL.revokeObjectURL(url);
+    throw e;
+  }
+  setTimeout(() => URL.revokeObjectURL(url), 60_000);
+  await put("reglages", { cle: "derniereSauvegarde", valeur: sauvegarde.exporteLe });
+  console.info(`Argos : sauvegarde téléchargée avant la mise à jour vers ${nouvelle}`);
+  return true;
 }
 
 /** Juste après l'installation d'une nouvelle version. */

@@ -113,6 +113,7 @@ Règles :
   - l'id `argos@arnaud.local` ne doit **jamais** changer : la base IndexedDB y est liée (un autre id = base vide). Désinstaller efface aussi la base : toujours mettre à jour par-dessus.
   - Changement de **structure** (store, index) : `DB_VERSION` + `onupgradeneeded` dans `db.ts`. Réorganisation du **contenu** : une migration dans `migrations.ts` (`SCHEMA_DONNEES` + 1), appliquée au démarrage (`migrerSiBesoin`, après une copie, remplacement atomique) et à l'import d'une sauvegarde ancienne (le champ `version` d'une sauvegarde = son format). Ne jamais lire des données sans passer par là.
   - Copies automatiques (store `instantanes`, base v5, 5 gardées, hors sauvegardes) : avant une mise à jour (`runtime.onUpdateAvailable`), une migration, un import, une restauration. Options : télécharger ou restaurer une copie.
+  - **Sauvegarde téléchargée avant une mise à jour** (12/12/2026, après la perte de la base pendant la mise à jour 1.5.99.3 → 1.5.99.4 par « Rechercher des mises à jour », cause non élucidée) : `preparerMiseAJour` appelle d'abord `telechargerSauvegardeAvantMaj` (`downloads.download` depuis l'arrière-plan, `argos-avant-mise-a-jour-<version>-<date>.json`), si la permission facultative `downloads` est accordée et que le réglage local `sauvegardeAvantMaj` n'est pas `false` (case d'Options → Sauvegarde, qui demande la permission). `construireSauvegarde` = même contenu que l'export.
   - `onUpdateAvailable` a un écouteur, donc Thunderbird n'installe la nouvelle version qu'au prochain démarrage (ou au déchargement de l'arrière-plan) ; « Installer maintenant » appelle `runtime.reload()`. `runtime.requestUpdateCheck` n'existe pas dans Thunderbird : « Vérifier maintenant » lit `updates.json` et renvoie au gestionnaire des modules.
   - Les requêtes des pages et le suivi des mails attendent `donneesPretes` (migration + préparation) dans background.ts.
   - Vérifié dans Thunderbird le 30/11/2026 (0.99.3 → 0.99.4 depuis GitHub) : copie prise par l'ancienne version, données intactes. « Rechercher des mises à jour » (gestionnaire des modules) installe tout de suite, sans attendre le redémarrage. Une page Options ouverte pendant la mise à jour reste affichée : elle le signale et propose de se recharger.
@@ -214,7 +215,7 @@ Albert : avancé en 1.5 (décidé le 06/12/2026), par étapes, voir **Assistant 
 Récapitulatif ; le détail de chaque point est plus haut (Concepts) ou plus bas dans cette section.
 
 **Pour la 1.6.0 finale**
-- 1.6.0-rc.4 (manifest 1.5.99.4, publiée le 12/12/2026) testée en production réelle par l'utilisateur, à partir d'une base vide (« Repartir de zéro », jamais une désinstallation) ; retours par « Un problème, une idée ? » (tickets GitHub).
+- 1.6.0-rc.5 (manifest 1.5.99.5, 12/12/2026 ; la mise à jour rc.3 → rc.4 a désinstallé Argos et effacé sa base dans le profil principal : à reproduire) testée en production réelle par l'utilisateur, à partir d'une base vide (« Repartir de zéro », jamais une désinstallation) ; retours par « Un problème, une idée ? » (tickets GitHub).
 - Essai sous Windows des nouveautés 1.4 à 1.6 (statistiques, retours, Albert, tuiles, Options en onglets, déplacements, IGN, Mon profil, À classer en tuiles).
 
 **Idées retenues, pas encore planifiées** (ordre indicatif)
