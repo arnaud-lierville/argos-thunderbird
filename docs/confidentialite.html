@@ -19,15 +19,16 @@
 <main>
 
 <h1>Vos données</h1>
-<p class="chapeau">Argos garde tout dans Thunderbird, sur votre ordinateur. Il ne copie pas vos mails et n'envoie rien de ce que vous faites, sauf si vous activez l'assistant Albert et lui demandez un rapport.</p>
+<p class="chapeau">Argos garde tout dans Thunderbird, sur votre ordinateur. Il ne copie pas vos mails et n'envoie rien de ce que vous faites, sauf si vous activez l'assistant Albert et lui demandez un rapport, ou si vous acceptez les itinéraires de l'IGN pour vos déplacements.</p>
 <h2>Ce qui reste sur votre ordinateur</h2>
 <ul>
   <li>Les domaines, dossiers, notes, rattachements et l'annuaire des interlocuteurs : dans une base locale de Thunderbird.</li>
   <li>Les mails ne sont jamais déplacés, modifiés ni copiés : Argos garde seulement leur identifiant pour les retrouver.</li>
   <li>Les sauvegardes sont des fichiers que vous enregistrez où vous voulez.</li>
+  <li>Mon profil (nom, rôles, résidences administratives) est sur votre ordinateur, comme le reste. L'adresse de votre lieu de résidence personnelle (point de départ des déplacements) n'est même pas dans les sauvegardes exportées. Les km sont estimés sur votre ordinateur, sans aucune connexion.</li>
 </ul>
 <h2>Les seules connexions</h2>
-<p>Quelques exceptions. Toutes sont en lecture seule, sauf l'assistant Albert, désactivé par défaut, qui n'envoie qu'à votre clic :</p>
+<p>Quelques exceptions. Toutes sont en lecture seule, sauf l'assistant Albert et les itinéraires de l'IGN, désactivés tant que vous ne les acceptez pas :</p>
 <ul>
   <li><strong>Annuaire de l'éducation</strong> (data.education.gouv.fr, Licence Ouverte) : la liste des établissements de l'académie, téléchargée au premier lancement puis tous les 30 jours. La recherche se fait sur votre ordinateur.</li>
   <li><strong>Fonds de carte</strong> (OpenFreeMap, données © OpenStreetMap) : quand une carte s'affiche, les tuiles chargées révèlent la zone affichée et votre adresse IP.</li>
@@ -36,6 +37,7 @@
   <li><strong>« Signaler un problème » ou « Proposer une idée »</strong> (Options), seulement quand vous cliquez : Argos ouvre dans votre navigateur la page de création d'un ticket sur GitHub, pré-remplie avec un court diagnostic que vous voyez avant (versions d'Argos et de Thunderbird, système, apparence, nombre de domaines et de dossiers ; jamais de mails, de noms ni d'adresses). C'est vous qui publiez, avec votre compte GitHub ; le ticket est public. Par mail, vous copiez ce même diagnostic vous-même.</li>
   <li><strong>Assistant Albert</strong>, seulement si vous l'activez (Options → Assistant) et seulement quand vous cliquez « Envoyer à Albert » : Argos envoie à Albert, l'IA de l'État (albert.api.etalab.gouv.fr, DINUM), le texte que vous voyez juste avant dans l'aperçu : champs, tâches, rendez-vous et conversations du dossier ; le texte des mails (sans les citations) et les notes seulement si vous cochez leur case ; jamais les rapports déjà faits. Les rapports reçus sont gardés dans la fiche du dossier, sur votre ordinateur. Les adresses e-mail sont retirées ; les noms et les rôles connus restent. Les domaines exclus (PPCR d'office) ne sont jamais envoyés. La clé d'API reste sur votre ordinateur, hors des sauvegardes ; Options garde la liste de ce qui est parti (date, objet, taille, jamais le texte). L'autorisation de joindre Albert est demandée à l'activation et rendue à la désactivation.</li>
   <li><strong>Ouvrir le dossier des sauvegardes</strong> (Options → Sauvegarde) : au premier clic, Thunderbird demande l'autorisation « Téléchargements », qui permet à Argos de retrouver le fichier de sauvegarde qu'il vient d'enregistrer et de l'afficher dans le Finder ou l'Explorateur. Aucune connexion ; Argos ne lit pas vos autres téléchargements.</li>
+  <li><strong>Itinéraires de l'IGN</strong>, seulement si vous les acceptez (question posée à votre premier déplacement, modifiable dans Options → Données → Itinéraires (IGN)). Ensuite, à chaque saisie ou modification d'un déplacement, Argos envoie automatiquement au service public de l'IGN (Géoplateforme, data.geopf.fr) les coordonnées des points de son parcours (dont votre lieu de résidence), sans aucun nom, dossier ni objet, et reçoit les km et le tracé ; « Calculer par la route… » fait de même, à votre clic, pour les déplacements déjà saisis ; « Localiser (IGN) » envoie le texte de l'adresse que vous avez tapée (y compris, si vous le demandez dans Mon profil, celle de votre résidence personnelle) et propose des adresses. La requête révèle aussi votre adresse IP ; l'IGN (éditeur de la Géoplateforme) ne publie rien sur la conservation de ces requêtes. L'autorisation de joindre data.geopf.fr est demandée à l'activation et rendue à la désactivation. Sans l'IGN, les km sont estimés sur votre ordinateur.</li>
   <li><strong>« Ajouter à Google Agenda »</strong> sur une tâche, seulement quand vous cliquez : Argos ouvre dans votre navigateur la page de création d'événement de Google, pré-remplie avec le texte de la tâche, sa date et le nom du dossier ; c'est vous qui enregistrez, avec le compte Google connecté dans le navigateur. Argos n'écrit rien chez Google et ne met rien à jour ensuite. L'export en fichier <code>.ics</code>, lui, reste sur votre ordinateur.</li>
 </ul>
 <h2>Ce site</h2>
