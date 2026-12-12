@@ -8,6 +8,12 @@ Rubriques : **Ajouté**, **Modifié**, **Corrigé**, **Retiré**, **Données** (
 
 ## [Non publié]
 
+### Ajouté
+- **Sauvegarde avant chaque mise à jour** (Options → Sauvegarde, case cochée d'office dès que l'autorisation « Téléchargements » est accordée) : dès qu'une nouvelle version d'Argos est annoncée, une sauvegarde complète est téléchargée d'office (« argos-avant-mise-a-jour-<version>-<date>.json »), avant la copie automatique. Le fichier survit à une désinstallation, contrairement aux copies gardées dans la base.
+
+### Confidentialité
+- L'autorisation facultative « Téléchargements » sert aussi à cette sauvegarde automatique (fichier enregistré sur l'ordinateur, aucune connexion).
+
 ## [1.6.0-rc.4] — 2026-12-12 (manifest 1.5.99.4)
 
 ### En bref

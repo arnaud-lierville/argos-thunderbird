@@ -204,6 +204,11 @@
           <span id="statut-dossier-sauvegardes" class="statut" aria-live="polite"></span>
           <p class="aide-options">Désinstaller Argos efface ses données, copies automatiques comprises : seul ce fichier permet de les retrouver.</p>
           <div class="ligne-reglage">
+            <label class="case"><input id="sauvegarde-avant-maj" type="checkbox"> Avant chaque mise à jour d'Argos, télécharger une sauvegarde dans le dossier des téléchargements</label>
+            <span id="statut-sauvegarde-avant-maj" class="statut" aria-live="polite"></span>
+          </div>
+          <p class="aide-options">Sans rien demander, dès qu'une nouvelle version est annoncée (fichier « argos-avant-mise-a-jour-… »). En cochant, Thunderbird demande l'autorisation « Téléchargements ».</p>
+          <div class="ligne-reglage">
             <label for="rappel-sauvegarde">Rappel dans Aujourd'hui après</label>
             <input id="rappel-sauvegarde" type="number" min="0" max="90" step="1" inputmode="numeric">
             <span>jours sans sauvegarde (0 : jamais)</span>

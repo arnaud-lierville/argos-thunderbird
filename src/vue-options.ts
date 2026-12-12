@@ -606,6 +606,34 @@ export function afficherOptions(zoneSommaire: HTMLElement, zoneContenu: HTMLElem
     const statut = document.getElementById("statut-dossier-sauvegardes");
     void ouvrirDossierSauvegardes().then((m) => statut && (statut.textContent = m));
   });
+  // Sauvegarde téléchargée avant chaque mise à jour : réglage + permission « downloads » (demandée au clic).
+  const avantMaj = document.getElementById("sauvegarde-avant-maj") as HTMLInputElement | null;
+  const statutAvantMaj = document.getElementById("statut-sauvegarde-avant-maj");
+  if (avantMaj) {
+    const PERMISSION = { permissions: ["downloads"] };
+    void Promise.all([
+      messenger.permissions.contains(PERMISSION).catch(() => false),
+      envoyer<boolean>({ type: "sauvegardeAvantMaj" }),
+    ]).then(([permission, actif]) => (avantMaj.checked = !!permission && actif), console.error);
+    avantMaj.addEventListener("change", async () => {
+      try {
+        if (avantMaj.checked) {
+          // Directement dans le geste : Thunderbird n'accorde une permission qu'à la suite d'un clic.
+          const accordee = await messenger.permissions.request(PERMISSION).catch(() => false);
+          if (!accordee) {
+            avantMaj.checked = false;
+            if (statutAvantMaj) statutAvantMaj.textContent = "Sans l'autorisation « Téléchargements », Argos ne peut pas télécharger de sauvegarde.";
+            return;
+          }
+        }
+        await envoyer({ type: "reglerSauvegardeAvantMaj", actif: avantMaj.checked });
+        if (statutAvantMaj) statutAvantMaj.textContent = "Enregistré";
+      } catch (e) {
+        if (statutAvantMaj) statutAvantMaj.textContent = "Erreur d'enregistrement : voir la console";
+        console.error(e);
+      }
+    });
+  }
   document.getElementById("repartir-zero")?.addEventListener("click", () => void repartirDeZero());
   document.getElementById("importer")?.addEventListener("click", () => {
     fichier.value = "";

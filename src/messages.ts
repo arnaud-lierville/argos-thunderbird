@@ -143,6 +143,8 @@ export type Requete =
   /** Domicile (sur cet ordinateur seulement) et rectorat : départs des déplacements. `null` retire. */
   | { type: "lieuxDeplacement" }
   | { type: "modifierLieuxDeplacement"; domicile: LieuxDeplacement["domicile"] | null }
+  | { type: "sauvegardeAvantMaj" }
+  | { type: "reglerSauvegardeAvantMaj"; actif: boolean }
   | { type: "etatIgn" }
   | { type: "reglerIgn"; actif: boolean }
   | { type: "itineraireIgn"; points: { lat: number; lon: number }[] }
