@@ -13,8 +13,9 @@ import { envoyer, type CompteArgos, type BilanImport, type InfosMiseAJour, type 
 import { exporter, importerFichier, nomHorodate, telecharger, ouvrirDossierSauvegardes } from "./sauvegarde";
 import { alerte, confirmer } from "./ui";
 import { appliquerApparence } from "./apparence";
-import { APPARENCES, JOURS_A_CLASSER_MAX, REGLES_INTEGREES, type Apparence } from "./types";
+import { APPARENCES, JOURS_A_CLASSER_MAX, REGLES_INTEGREES, type Apparence, type ModeOptions } from "./types";
 import { icone, type NomIcone } from "./icones";
+import { marquerCroquis, poserCroquis } from "./croquis";
 import { ouvrirEditeurRegle, resumeRegle } from "./regles";
 import { nomCible } from "./regles";
 import type { AgendaAffiche, DomainesEtDossiers, RegleAffichee, StatSuggestion, SuggestionEcartee } from "./messages";
@@ -54,6 +55,125 @@ export interface ActionsOptions {
   comptesChanges(comptes: CompteArgos[]): void;
 }
 
+/** Dernier onglet ouvert (localStorage) et copie locale du mode, pour l'afficher sans attendre l'arrière-plan. */
+const CLE_ONGLET = "argos.ongletOptions";
+const CLE_MODE = "argos.modeOptions";
+
+/**
+ * Onglets (un groupe de cartes à la fois, sous-sommaire de l'onglet ouvert) et mode Simple / Expert :
+ * le mode simple masque les éléments `[data-expert]` (réglages gardés et appliqués, seulement pas affichés).
+ */
+function installerOngletsEtMode(sommaire: HTMLElement, page: HTMLElement, carte?: string): void {
+  const onglets = [...sommaire.querySelectorAll<HTMLButtonElement>(".onglet-options")];
+  const groupes = [...page.querySelectorAll<HTMLElement>(".groupe-options")];
+  const boutonsMode = [...sommaire.querySelectorAll<HTMLButtonElement>(".mode-options button")];
+  const noteTemporaire = sommaire.querySelector(".mode-temporaire") as HTMLElement;
+  let mode: ModeOptions = localStorage.getItem(CLE_MODE) === "simple" ? "simple" : "expert";
+  let ouvert = "";
+  // Libellé dans un <span> : c'est lui que l'apparence Croquis souligne (pas toute la largeur du bouton).
+  const libelles = new Map(
+    onglets.map((o) => {
+      const span = Object.assign(document.createElement("span"), { textContent: o.textContent });
+      o.replaceChildren(span);
+      return [o, span] as const;
+    }),
+  );
+
+  const visible = (el: HTMLElement) => mode === "expert" || !el.closest("[data-expert]");
+  const ouvrir = (groupeId: string, focus = false) => {
+    let g = groupes.find((x) => x.id === groupeId && visible(x));
+    g ??= groupes.find(visible) as HTMLElement;
+    ouvert = g.id;
+    for (const x of groupes) x.hidden = x !== g;
+    for (const o of onglets) {
+      const actif = o.getAttribute("aria-controls") === g.id;
+      o.setAttribute("aria-current", actif ? "page" : "false");
+      o.tabIndex = actif ? 0 : -1;
+      o.closest("li")?.classList.toggle("ouvert", actif);
+      const span = libelles.get(o) as HTMLElement;
+      if (actif) marquerCroquis(span, "souligne", `onglet-options:${g.id}`);
+      else delete span.dataset.croquis;
+      if (actif && focus) o.focus();
+    }
+    localStorage.setItem(CLE_ONGLET, g.id);
+    if (sommaire.parentElement?.isConnected) poserCroquis(sommaire.parentElement);
+  };
+  const appliquerMode = (m: ModeOptions, temporaire = false) => {
+    mode = m;
+    sommaire.dataset.mode = page.dataset.mode = m;
+    for (const b of boutonsMode) b.setAttribute("aria-pressed", String(b.dataset.mode === m));
+    noteTemporaire.hidden = !temporaire;
+    ouvrir(ouvert); // l'onglet ouvert peut avoir disparu (Annuaire en simple)
+  };
+
+  for (const b of boutonsMode) {
+    b.addEventListener("click", () => {
+      const m = b.dataset.mode as ModeOptions;
+      localStorage.setItem(CLE_MODE, m);
+      appliquerMode(m);
+      void envoyer({ type: "modifierReglages", reglages: { modeOptions: m } }).catch(console.error);
+    });
+  }
+  for (const o of onglets) {
+    o.addEventListener("click", () => {
+      ouvrir(o.getAttribute("aria-controls") as string);
+      window.scrollTo(0, 0);
+    });
+    // Flèches haut / bas (et Début / Fin) entre les onglets affichés.
+    o.addEventListener("keydown", (ev) => {
+      const affiches = onglets.filter((x) => visible(x));
+      const i = affiches.indexOf(o);
+      const cible = { ArrowDown: affiches[i + 1], ArrowUp: affiches[i - 1], Home: affiches[0], End: affiches.at(-1) }[ev.key];
+      if (!cible) return;
+      ev.preventDefault();
+      ouvrir(cible.getAttribute("aria-controls") as string, true);
+    });
+  }
+
+  // Carte demandée : son onglet, et le mode expert le temps de l'affichage si elle y est réservée.
+  const titre = carte ? page.querySelector<HTMLElement>(`#${CSS.escape(carte)}`) : null;
+  const montrer = () => {
+    if (!titre) return;
+    if (mode === "simple" && titre.closest("[data-expert]")) appliquerMode("expert", true);
+    ouvrir((titre.closest(".groupe-options") as HTMLElement).id);
+    requestAnimationFrame(() => (titre.closest("[data-expert]") ?? titre.closest(".carte-options"))?.scrollIntoView({ block: "start" }));
+  };
+  ouvert = localStorage.getItem(CLE_ONGLET) ?? "";
+  appliquerMode(mode);
+  montrer();
+  // Le réglage fait foi (autre ordinateur, sauvegarde importée) : recalé dès qu'il est lu.
+  void envoyer<Reglages>({ type: "lireReglages" }).then((r) => {
+    localStorage.setItem(CLE_MODE, r.modeOptions);
+    if (r.modeOptions === mode || !noteTemporaire.hidden) return;
+    appliquerMode(r.modeOptions);
+  }, console.error);
+
+  // Sous-sommaire : l'entrée de la carte visible (la plus haute à l'écran) est surlignée.
+  const liensSommaire = [...sommaire.querySelectorAll<HTMLAnchorElement>("a")];
+  const cartesVisibles = new Set<Element>();
+  const observateur = new IntersectionObserver(
+    (entrees) => {
+      if (!page.isConnected) return observateur.disconnect();
+      for (const e of entrees) {
+        if (e.isIntersecting) cartesVisibles.add(e.target);
+        else cartesVisibles.delete(e.target);
+      }
+      const haut = [...cartesVisibles].sort((a, b) => a.getBoundingClientRect().top - b.getBoundingClientRect().top)[0];
+      const id = haut?.getAttribute("aria-labelledby");
+      for (const a of liensSommaire) a.classList.toggle("actif", !!id && a.hash === `#${id}`);
+    },
+    { rootMargin: "0px 0px -40% 0px" },
+  );
+  for (const c of page.querySelectorAll(".carte-options")) observateur.observe(c);
+  // Liens du sous-sommaire : défilement jusqu'à la carte, sans changer l'adresse de l'onglet.
+  for (const a of liensSommaire) {
+    a.addEventListener("click", (ev) => {
+      ev.preventDefault();
+      document.getElementById(a.hash.slice(1))?.closest(".carte-options")?.scrollIntoView({ behavior: "smooth", block: "start" });
+    });
+  }
+}
+
 /** Saisies numériques pas encore envoyées (envoyées avant de quitter la vue). */
 const enAttente = new Map<HTMLInputElement, () => Promise<void>>();
 
@@ -75,7 +195,11 @@ let versionALOuverture: string | undefined;
 /** Rafraîchit la section « Version et mises à jour » (retour sur l'onglet, copie prise…). */
 export let rafraichirMisesAJour: () => Promise<void> = async () => {};
 
-export function afficherOptions(zoneSommaire: HTMLElement, zoneContenu: HTMLElement, actions: ActionsOptions): void {
+/**
+ * Affiche la vue Options. `carte` : id du titre d'une carte (ex. "t-retours") à montrer tout de suite :
+ * son onglet s'ouvre, et une carte réservée au mode expert s'affiche alors sans changer le réglage.
+ */
+export function afficherOptions(zoneSommaire: HTMLElement, zoneContenu: HTMLElement, actions: ActionsOptions, carte?: string): void {
   const tpl = document.getElementById("tpl-options") as HTMLTemplateElement;
   const copie = tpl.content.cloneNode(true) as DocumentFragment;
   const sommaire = copie.querySelector(".options-sommaire") as HTMLElement;
@@ -97,30 +221,7 @@ export function afficherOptions(zoneSommaire: HTMLElement, zoneContenu: HTMLElem
     carte.querySelector("h3")?.prepend(pastille);
   }
 
-  // Sommaire : l'entrée de la carte visible (la plus haute à l'écran) est surlignée.
-  const liensSommaire = [...sommaire.querySelectorAll<HTMLAnchorElement>("a")];
-  const cartesVisibles = new Set<Element>();
-  const observateur = new IntersectionObserver(
-    (entrees) => {
-      if (!page.isConnected) return observateur.disconnect();
-      for (const e of entrees) {
-        if (e.isIntersecting) cartesVisibles.add(e.target);
-        else cartesVisibles.delete(e.target);
-      }
-      const haut = [...cartesVisibles].sort((a, b) => a.getBoundingClientRect().top - b.getBoundingClientRect().top)[0];
-      const id = haut?.getAttribute("aria-labelledby");
-      for (const a of liensSommaire) a.classList.toggle("actif", !!id && a.hash === `#${id}`);
-    },
-    { rootMargin: "0px 0px -40% 0px" },
-  );
-  for (const carte of page.querySelectorAll(".carte-options")) observateur.observe(carte);
-  // Liens du sommaire : défilement jusqu'à la carte, sans changer l'adresse de l'onglet.
-  for (const a of liensSommaire) {
-    a.addEventListener("click", (ev) => {
-      ev.preventDefault();
-      document.getElementById(a.hash.slice(1))?.closest(".carte-options")?.scrollIntoView({ behavior: "smooth", block: "start" });
-    });
-  }
+  installerOngletsEtMode(sommaire, page, carte);
 
   document.getElementById("premiers-pas")?.addEventListener("click", () => actions.premiersPas());
   // Site de présentation : l'adresse est celle du manifest (homepage_url).
@@ -313,6 +414,7 @@ export function afficherOptions(zoneSommaire: HTMLElement, zoneContenu: HTMLElem
         adresse.className = "compte-adresse";
         adresse.textContent = c.adresses.join(", ") || c.nomThunderbird;
         if (c.parDefaut) adresse.textContent += " · compte par défaut";
+        couleur.dataset.expert = nom.dataset.expert = "";
         li.append(suivi, couleur, nom, adresse);
         return li;
       }),

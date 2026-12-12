@@ -6,6 +6,7 @@ import type { BilanRegle, PropositionDeRegle, StatSuggestion } from "./apprentis
 import type { EtatModeBase } from "./mode-base";
 import type {
   Apparence,
+  ModeOptions,
   EtatDossier,
   Regle,
   ChampPropre,
@@ -315,6 +316,8 @@ export interface Reglages {
   derniereSauvegarde: string;
   /** Règles intégrées actives (toutes par défaut). Modifiable en partie : fusionné clé par clé. */
   reglesIntegrees: Record<RegleIntegree, boolean>;
+  /** Niveau de détail d'Options : simple pour une installation neuve, expert sinon (réglage absent). */
+  modeOptions: ModeOptions;
 }
 
 export type ModifsContact = Partial<Pick<Contact, "nom" | "prenom" | "telephone" | "roles" | "ignore">>;

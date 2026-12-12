@@ -43,7 +43,7 @@
     listerDomainesEtDossiers: { domaines, dossiers },
     listerContacts: [], listerComptes: [],
     listerEtablissements: { etablissements: [{ uai: "0450000A", nom: "Collège Victor Hugo", type: "Collège", nature: "COLLEGE", section: false, statut: "Public", adresse: "", codePostal: "45000", commune: "Orléans", departement: "Loiret", telephone: "", mail: "", web: "", educationPrioritaire: "", caracteristiques: [], bassin: "", onisep: "" }], majLe: j(-3) },
-    lireReglages: { apparence: P.get("theme") || "native", delaiRelanceJours: 7, delaiEcheanceJours: 7, seuilDiffusion: 15, joursAClasser: 14, debutAClasser: "", rappelSauvegardeJours: 14, derniereSauvegarde: j(-1), reglesIntegrees: { uai: true, role: true, personne: true, compte: true, diffusion: true } },
+    lireReglages: { apparence: P.get("theme") || "native", delaiRelanceJours: 7, delaiEcheanceJours: 7, seuilDiffusion: 15, joursAClasser: 14, debutAClasser: "", rappelSauvegardeJours: 14, derniereSauvegarde: j(-1), modeOptions: "expert", reglesIntegrees: { uai: true, role: true, personne: true, compte: true, diffusion: true } },
     vueAujourdhui: { aTraiter: [ligne("r1", "hugo", "a_traiter", c1), ligne("r2", "hugo", "a_traiter", c2, 1), ligne("r3", "labo-v", "a_traiter", c3, 2)], relances: [ligne("r4", "curie", "en_attente", c4, 9)], delaiJours: 7,
       echeances: [{ dossier: dossiers[7], domaine: domaines[2], champ: "Date du rendez-vous", date: jour(1), jours: 1 }, { dossier: dossiers[3], domaine: domaines[0], champ: "Prochaine visite", date: jour(2), jours: 2 }, { dossier: dossiers[4], domaine: domaines[0], champ: "Prochaine visite", date: jour(6), jours: 6 }],
       delaiEcheanceJours: 7, classeesParRegle: [], reglesEnPause: [], rendezVousSupprimes: [],

@@ -209,7 +209,10 @@ messenger.runtime.onInstalled.addListener((details: { reason: string; previousVe
   });
   // Installation neuve : l'onglet s'ouvre sur l'accueil (aucun domaine n'existe encore).
   if (details.reason === "install") {
-    void demarrage.then(ouvrirOnglet).catch((e) => console.error("Argos : ouverture de l'accueil", e));
+    // Options en mode simple pour une installation neuve (réglage absent = expert : installations existantes).
+    void demarrage
+      .then(() => put("reglages", { cle: "modeOptions", valeur: "simple" }))
+      .then(ouvrirOnglet).catch((e) => console.error("Argos : ouverture de l'accueil", e));
   }
   if (details.reason === "update" && details.previousVersion) {
     void noterMiseAJour(details.previousVersion).catch((e) => console.error("Argos : mise à jour", e));
@@ -3309,6 +3312,11 @@ async function traiter(req: Requete, sender: { tab?: { id: number } }): Promise<
         if (debut !== "" && !DATE_JOUR.test(debut)) throw new Error("Date de début invalide.");
         await put("reglages", { cle: "debutAClasser", valeur: debut });
       }
+      const modeOptions = req.reglages.modeOptions;
+      if (modeOptions !== undefined) {
+        if (modeOptions !== "simple" && modeOptions !== "expert") throw new Error("Mode des options inconnu.");
+        await put("reglages", { cle: "modeOptions", valeur: modeOptions });
+      }
       const apparence = req.reglages.apparence;
       if (apparence !== undefined) {
         if (!APPARENCES.some((a) => a.id === apparence)) throw new Error("Apparence inconnue.");
@@ -5159,7 +5167,9 @@ async function lireReglages(): Promise<Reglages> {
   const rappel = (await get("reglages", "rappelSauvegardeJours"))?.valeur;
   const derniere = (await get("reglages", "derniereSauvegarde"))?.valeur;
   const integrees = (await get("reglages", "reglesIntegrees"))?.valeur as Partial<Record<RegleIntegree, boolean>> | undefined;
+  const modeOptions = (await get("reglages", "modeOptions"))?.valeur;
   return {
+    modeOptions: modeOptions === "simple" ? "simple" : "expert",
     reglesIntegrees: Object.fromEntries(REGLES_INTEGREES.map((r) => [r.id, integrees?.[r.id] !== false])) as Record<RegleIntegree, boolean>,
     rappelSauvegardeJours:
       typeof rappel === "number" && Number.isInteger(rappel) && rappel >= 0 && rappel <= 90 ? rappel : RAPPEL_SAUVEGARDE_JOURS_DEFAUT,

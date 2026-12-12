@@ -1389,7 +1389,7 @@ async function dessinerContenu(): Promise<void> {
   }
   if (selection === OPTIONS) {
     // Retour sur l'onglet : la vue reste telle quelle (saisies, défilement), seules les mises à jour sont relues.
-    if (optionsAffichees()) return void rafraichirMisesAJour().catch(console.error);
+    if (optionsAffichees() && !carteOptions) return void rafraichirMisesAJour().catch(console.error);
     afficherOptions(arbre, contenu, {
       retour: () => choisir(avantOptions),
       premiersPas: () => revoirPremiersPas(),
@@ -1409,7 +1409,8 @@ async function dessinerContenu(): Promise<void> {
         comptes = liste;
         vueAClasser = null; // un compte suivi de plus ou de moins change « À classer »
       },
-    });
+    }, carteOptions);
+    carteOptions = undefined;
     return;
   }
   if (selection === ETABLISSEMENTS) {
@@ -3425,10 +3426,19 @@ function aller(id: string): void {
   }).catch(erreur);
 }
 
+/** Carte d'Options à montrer à la prochaine ouverture de la vue (id de son titre). */
+let carteOptions: string | undefined;
+
+/** Ouvre Options sur une carte : son onglet, et le mode expert le temps de l'affichage si besoin. */
+function ouvrirOptionsSur(carte: string): void {
+  carteOptions = carte;
+  if (selection === OPTIONS) return void afficherContenu().catch(erreur);
+  choisir(OPTIONS);
+}
+
 /** Options, carte « Un problème, une idée ? ». */
 function ouvrirRetours(): void {
-  choisir(OPTIONS);
-  requestAnimationFrame(() => document.getElementById("t-retours")?.scrollIntoView({ block: "start" }));
+  ouvrirOptionsSur("t-retours");
 }
 
 function erreur(e: unknown): void {
@@ -3797,7 +3807,7 @@ function encartRegles(liste: VueAujourdhui["classeesParRegle"]): HTMLElement {
     ul.append(li);
   }
   const gerer = el("button", "lien", "Gérer les règles");
-  gerer.addEventListener("click", () => choisir(OPTIONS));
+  gerer.addEventListener("click", () => ouvrirOptionsSur("t-regles"));
   d.append(ul, el("p", "aide", "Une erreur se corrige avec « Déplacer… » ou « × » dans la fiche. "), gerer);
   return d;
 }
@@ -4214,11 +4224,11 @@ function menuSuggestion(ancre: HTMLElement, g: GroupeAClasser, s: GroupeAClasser
     b.setAttribute("role", "menuitem");
     b.addEventListener("click", () => {
       fermer();
-      choisir(OPTIONS);
+      ouvrirOptionsSur("t-regles");
     });
     menu.append(b);
   } else {
-    choix(`Ne plus proposer ce dossier d'après ${s.source.nom}`, "Réversible : Options → Règles de classement → Suggestions écartées", () =>
+    choix(`Ne plus proposer ce dossier d'après ${s.source.nom}`, "Réversible : Options (mode expert) → Classement → Règles de classement → Suggestions écartées", () =>
       envoyer({ type: "ecarterSuggestion", ecartee: { dossierId: s.dossierId, source: s.source.cle, nom: s.source.nom } }),
     );
   }

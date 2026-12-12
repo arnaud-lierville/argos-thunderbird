@@ -2,6 +2,8 @@
 
 /** Apparence de l'interface (réglage « Apparence » de la page Options). */
 export type Apparence = "native" | "dsfr" | "moderne" | "croquis";
+/** Options : « simple » masque les réglages avancés (ils restent appliqués), « expert » montre tout. */
+export type ModeOptions = "simple" | "expert";
 export const APPARENCES: { id: Apparence; label: string; aide: string }[] = [
   { id: "native", label: "Native Thunderbird", aide: "Sobre et dense, dans le style de Thunderbird. Suit le mode sombre du système." },
   { id: "dsfr", label: "Inspirée du DSFR", aide: "Couleurs et composants du Système de design de l'État (sans Marianne ni bloc-marque)." },

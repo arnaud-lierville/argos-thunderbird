@@ -6,6 +6,18 @@ Format inspiré de [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/) ; nu
 
 Rubriques : **Ajouté**, **Modifié**, **Corrigé**, **Retiré**, **Données** (format, migrations : ce qui touche vos données), **Confidentialité** (ce qui sort de l'ordinateur, permissions).
 
+## [Non publié]
+
+### En bref
+- [reglages] **Options en onglets** : un groupe de réglages à la fois (Démarrage, Classement, Rappels et agendas, Annuaire, Données).
+- [etincelles] **Mode simple ou expert** : le mode simple ne montre que l'essentiel ; les réglages avancés restent appliqués.
+
+### Ajouté
+- Options : bascule **Simple | Expert** en haut de la colonne. Le mode simple masque les règles intégrées, le bilan et les suggestions écartées des règles, le nom court et la couleur des comptes, l'onglet Annuaire (diffusion large), Stockage, « Repartir de zéro », les copies automatiques et l'assistant Albert ; leurs réglages restent appliqués. L'assistant n'est proposé qu'en mode expert, aussi dans la fiche (« Rapport… », « Nouveau rapport… ») ; les rapports déjà faits restent affichés. Simple pour une installation neuve, expert pour une installation existante. Un lien vers une carte réservée au mode expert (ex. « Gérer les règles ») l'affiche le temps de la visite, sans changer le choix.
+
+### Modifié
+- Options : un onglet par groupe dans la colonne de gauche, avec les cartes de l'onglet ouvert en dessous ; le dernier onglet ouvert est retenu. « Suivi des mails » devient deux onglets : **Classement** (comptes, À classer, dossiers Thunderbird, règles) et **Rappels et agendas** (relances, échéances, agendas Google).
+
 ## [1.6.0-rc.2] — 2026-12-12 (manifest 1.5.99.2)
 
 ### En bref

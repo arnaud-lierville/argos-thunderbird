@@ -22,17 +22,24 @@
     <main id="contenu" class="contenu"></main>
   </div>
   <template id="tpl-options">
-    <nav class="options-sommaire" aria-label="Sommaire des options">
+    <nav class="options-sommaire" aria-label="Onglets des options">
       <h1>Options d'Argos</h1>
-      <ul>
-        <li data-groupe="demarrage"><span class="sommaire-groupe">Démarrage</span>
+      <div class="mode-options" role="group" aria-label="Niveau de détail">
+        <button type="button" data-mode="simple" aria-pressed="true">Simple</button>
+        <button type="button" data-mode="expert" aria-pressed="false">Expert</button>
+      </div>
+      <p class="mode-temporaire" hidden>Affiché en mode expert pour cette carte.</p>
+      <ul class="onglets-options">
+        <li data-groupe="demarrage"><button type="button" class="onglet-options" aria-controls="g-demarrage">Démarrage</button>
           <ul><li><a href="#t-premiers-pas">Premiers pas</a></li><li><a href="#t-apparence">Apparence</a></li><li><a href="#t-retours">Un problème, une idée ?</a></li></ul></li>
-        <li data-groupe="suivi"><span class="sommaire-groupe">Suivi des mails</span>
-          <ul><li><a href="#t-comptes">Comptes</a></li><li><a href="#t-a-classer">À classer</a></li><li><a href="#t-dossiers-tb">Dossiers Thunderbird</a></li><li><a href="#t-regles">Règles</a></li><li><a href="#t-relance">Relances</a></li><li><a href="#t-echeance">Échéances</a></li><li><a href="#t-agendas">Agendas</a></li></ul></li>
-        <li data-groupe="annuaire"><span class="sommaire-groupe">Annuaire</span>
+        <li data-groupe="classement"><button type="button" class="onglet-options" aria-controls="g-classement">Classement</button>
+          <ul><li><a href="#t-comptes">Comptes</a></li><li><a href="#t-a-classer">À classer</a></li><li><a href="#t-dossiers-tb">Dossiers Thunderbird</a></li><li><a href="#t-regles">Règles</a></li></ul></li>
+        <li data-groupe="rappels"><button type="button" class="onglet-options" aria-controls="g-rappels">Rappels et agendas</button>
+          <ul><li><a href="#t-relance">Relances</a></li><li><a href="#t-echeance">Échéances</a></li><li><a href="#t-agendas">Agendas</a></li></ul></li>
+        <li data-groupe="annuaire" data-expert><button type="button" class="onglet-options" aria-controls="g-annuaire">Annuaire</button>
           <ul><li><a href="#t-annuaire">Diffusion large</a></li></ul></li>
-        <li data-groupe="donnees"><span class="sommaire-groupe">Données</span>
-          <ul><li><a href="#t-sauvegarde">Sauvegarde</a></li><li><a href="#t-stockage">Stockage</a></li><li><a href="#t-assistant">Assistant (Albert)</a></li><li><a href="#t-maj">Version et mises à jour</a></li></ul></li>
+        <li data-groupe="donnees"><button type="button" class="onglet-options" aria-controls="g-donnees">Données</button>
+          <ul><li><a href="#t-sauvegarde">Sauvegarde</a></li><li data-expert><a href="#t-stockage">Stockage</a></li><li data-expert><a href="#t-assistant">Assistant (Albert)</a></li><li><a href="#t-maj">Version et mises à jour</a></li></ul></li>
       </ul>
     </nav>
     <main class="page-options">
@@ -58,12 +65,12 @@
         </section>
         </div>
       </div>
-      <div class="groupe-options" id="g-suivi" data-groupe="suivi" aria-labelledby="tg-suivi" role="group">
-        <h2 id="tg-suivi" class="titre-groupe">Suivi des mails</h2>
+      <div class="groupe-options" id="g-classement" data-groupe="classement" aria-labelledby="tg-classement" role="group">
+        <h2 id="tg-classement" class="titre-groupe">Classement</h2>
         <div class="cartes">
         <section class="carte-options large" aria-labelledby="t-comptes" data-icone="personnes">
           <h3 id="t-comptes">Comptes</h3>
-          <p>Les comptes de Thunderbird. Un compte non suivi n'apparaît plus dans « À classer » ; les conversations déjà rattachées restent suivies sur tous les comptes. Le nom court et la couleur servent aux pastilles et au filtre par compte.</p>
+          <p>Les comptes de Thunderbird. Un compte non suivi n'apparaît plus dans « À classer » ; les conversations déjà rattachées restent suivies sur tous les comptes. <span data-expert>Le nom court et la couleur servent aux pastilles et au filtre par compte.</span></p>
           <ul id="liste-comptes" class="liste-comptes"></ul>
           <span id="statut-comptes" class="statut" aria-live="polite"></span>
         </section>
@@ -92,21 +99,30 @@
         <section class="carte-options large" aria-labelledby="t-regles" data-icone="formulaire">
           <h3 id="t-regles">Règles de classement</h3>
           <p>Des conditions (expéditeur, destinataire, objet, compte, liste) et un dossier. Une règle peut <strong>proposer</strong> ce dossier en tête d'« À classer », ou <strong>classer automatiquement</strong> dès l'arrivée du mail. La première règle qui correspond l'emporte. Les mails ne sont jamais modifiés.</p>
+          <div data-expert>
           <h4>Règles intégrées</h4>
           <p class="aide-options">Les suggestions qu'Argos fait de lui-même. Elles proposent, elles ne classent jamais d'office.</p>
           <ul id="regles-integrees" class="liste-regles"></ul>
           <span id="statut-integrees" class="statut" aria-live="polite"></span>
+          </div>
           <h4>Vos règles</h4>
           <p class="aide-options">Bilan sur les 90 derniers jours, depuis la dernière modification de la règle. Argos propose de passer une règle en « Classer automatiquement » après 5 suggestions suivies sans erreur, et met en pause une règle automatique qui s'est trompée 2 fois.</p>
           <ol id="liste-regles" class="liste-regles"></ol>
           <div class="boutons"><button id="nouvelle-regle" type="button" class="secondaire">+ Nouvelle règle</button></div>
+          <div data-expert id="bloc-suggestions">
           <h4>Suggestions (90 derniers jours)</h4>
           <p class="aide-options">Pour chaque sorte de suggestion : combien de fois elle a été affichée lors d'un classement, suivie, ou refusée (autre dossier choisi, « × »).</p>
           <table id="stats-suggestions" class="stats-suggestions"></table>
           <h4>Suggestions écartées</h4>
           <p class="aide-options">Écartées depuis « À classer » (« × » sur une suggestion, puis « Ne plus proposer ce dossier d'après… »).</p>
           <ul id="suggestions-ecartees" class="liste-regles"></ul>
+          </div>
         </section>
+        </div>
+      </div>
+      <div class="groupe-options" id="g-rappels" data-groupe="rappels" aria-labelledby="tg-rappels" role="group">
+        <h2 id="tg-rappels" class="titre-groupe">Rappels et agendas</h2>
+        <div class="cartes">
         <section class="carte-options" aria-labelledby="t-relance" data-icone="horloge">
           <h3 id="t-relance">Relances</h3>
           <p>Une conversation « En attente » sans réponse depuis ce délai remonte dans la vue Aujourd'hui.</p>
@@ -146,7 +162,7 @@
         </section>
         </div>
       </div>
-      <div class="groupe-options" id="g-annuaire" data-groupe="annuaire" aria-labelledby="tg-annuaire" role="group">
+      <div class="groupe-options" id="g-annuaire" data-groupe="annuaire" data-expert aria-labelledby="tg-annuaire" role="group">
         <h2 id="tg-annuaire" class="titre-groupe">Annuaire</h2>
         <div class="cartes">
         <section class="carte-options large" aria-labelledby="t-annuaire" data-icone="personnes">
@@ -187,16 +203,18 @@
             <span>jours sans sauvegarde (0 : jamais)</span>
             <span id="statut-rappel" class="statut" aria-live="polite"></span>
           </div>
+          <div data-expert>
           <h4>Repartir de zéro</h4>
           <p class="aide-options">Efface domaines, dossiers, conversations, annuaire, tâches, règles et dossiers Thunderbird associés, pour repartir d'une base neuve. Une sauvegarde est d'abord téléchargée et une copie automatique est faite (« Restaurer » dans Version et mises à jour annule). Les mails ne sont pas touchés.</p>
           <div class="boutons"><button id="repartir-zero" type="button" class="secondaire danger-contour">Repartir de zéro…</button></div>
+          </div>
         </section>
-        <section class="carte-options large" aria-labelledby="t-stockage" data-icone="archive">
+        <section class="carte-options large" data-expert aria-labelledby="t-stockage" data-icone="archive">
           <h3 id="t-stockage">Stockage</h3>
           <p>Ce qu'Argos garde dans Thunderbird, sur cet ordinateur, et un peu de ménage. <button type="button" class="lien" id="voir-statistiques">Voir les statistiques</button></p>
           <div id="zone-stockage"></div>
         </section>
-        <section class="carte-options large" aria-labelledby="t-assistant" data-icone="etincelles">
+        <section class="carte-options large" data-expert aria-labelledby="t-assistant" data-icone="etincelles">
           <h3 id="t-assistant">Assistant (Albert)</h3>
           <p>Albert, l'IA de l'État (DINUM), rédige à votre demande le rapport d'activité d'un dossier (bouton « Rapport… » de la fiche). <strong>Désactivé par défaut.</strong> Rien ne part tout seul : Argos vous montre d'abord le texte exact qu'il enverra, sans aucune adresse e-mail, puis l'envoie à albert.api.etalab.gouv.fr seulement sur « Envoyer à Albert ».</p>
           <details class="aide-options">
@@ -223,9 +241,11 @@
             <button id="verifier-maj" type="button" class="secondaire">Vérifier maintenant</button>
             <span id="statut-maj" class="statut" aria-live="polite"></span>
           </div>
+          <div data-expert>
           <h4>Copies automatiques des données</h4>
           <p class="aide-options">Prises avant chaque mise à jour et avant toute réorganisation des données. Les cinq dernières sont gardées dans Thunderbird.</p>
           <ul id="instantanes" class="instantanes"></ul>
+          </div>
         </section>
         </div>
       </div>
