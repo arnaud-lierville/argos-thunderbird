@@ -15,6 +15,8 @@ export interface OptionsToast {
   apresAnnulation?: () => unknown;
   /** « Annuler » fait côté page (rien à défaire dans l'arrière-plan, ex. un réglage). */
   annulerLocal?: () => unknown;
+  /** Bouton de plus, avant « Annuler » (ex. « Ouvrir » le dossier où l'on vient de classer). */
+  action?: { libelle: string; faire: () => unknown };
 }
 
 let zone: HTMLElement | null = null;
@@ -40,6 +42,19 @@ export function toast(o: OptionsToast): void {
   texte.className = "toast-texte";
   texte.textContent = o.message;
   t.append(texte);
+
+  if (o.action) {
+    const { libelle, faire } = o.action;
+    const b = document.createElement("button");
+    b.type = "button";
+    b.className = "toast-annuler";
+    b.textContent = libelle;
+    b.addEventListener("click", () => {
+      t.remove();
+      void faire();
+    });
+    t.append(b);
+  }
 
   const jetons = (o.annulations ?? []).filter((j): j is string => !!j);
   if (jetons.length) {

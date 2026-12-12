@@ -237,6 +237,8 @@ export type Requete =
 export interface DomainesEtDossiers {
   domaines: Domaine[];
   dossiers: Dossier[];
+  /** Conversations à attribuer (dans le Général), par id de domaine. */
+  aAttribuer?: Record<string, number>;
 }
 
 export interface InfoRattachement {
@@ -361,6 +363,8 @@ export interface Protagoniste {
 
 export interface ProtagonistesDuDossier {
   protagonistes: Protagoniste[];
+  /** Adresses d'établissement (ce.UAI@…) : montrées à part, pas comme des personnes. */
+  etablissements: (Protagoniste & { uai: string })[];
   /** Nombre d'adresses retirées à la main de ce dossier. */
   retirees: number;
 }
@@ -650,9 +654,9 @@ export interface GroupeAClasser {
 export interface VueAClasser {
   groupes: GroupeAClasser[];
   jours: number;
-  /** Date de début (AAAA-MM-JJ) si elle limite la période plus que `jours`, sinon "". */
+  /** Date de début réglée, ramenée à JOURS_A_CLASSER_MAX jours au plus (AAAA-MM-JJ), sinon "" (période de `jours` jours). */
   debutEffectif: string;
-  /** Date de début réglée (AAAA-MM-JJ), ou "". */
+  /** Date de début réglée (AAAA-MM-JJ), ou "" : la période est alors celle des `jours` derniers jours. */
   debut: string;
   /** Seuil de diffusion large (réglage de l'annuaire), rappelé dans la vue. */
   seuilDiffusion: number;

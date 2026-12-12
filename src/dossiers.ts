@@ -66,6 +66,7 @@ import { afficherOptions, enregistrerOptionsEnAttente, optionsAffichees, rafraic
 import {
   APPARENCES,
   ETATS_RATTACHEMENT,
+  JOURS_A_CLASSER_MAX,
   type Apparence,
   type ChampPropre,
   type Contact,
@@ -1258,6 +1259,13 @@ function noeudDossier(d: Dossier, avecDomaine = false, recent = false, sousDomai
   b.title = dom ? `${d.nom} · ${dom.nom}` : d.nom;
   if (selection === d.id) marquerCroquis(nom, "souligne", d.id);
   if (avecDomaine && dom) b.append(marqueDomaine(dom));
+  if (sousDomaine && dom) {
+    // Sous la ligne de son domaine : filet à sa couleur et petite icône de dossier (≠ ligne du domaine).
+    b.style.setProperty("--couleur-domaine", dom.couleur);
+    const ic = icone("dossier", 13);
+    ic.classList.add("icone-dossier");
+    b.append(ic);
+  }
   b.append(nom);
   if (d.etat !== "actif") b.append(el("span", "noeud-etat", { clos: "clos", veille: "en veille", archive: "archivé" }[d.etat]));
   b.addEventListener("click", () => choisir(d.id));
@@ -1379,6 +1387,7 @@ function afficherArbre(): void {
     // Ligne du domaine : chevron (plier / déplier ses dossiers), puis marque, nom et nombre de dossiers ;
     // le nom ouvre sa page (où l'on crée un dossier).
     const ligne = el("div", "ligne-domaine dans-bloc");
+    ligne.style.setProperty("--couleur-domaine", dom.couleur);
     const basculer = (ouvrir: boolean) => {
       const s = domainesDeplies();
       if (ouvrir) s.add(dom.id);
@@ -1404,6 +1413,13 @@ function afficherArbre(): void {
     const n = el("span", "nombre-dossiers", `· ${nb}`);
     n.title = `${nb} dossier${nb > 1 ? "s" : ""}`;
     titre.append(marqueDomaine(dom), el("span", "nom-noeud", dom.nom), n);
+    // Conversations pas encore dans un dossier : visibles même quand le domaine n'a aucun dossier.
+    const nbAAttribuer = donnees.aAttribuer?.[dom.id] ?? 0;
+    if (nbAAttribuer) {
+      const a = el("span", "a-attribuer-arbre", String(nbAAttribuer));
+      a.title = `${nbAAttribuer} conversation${nbAAttribuer > 1 ? "s" : ""} à attribuer à un dossier`;
+      titre.append(a);
+    }
     titre.addEventListener("click", () => choisir(cle));
     // Clavier : → déplie, ← replie (comme un arbre).
     titre.addEventListener("keydown", (ev) => {
@@ -1434,6 +1450,7 @@ function afficherArbre(): void {
       if (renvoi) {
         const b = el("button", "noeud renvoi-domaine", renvoi);
         b.type = "button";
+        b.style.setProperty("--couleur-domaine", dom.couleur);
         b.title = `Page du domaine ${dom.nom}`;
         b.addEventListener("click", () => choisir(cle));
         items.push(b);
@@ -1626,24 +1643,15 @@ function celluleATraiter(r: ResumeDossier): HTMLElement {
   return td;
 }
 
-/** Vue d'ensemble d'un domaine : ses dossiers, avec ce qui reste à traiter. */
-/** Titre de section (h2) avec un bouton d'action à sa droite. */
-function titreAvecAction(titre: string, action: string, surClic: () => void): HTMLElement {
-  const ligne = el("div", "titre-section");
-  const b = el("button", "secondaire petit", action);
-  b.addEventListener("click", surClic);
-  ligne.append(el("h2", "", titre), b);
-  return ligne;
-}
-
 /**
- * Page d'un domaine : description, conversations à attribuer (son dossier Général,
- * jamais affiché comme un dossier) et liste de ses dossiers.
+ * Page d'un domaine : conversations à attribuer (son dossier Général, jamais affiché
+ * comme un dossier), ses dossiers, puis sa description.
  */
 function afficherDomaine(domaineId: string, resume: ResumeDossier[], aAttribuer: LigneConversation[]): void {
   const dom = donnees.domaines.find((x) => x.id === domaineId);
   if (!dom) return;
-  const entete = el("div", "entete");
+  const entete = el("div", "entete entete-domaine");
+  entete.style.setProperty("--couleur-domaine", dom.couleur);
   const sur = el("div", "surtitre", "Domaine");
   sur.style.color = dom.couleur;
   const ic = iconeDomaine(dom.icone, 13);
@@ -1656,7 +1664,10 @@ function afficherDomaine(domaineId: string, resume: ResumeDossier[], aAttribuer:
   statut.id = "statut";
   statut.setAttribute("aria-live", "polite");
   const ligneTitre = el("div", "ligne-titre");
-  ligneTitre.append(el("h1", "titre-manuscrit", dom.nom), modifier, supprimer, statut);
+  // « + Nouveau dossier » dans l'en-tête : toujours à portée, quelle que soit la longueur de la page.
+  const nouveau = el("button", "primaire petit", "+ Nouveau dossier");
+  nouveau.addEventListener("click", () => ouvrirNouveau({ domaineId: dom.id, nom: "" }));
+  ligneTitre.append(el("h1", "titre-manuscrit", dom.nom), nouveau, modifier, supprimer, statut);
   entete.append(sur, ligneTitre);
 
   // Description libre du domaine, enregistrée au fil de la saisie.
@@ -1734,7 +1745,7 @@ function afficherDomaine(domaineId: string, resume: ResumeDossier[], aAttribuer:
       ),
     );
     let corps: HTMLElement;
-    if (!lignesTriees.length) corps = el("p", "vide", "Aucun dossier dans ce domaine. Créez-en un avec « + Nouveau dossier ».");
+    if (!lignesTriees.length) corps = el("p", "vide", "Aucun dossier dans ce domaine. Créez-en un avec « + Nouveau dossier » (en haut de la page).");
     else if (!lignes.length) corps = el("p", "vide", "Aucun dossier avec ces filtres.");
     else if (vue === "tableau") corps = tableauDossiers(lignes);
     else if (vue === "carte") {
@@ -1753,11 +1764,12 @@ function afficherDomaine(domaineId: string, resume: ResumeDossier[], aAttribuer:
   contenu.replaceChildren(
     entete,
     ...(resume.length || aAttribuer.length ? [] : [pourCommencer()]),
+    // Sans dossier, les conversations à attribuer sont tout le domaine : la section s'ouvre d'office.
+    blocAAttribuer(aAttribuer, !lignesTriees.length && aAttribuer.length > 0),
+    el("h2", "", `Dossiers (${lignesTriees.length})`),
+    zoneDossiers,
     el("h2", "", "Description"),
     zoneDescription,
-    blocAAttribuer(aAttribuer),
-    titreAvecAction(`Dossiers (${lignesTriees.length})`, "+ Nouveau dossier", () => ouvrirNouveau({ domaineId: dom.id, nom: "" })),
-    zoneDossiers,
     ...(dom.deplacements || resume.some((r) => r.dossier.deplacements?.length) ? [el("h2", "", "Déplacements"), syntheseDeplacements({ domaineId: dom.id })] : []),
     ...(archives.length ? [blocArchives(archives.map((r) => r.dossier))] : []),
   );
@@ -1767,7 +1779,7 @@ function afficherDomaine(domaineId: string, resume: ResumeDossier[], aAttribuer:
  * Section repliable (titre h2 + contenu rempli à la première ouverture), repliée par défaut ;
  * ouverte ou repliée : retenu dans `localStorage` sous `cle` ("1" / "0").
  */
-function blocRepliable(cle: string, titre: string, remplir: () => HTMLElement, classe = ""): HTMLElement {
+function blocRepliable(cle: string, titre: string, remplir: () => HTMLElement, classe = "", ouvertDOffice = false): HTMLElement {
   const details = el("details", `section-fiche ${classe}`.trim());
   const resume = el("summary");
   resume.append(el("h2", "", titre));
@@ -1780,7 +1792,7 @@ function blocRepliable(cle: string, titre: string, remplir: () => HTMLElement, c
     corps.append(remplir());
     poserCroquis(corps);
   };
-  details.open = localStorage.getItem(cle) === "1";
+  details.open = ouvertDOffice || localStorage.getItem(cle) === "1";
   if (details.open) ouvrir();
   details.addEventListener("toggle", () => {
     if (details.open) ouvrir();
@@ -1789,11 +1801,14 @@ function blocRepliable(cle: string, titre: string, remplir: () => HTMLElement, c
   return details;
 }
 
-/** « À attribuer » de la page du domaine : repliable, replié par défaut (retenu pour tous les domaines). */
-function blocAAttribuer(aAttribuer: LigneConversation[]): HTMLElement {
+/**
+ * « À attribuer » de la page du domaine : repliable, replié par défaut (retenu pour tous les domaines) ;
+ * ouvert d'office quand le domaine n'a pas encore de dossier (le choix retenu n'est pas modifié).
+ */
+function blocAAttribuer(aAttribuer: LigneConversation[], ouvertDOffice = false): HTMLElement {
   return blocRepliable("argos.aAttribuerOuvert", `À attribuer à un dossier (${aAttribuer.length})`, () =>
     listeConversations(aAttribuer, { dossier: false, vide: "Aucune conversation en attente d'attribution." }),
-  "section-a-attribuer");
+  "section-a-attribuer", ouvertDOffice);
 }
 
 // ---------------------------------------------------------------------------
@@ -2287,10 +2302,19 @@ async function archiver(d: Dossier): Promise<void> {
 function afficherFiche(d: Dossier, convs: LigneConversation[]): void {
   const dom = donnees.domaines.find((x) => x.id === d.domaineId);
   const entete = el("div", "entete");
-  const sur = el("div", "surtitre", dom?.nom ?? "");
-  if (dom) sur.style.color = dom.couleur;
-  const ic = iconeDomaine(dom?.icone, 13);
-  if (ic) sur.prepend(ic);
+  // Fil d'Ariane : le domaine (lien vers sa page, aussi Alt+↑) puis « › ».
+  const sur = el("nav", "surtitre ariane");
+  sur.setAttribute("aria-label", "Emplacement");
+  if (dom) {
+    sur.style.setProperty("--couleur-domaine", dom.couleur);
+    const lien = el("button", "lien-domaine", dom.nom);
+    lien.type = "button";
+    lien.title = `Page du domaine ${dom.nom} (Alt+↑)`;
+    const ic = iconeDomaine(dom.icone, 13);
+    if (ic) lien.prepend(ic);
+    lien.addEventListener("click", () => choisir(DOMAINE + dom.id));
+    sur.append(lien, el("span", "separateur", "›"));
+  }
 
   // État du dossier : actif / en veille / clos.
   const etats = el("div", "etats-dossier");
@@ -3516,6 +3540,19 @@ function remplirInterlocuteurs(d: Dossier, bloc: HTMLElement, titre: HTMLElement
       if (monTour !== tour) return;
       titre.textContent = `Interlocuteurs (${res.protagonistes.length})`;
       const elements: HTMLElement[] = [];
+      // Adresses d'établissement (ce.UAI@…) : une ligne chacune au-dessus des personnes.
+      for (const x of res.etablissements) {
+        const p = el("p", "etab-interlocuteur");
+        const e = etabParUai.get(x.uai);
+        p.append(icone("batiment", 14), document.createTextNode(" Établissement : "));
+        if (e) {
+          const lien = el("button", "lien", `${e.nom} (${e.commune})`);
+          lien.addEventListener("click", () => choisir(ETAB + x.uai));
+          p.append(lien);
+        } else p.append(document.createTextNode(x.uai));
+        p.append(el("span", "aide", ` · ${x.contact.email} · ${x.mails} mail${x.mails > 1 ? "s" : ""} · dernier le ${dateCourte(x.dernier)}`));
+        elements.push(p);
+      }
       if (!res.protagonistes.length) {
         elements.push(el("p", "vide", "Aucune adresse repérée (les diffusions larges et vos propres adresses ne comptent pas)."));
       } else {
@@ -3885,6 +3922,16 @@ async function envoyerModifs(c: Contact, modifs: Partial<Pick<Contact, "nom" | "
 let pileRetour: string[] = [];
 
 /** Fiche d'une personne ou d'un établissement (pas les listes). */
+// Alt+↑ dans la fiche d'un dossier : remonter à la page de son domaine (comme le fil d'Ariane).
+document.addEventListener("keydown", (ev) => {
+  if (!ev.altKey || ev.key !== "ArrowUp" || ev.ctrlKey || ev.metaKey || ev.shiftKey) return;
+  if (document.querySelector("dialog[open]")) return;
+  const d = donnees.dossiers.find((x) => x.id === selection);
+  if (!d || domaineDuGeneral(d.id)) return;
+  ev.preventDefault();
+  choisir(DOMAINE + d.domaineId);
+});
+
 function estFiche(id: string): boolean {
   return id.startsWith(CONTACT) || id.startsWith(ETAB);
 }
@@ -3936,12 +3983,23 @@ function boutonRetour(defaut: string): HTMLButtonElement {
 }
 
 function aller(id: string): void {
-  void Promise.all([viderEnAttente(), enregistrerOptionsEnAttente()]).then(() => {
+  // Clic (ou Entrée) dans l'arbre : la nouvelle vue s'affiche en haut et prend le focus.
+  const depuisArbre = arbre.contains(document.activeElement);
+  void Promise.all([viderEnAttente(), enregistrerOptionsEnAttente()]).then(async () => {
     if (id === OPTIONS && selection !== OPTIONS) avantOptions = selection;
+    const autreVue = id !== selection;
     selection = id;
     noterDossierOuvert(id);
     afficherArbre();
-    return afficherContenu();
+    await afficherContenu();
+    if (autreVue) window.scrollTo(0, 0);
+    if (depuisArbre && id !== OPTIONS) {
+      const titre = contenu.querySelector<HTMLElement>("h1");
+      if (titre) {
+        titre.tabIndex = -1;
+        titre.focus({ preventScroll: true });
+      }
+    }
   }).catch(erreur);
 }
 
@@ -4530,12 +4588,14 @@ function proposerRegle(fils: GroupeAClasser[], dossierId: string, etat: EtatRatt
 }
 
 function annoncerClassement(b: BilanClassement, dossierId: string): void {
+  void relireDomaines().catch(console.error); // compteurs « à attribuer » de l'arbre
   const n = b.conversations;
   toast({
     message:
       (n === 1 ? `1 conversation classée dans ${nomDossier(dossierId)}.` : `${n} conversations classées dans ${nomDossier(dossierId)}.`) +
       (b.erreurs ? ` ${b.erreurs} mail(s) introuvable(s) ou en erreur : voir la console.` : ""),
     icone: "dossier",
+    action: actionOuvrir(dossierId),
     annulations: [b.annulation],
     apresAnnulation: toutRedessiner,
   });
@@ -4543,7 +4603,20 @@ function annoncerClassement(b: BilanClassement, dossierId: string): void {
 
 function annoncerDeplacement(l: LigneConversation, dossierId: string, res: ActionAnnulable | undefined): void {
   const de = l.dossier ? ` de ${nomDossier(l.dossier.id)}` : "";
-  toast({ message: `${sujetCite(l)} déplacée${de} vers ${nomDossier(dossierId)}.`, icone: "droite", annulations: [res?.annulation], apresAnnulation: toutRedessiner });
+  toast({
+    message: `${sujetCite(l)} déplacée${de} vers ${nomDossier(dossierId)}.`,
+    icone: "droite",
+    action: actionOuvrir(dossierId),
+    annulations: [res?.annulation],
+    apresAnnulation: toutRedessiner,
+  });
+}
+
+/** « Ouvrir » d'un toast de classement : on reste où l'on est, le dossier (ou son domaine) est à un clic. */
+function actionOuvrir(dossierId: string): { libelle: string; faire: () => void } | undefined {
+  const dom = domaineDuGeneral(dossierId);
+  const cible = dom ? DOMAINE + dom.id : dossierId;
+  return cible === selection ? undefined : { libelle: "Ouvrir", faire: () => choisir(cible) };
 }
 
 /** Suggestions affichées pour ces fils, « source>dossierId » (journal des classements). */
@@ -4939,69 +5012,104 @@ function aujourdhuiJour(): string {
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
 }
 
-/** Date de début du classement (même réglage que dans Options). */
+/** Période d'« À classer » (mêmes réglages que dans Options) : saisie ouverte ou non. */
 let saisieDebutOuverte = false;
 
+/** AAAA-MM-JJ (heure locale) il y a `jours` jours. */
+function ilYA(jours: number): string {
+  const d = new Date(Date.now() - jours * 86_400_000);
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+}
+
+/**
+ * Une seule période (12/12/2026) : « les N derniers jours » ou « depuis le … » (60 jours au plus).
+ * Fermée : une phrase et « Changer » ; ouverte : les deux choix.
+ */
 function ligneDebutAClasser(vue: VueAClasser): HTMLElement {
   const ligne = el("div", "debut-a-classer");
-  if (vue.debut && !saisieDebutOuverte) {
+  if (!saisieDebutOuverte) {
     const changer = el("button", "lien", "Changer");
     changer.addEventListener("click", () => {
       saisieDebutOuverte = true;
       afficherAClasser();
+      contenu.querySelector<HTMLElement>(".debut-a-classer input:checked")?.focus();
     });
-    const retirer = el("button", "lien", "Retirer");
-    retirer.title = "Plus de date de début : seule la période de N jours compte";
-    retirer.addEventListener("click", () => void appliquerDebut("").catch(erreur));
-    ligne.append(
-      el("span", "", `Classement à partir du ${dateLongue(vue.debut)}`),
-      el("span", "aide", vue.debutEffectif ? "" : `(sans effet : plus ancienne que les ${vue.jours} jours)`),
-      changer,
-      retirer,
-    );
+    const texte = vue.debut
+      ? vue.debutEffectif !== vue.debut
+        ? `Période : depuis le ${dateLongue(vue.debutEffectif)} (date choisie, le ${dateLongue(vue.debut)}, ramenée à ${JOURS_A_CLASSER_MAX} jours)`
+        : `Période : depuis le ${dateLongue(vue.debut)}`
+      : `Période : les ${vue.jours} derniers jours (depuis le ${dateLongue(ilYA(vue.jours))})`;
+    ligne.append(el("span", "", texte), changer);
     return ligne;
   }
-  const libelle = el("label", "", "Classer à partir du");
-  const saisie = el("input");
-  saisie.type = "date";
-  saisie.max = aujourdhuiJour();
-  saisie.value = vue.debut || aujourdhuiJour();
-  saisie.id = "debut-a-classer-vue";
-  libelle.htmlFor = saisie.id;
+  const nom = "periode-a-classer-vue";
+  const choixJours = el("input");
+  choixJours.type = "radio";
+  choixJours.name = nom;
+  choixJours.id = "periode-jours-vue";
+  choixJours.checked = !vue.debut;
+  const jours = el("input");
+  jours.type = "number";
+  jours.min = "1";
+  jours.max = String(JOURS_A_CLASSER_MAX);
+  jours.value = String(vue.jours);
+  jours.setAttribute("aria-label", "Nombre de jours");
+  jours.addEventListener("focus", () => (choixJours.checked = true));
+  const lJours = el("label", "", "Les");
+  lJours.htmlFor = choixJours.id;
+
+  const choixDate = el("input");
+  choixDate.type = "radio";
+  choixDate.name = nom;
+  choixDate.id = "periode-date-vue";
+  choixDate.checked = !!vue.debut;
+  const date = el("input");
+  date.type = "date";
+  date.max = aujourdhuiJour();
+  date.min = ilYA(JOURS_A_CLASSER_MAX);
+  date.value = vue.debut || aujourdhuiJour();
+  date.setAttribute("aria-label", "Date de début");
+  date.addEventListener("focus", () => (choixDate.checked = true));
+  const lDate = el("label", "", "Depuis le");
+  lDate.htmlFor = choixDate.id;
+
   const appliquer = el("button", "secondaire petit", "Appliquer");
-  appliquer.title = "Les fils antérieurs à cette date ne seront plus proposés (les mails ne sont pas modifiés)";
+  appliquer.title = "Les mails ne sont pas modifiés ; la période se règle aussi dans Options";
   appliquer.addEventListener("click", () => {
-    const jour = saisie.value;
-    if (!/^\d{4}-\d{2}-\d{2}$/.test(jour)) return saisie.focus();
-    const limite = new Date(`${jour}T00:00`).toISOString();
-    const n = vue.groupes.filter((g) => !g.ecarte && g.dernier < limite).length;
-    const message =
-      (n === 0
-        ? `Aucun fil affiché n'est antérieur au ${dateLongue(jour)}.`
-        : n === 1
-          ? `1 fil antérieur au ${dateLongue(jour)} ne sera plus proposé.`
-          : `${n} fils antérieurs au ${dateLongue(jour)} ne seront plus proposés.`) +
-      "\n\nLes mails ne sont pas modifiés. La date se change ou se retire ici ou dans Options.";
-    void confirmer(message, { titre: "Classer à partir d'une date", ok: "Appliquer" })
-      .then((ok) => (ok ? appliquerDebut(jour) : undefined))
-      .catch(erreur);
+    if (choixDate.checked) {
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(date.value)) return date.focus();
+      void appliquerPeriode({ debutAClasser: date.value }).catch(erreur);
+    } else {
+      const n = Number(jours.value);
+      if (!Number.isInteger(n) || n < 1 || n > JOURS_A_CLASSER_MAX) return jours.focus();
+      void appliquerPeriode({ joursAClasser: n, debutAClasser: "" }).catch(erreur);
+    }
   });
-  ligne.append(libelle, saisie, appliquer);
-  if (saisieDebutOuverte) {
-    const annuler = el("button", "lien", "Annuler");
-    annuler.addEventListener("click", () => {
-      saisieDebutOuverte = false;
-      afficherAClasser();
-    });
-    ligne.append(annuler);
-  }
+  const annuler = el("button", "lien", "Annuler");
+  annuler.addEventListener("click", () => {
+    saisieDebutOuverte = false;
+    afficherAClasser();
+  });
+  const groupe = (...x: HTMLElement[]) => {
+    const g = el("span", "choix-periode");
+    g.append(...x);
+    return g;
+  };
+  ligne.setAttribute("role", "group");
+  ligne.setAttribute("aria-label", "Période d'« À classer »");
+  ligne.append(
+    el("span", "", "Période :"),
+    groupe(choixJours, lJours, jours, el("span", "", "derniers jours")),
+    groupe(choixDate, lDate, date),
+    appliquer,
+    annuler,
+  );
   return ligne;
 }
 
-async function appliquerDebut(jour: string): Promise<void> {
-  await envoyer({ type: "modifierReglages", reglages: { debutAClasser: jour } });
+async function appliquerPeriode(reglages: Partial<Reglages>): Promise<void> {
+  await envoyer({ type: "modifierReglages", reglages });
   saisieDebutOuverte = false;
-  // Pas de message : la ligne « Classement à partir du … » (ou son absence) le montre déjà.
   await chargerAClasser();
   afficherArbre();
   if (selection === A_CLASSER) afficherAClasser();
@@ -5117,9 +5225,7 @@ function afficherAClasser(): void {
     el(
       "p",
       "aide",
-      (vue.debutEffectif
-        ? `Mails reçus ou envoyés depuis le ${dateLongue(vue.debutEffectif)} qui ne sont dans aucun dossier. `
-        : `Mails reçus ou envoyés depuis ${vue.jours} jours qui ne sont dans aucun dossier (période réglable dans Options). `) +
+      "Mails reçus ou envoyés sur la période ci-dessous qui ne sont dans aucun dossier. " +
         "Classer rattache le fil entier ; Écarter le retire de cette liste. Les mails ne sont jamais modifiés.",
     ),
     ligneDebutAClasser(vue),
@@ -5359,9 +5465,12 @@ formNouveau.addEventListener("submit", async (ev) => {
   }
   try {
     const d = await envoyer<Dossier>({ type: "creerDossier", domaineId: nvDomaine.value, nom, valeurs, champsMasques: [...nvMasques] });
+    // Créé pendant un classement ou un déplacement : on reste où l'on est (le toast propose « Ouvrir »).
+    const pendantUnClassement = !!apresCreation;
     if (apresCreation) await apresCreation(d);
     apresCreation = null;
     dlg.close();
+    if (pendantUnClassement) return void (await charger());
     q.value = "";
     await charger();
     choisir(d.id);
@@ -5411,11 +5520,13 @@ function ouvrirDeplacer(l: LigneConversation): void {
   aDeplacer = l;
   aClasserDlg = null;
   aChoisirDlg = null;
+  // Son domaine est en tête : déplié d'office s'il est grand.
+  if (l.domaineId) depliesClasser.add(l.domaineId);
   (document.getElementById("cl-nouveau") as HTMLElement).hidden = false;
-  clTitre.textContent = "Déplacer vers un autre dossier";
+  clTitre.textContent = domaineDuGeneral(l.dossierId) ? "Attribuer à un dossier" : "Déplacer vers un autre dossier";
   montrerDomaineRapide(false);
   clNouveauDomaine.hidden = true;
-  clSujet.textContent = `« ${l.conversation.sujet || "(sans objet)"} » — actuellement dans ${l.domaine?.nom ?? ""} › ${l.dossier?.nom ?? ""}`;
+  clSujet.textContent = `« ${l.conversation.sujet || "(sans objet)"} » — actuellement dans ${nomDossier(l.dossierId)}. Tous les domaines sont proposés, le sien en tête.`;
   clEtatsBloc.hidden = true;
   clQ.value = "";
   afficherChoixDeplacer();
@@ -5475,11 +5586,13 @@ const depliesClasser = new Set<string>();
  * sans recherche, par domaine, un grand domaine replié
  * sur une ligne (`replie` : nombre de dossiers). « À attribuer plus tard » en dernier.
  */
-function choixClasser(t: string): { id: string; nom: string; domaine: Domaine; replie?: number; ouvert?: boolean }[] {
+function choixClasser(t: string, domaineEnTete?: string): { id: string; nom: string; domaine: Domaine; replie?: number; ouvert?: boolean }[] {
   const res: { id: string; nom: string; domaine: Domaine; replie?: number; ouvert?: boolean }[] = [];
   const general: { id: string; nom: string; domaine: Domaine }[] = [];
   const garde = (x: { nom: string; domaine: Domaine }) => !t || sansAccents(`${x.domaine.nom} ${x.nom}`).includes(sansAccents(t));
-  for (const domaine of donnees.domaines) {
+  // « Déplacer… » : le domaine de la conversation d'abord.
+  const domaines = [...donnees.domaines].sort((a, b) => Number(b.id === domaineEnTete) - Number(a.id === domaineEnTete));
+  for (const domaine of domaines) {
     const ici: { id: string; nom: string; domaine: Domaine }[] = [];
     for (const d of donnees.dossiers.filter((x) => x.domaineId === domaine.id && x.etat !== "clos")) {
       if (d.etat === ARCHIVE) continue;
@@ -5502,11 +5615,13 @@ function choixClasser(t: string): { id: string; nom: string; domaine: Domaine; r
 
 function afficherChoixDeplacer(): void {
   const t = clQ.value.trim().toLowerCase();
-  if (aClasserDlg || aChoisirDlg) {
+  if (aClasserDlg || aChoisirDlg || aDeplacer) {
     const c = aClasserDlg;
     const libre = aChoisirDlg;
+    // « Déplacer… » / « Attribuer… » : tous les domaines (le sien en tête), sauf le dossier actuel.
+    const l = aDeplacer;
     const generaux = new Set(donnees.domaines.map((x) => x.dossierGeneralId));
-    const choix = choixClasser(t).filter((x) => !libre || !generaux.has(x.id));
+    const choix = choixClasser(t, l?.domaineId).filter((x) => (!libre || !generaux.has(x.id)) && x.id !== l?.dossierId);
     if (!choix.length) {
       clListe.replaceChildren(el("li", "vide", t ? "Aucun dossier ne correspond." : "Aucun dossier."));
       return;
@@ -5538,35 +5653,13 @@ function afficherChoixDeplacer(): void {
             aChoisirDlg = null;
             libre.apres(x.id);
           } else if (c) void classerVers(c, x.id).catch(erreur);
+          else if (l) void deplacerVers(l, x.id).catch(erreur);
         });
         li.append(b);
         return li;
       }),
     );
-    return;
   }
-  if (!aDeplacer) return;
-  const l = aDeplacer;
-  const dossiers = donnees.dossiers
-    .filter((d) => d.domaineId === l.domaineId && d.etat !== "clos" && d.etat !== ARCHIVE && d.id !== l.dossierId)
-    .map((d) => ({ d, nom: domaineDuGeneral(d.id) ? `${l.domaine?.nom ?? ""} (à attribuer plus tard)` : d.nom }))
-    .filter((x) => !t || x.nom.toLowerCase().includes(t))
-    // Le retour « à attribuer » en dernier.
-    .sort((a, b) => Number(!!domaineDuGeneral(a.d.id)) - Number(!!domaineDuGeneral(b.d.id)) || a.nom.localeCompare(b.nom, "fr"));
-  if (!dossiers.length) {
-    clListe.replaceChildren(el("li", "vide", t ? "Aucun dossier ne correspond." : "Aucun autre dossier dans ce domaine."));
-    return;
-  }
-  clListe.replaceChildren(
-    ...dossiers.map(({ d, nom }) => {
-      const li = el("li");
-      const b = el("button", "noeud", nom);
-      b.type = "button";
-      b.addEventListener("click", () => void deplacerVers(l, d.id).catch(erreur));
-      li.append(b);
-      return li;
-    }),
-  );
 }
 
 async function deplacerVers(l: LigneConversation, dossierId: string): Promise<void> {
@@ -5574,6 +5667,7 @@ async function deplacerVers(l: LigneConversation, dossierId: string): Promise<vo
   annoncerDeplacement(l, dossierId, res);
   dlgDeplacer.close();
   aDeplacer = null;
+  await relireDomaines(); // compteurs « à attribuer » de l'arbre
   await afficherContenu();
 }
 
@@ -5888,17 +5982,23 @@ function afficherChampsDomaine(): void {
 
       // Règle : un champ déjà enregistré garde son type et ne se retire pas.
       const existant = !!dmDomaine && !!c.id;
-      // Exception : un champ texte existant peut devenir « Établissement » (conversion des valeurs).
-      const convertible = existant && c.typeOrigine === "texte";
+      // Exceptions : un champ texte existant peut devenir « Établissement » (conversion des valeurs),
+      // un champ « Personne » peut devenir « Liste de personnes » (plusieurs référents…).
+      const conversions: Partial<Record<ChampPropre["type"], ChampPropre["type"]>> = { texte: "etablissement", personne: "personnes" };
+      const cibleConversion = existant && c.typeOrigine ? conversions[c.typeOrigine] : undefined;
+      const convertible = !!cibleConversion;
       const type = el("select");
       type.disabled = existant && !convertible;
       if (existant) {
-        type.title = convertible
-          ? "Un champ texte peut devenir « Établissement » : les valeurs reconnues sont converties"
-          : "Le type d'un champ existant ne change pas";
+        type.title =
+          c.typeOrigine === "texte" && convertible
+            ? "Un champ texte peut devenir « Établissement » : les valeurs reconnues sont converties"
+            : c.typeOrigine === "personne"
+              ? "Un champ « Personne » peut devenir « Liste de personnes » : chaque personne déjà saisie est gardée"
+              : "Le type d'un champ existant ne change pas";
       }
       type.setAttribute("aria-label", "Type du champ");
-      const typesPossibles = convertible ? TYPES_CHAMP.filter((t) => t.id === "texte" || t.id === "etablissement") : TYPES_CHAMP;
+      const typesPossibles = convertible ? TYPES_CHAMP.filter((t) => t.id === c.typeOrigine || t.id === cibleConversion) : TYPES_CHAMP;
       for (const t of typesPossibles) type.append(new Option(t.label, t.id, false, t.id === c.type));
       type.addEventListener("change", () => {
         c.type = type.value as ChampPropre["type"];
@@ -6010,6 +6110,17 @@ function champsSaisis(champs: ChampEdite[]): DomaineSaisi["champs"] {
   };
   if (dmAccueil) {
     await ajouterBrouillon(saisi);
+    return;
+  }
+  const versListe = dmChamps.filter((c) => c.typeOrigine === "personne" && c.type === "personnes");
+  if (
+    versListe.length &&
+    !(await confirmer(
+      `Transformer ${versListe.map((c) => `« ${c.label} »`).join(", ")} en Liste de personnes ?\n\n` +
+        "Chaque dossier garde la personne déjà saisie ; on pourra en ajouter d'autres, avec un rôle.\n\nCette conversion est définitive.",
+      { titre: "Conversion en Liste de personnes", ok: "Convertir" },
+    ))
+  ) {
     return;
   }
   const conversions = dmChamps.filter((c) => c.typeOrigine === "texte" && c.type === "etablissement");

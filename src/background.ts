@@ -2182,11 +2182,12 @@ function aClasser(): Promise<VueAClasser> {
 
 async function calculerAClasser(): Promise<VueAClasser> {
   const { joursAClasser: jours, debutAClasser: debut, seuilDiffusion, reglesIntegrees: integrees } = await lireReglages();
-  // La plus récente des deux limites : N derniers jours, ou date de début (à 0 h, heure locale).
-  const parJours = new Date(Date.now() - jours * JOUR_MS);
+  // Une seule période (12/12/2026) : la date de début si elle est réglée (à 0 h, heure locale ;
+  // JOURS_A_CLASSER_MAX jours en arrière au plus), sinon les N derniers jours.
   const parDebut = debut ? new Date(`${debut}T00:00`) : undefined;
-  const debutEffectif = parDebut && parDebut > parJours ? debut : "";
-  const depuis = debutEffectif ? parDebut! : parJours;
+  const plancher = new Date(Date.now() - JOURS_A_CLASSER_MAX * JOUR_MS);
+  const depuis = parDebut ? (parDebut > plancher ? parDebut : plancher) : new Date(Date.now() - jours * JOUR_MS);
+  const debutEffectif = parDebut ? jourLocalIso(depuis) : "";
   const moi = await adressesUtilisateur();
   // Mails rangés dans un dossier Thunderbird associé pendant que Thunderbird était fermé.
   await rattraperDossiersTb().catch((e) => console.warn("Argos : rattrapage des dossiers Thunderbird", e));
@@ -3042,10 +3043,12 @@ messenger.messages.onCopied.addListener((_avant: unknown, apres: unknown) => voi
 async function traiter(req: Requete, sender: { tab?: { id: number } }): Promise<unknown> {
   switch (req.type) {
     case "listerDomainesEtDossiers": {
-      const res: DomainesEtDossiers = {
-        domaines: (await getAll("domaines")).sort((a, b) => a.ordre - b.ordre),
-        dossiers: await getAll("dossiers"),
-      };
+      const domaines = (await getAll("domaines")).sort((a, b) => a.ordre - b.ordre);
+      const aAttribuer: Record<string, number> = {};
+      for (const dom of domaines) {
+        if (dom.dossierGeneralId) aAttribuer[dom.id] = (await getByIndex("rattachements", "dossierId", dom.dossierGeneralId)).length;
+      }
+      const res: DomainesEtDossiers = { domaines, dossiers: await getAll("dossiers"), aAttribuer };
       return res;
     }
 
@@ -3142,8 +3145,10 @@ async function traiter(req: Requete, sender: { tab?: { id: number } }): Promise<
       for (const ancien of dom.champs.filter((c) => !c.masque)) {
         const garde = saisi.champs.find((c) => c.id === ancien.id);
         if (!garde) throw new Error(`Le champ « ${ancien.label} » ne peut pas être retiré.`);
-        // Seule exception : un champ texte peut devenir « Établissement » (conversion unique des valeurs).
-        const conversionPermise = ancien.type === "texte" && garde.type === "etablissement";
+        // Exceptions (conversions uniques des valeurs) : un champ texte peut devenir « Établissement »,
+        // un champ « Personne » peut devenir « Liste de personnes » (12/12/2026, sans perte).
+        const conversionPermise =
+          (ancien.type === "texte" && garde.type === "etablissement") || (ancien.type === "personne" && garde.type === "personnes");
         if (garde.type !== ancien.type && !conversionPermise) {
           throw new Error(`Le type du champ « ${ancien.label} » ne peut pas changer.`);
         }
@@ -3178,6 +3183,10 @@ async function traiter(req: Requete, sender: { tab?: { id: number } }): Promise<
       for (const ancien of dom.champs.filter((c) => !c.masque && c.type === "texte")) {
         const nouveau = modifie.champs.find((c) => c.id === ancien.id);
         if (nouveau?.type === "etablissement") res.conversion = await convertirEnEtablissement(dom.id, nouveau);
+      }
+      for (const ancien of dom.champs.filter((c) => !c.masque && c.type === "personne")) {
+        const nouveau = modifie.champs.find((c) => c.id === ancien.id);
+        if (nouveau?.type === "personnes") await convertirEnListeDePersonnes(dom.id, nouveau.id);
       }
       return res;
     }
@@ -4098,14 +4107,20 @@ async function protagonistesDuDossier(dossierId: string): Promise<ProtagonistesD
   const retirees = new Set(d.adressesRetirees ?? []);
   const convs = await conversationsCompletes(await getByIndex("rattachements", "dossierId", dossierId));
   const protagonistes: Protagoniste[] = [];
+  const etablissements: ProtagonistesDuDossier["etablissements"] = [];
   for (const [email, activite] of cumuler(convs)) {
     if (retirees.has(email)) continue;
     const contact = await get("contacts", email);
     if (!contact || contact.ignore) continue;
-    protagonistes.push({ contact, ...activite });
+    // Adresse d'établissement : à part (ce n'est pas une personne).
+    const uai = uaiDeAdresse(email);
+    if (uai) etablissements.push({ contact, uai, ...activite });
+    else protagonistes.push({ contact, ...activite });
   }
-  protagonistes.sort((a, b) => b.mails - a.mails || b.dernier.localeCompare(a.dernier));
-  return { protagonistes, retirees: retirees.size };
+  const ordre = (a: Protagoniste, b: Protagoniste) => b.mails - a.mails || b.dernier.localeCompare(a.dernier);
+  protagonistes.sort(ordre);
+  etablissements.sort(ordre);
+  return { protagonistes, etablissements, retirees: retirees.size };
 }
 
 /** Tout l'annuaire, avec pour chaque personne ses dossiers (où elle n'a pas été retirée). */
@@ -5527,6 +5542,20 @@ async function convertirEnEtablissement(domaineId: string, champ: ChampPropre): 
     }
   }
   return { champ: champ.label, reconnus, aRevoir };
+}
+
+/**
+ * Champ « Personne » devenu « Liste de personnes » : chaque valeur (une adresse) devient
+ * une liste d'une personne, sans rôle. Une valeur déjà en liste (JSON) n'est pas touchée.
+ */
+async function convertirEnListeDePersonnes(domaineId: string, champId: string): Promise<void> {
+  for (const d of await getByIndex("dossiers", "domaineId", domaineId)) {
+    const brut = (d.valeurs[champId] ?? "").trim();
+    if (!brut || brut.startsWith("[")) continue;
+    d.valeurs[champId] = JSON.stringify([{ email: brut, role: "" }]);
+    d.modifieLe = new Date().toISOString();
+    await put("dossiers", d);
+  }
 }
 
 /**
