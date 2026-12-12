@@ -8,6 +8,14 @@ Rubriques : **Ajouté**, **Modifié**, **Corrigé**, **Retiré**, **Données** (
 
 ## [Non publié]
 
+## [1.6.0-rc.4] — 2026-12-12 (manifest 1.5.99.4)
+
+### En bref
+- [droite] **Changer de domaine** : « Attribuer… » et « Déplacer… » proposent les dossiers de tous les domaines.
+- [boite] **À classer** : une seule période, les N derniers jours ou depuis une date, annoncée en tête de la vue ; on reste dans la vue après un classement.
+- [dossier] **Domaine ou dossier** : l'arbre les distingue mieux, montre les conversations à attribuer, et la fiche ramène au domaine d'un clic.
+- [personnes] **Plusieurs référents** : un champ Personne peut devenir une liste de personnes ; les adresses d'établissement sortent des interlocuteurs.
+
 ### Ajouté
 - Fiche d'un dossier : **fil d'Ariane** « Domaine › » en haut ; un clic (ou **Alt+↑**) ramène à la page du domaine.
 - Arbre : sur la ligne d'un domaine, le nombre de **conversations à attribuer** (pas encore dans un dossier), même quand le domaine n'a aucun dossier.

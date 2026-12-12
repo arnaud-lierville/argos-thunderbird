@@ -214,7 +214,7 @@ Albert : avancé en 1.5 (décidé le 06/12/2026), par étapes, voir **Assistant 
 Récapitulatif ; le détail de chaque point est plus haut (Concepts) ou plus bas dans cette section.
 
 **Pour la 1.6.0 finale**
-- 1.6.0-rc.3 (manifest 1.5.99.3, préparée le 12/12/2026) testée en production réelle par l'utilisateur, à partir d'une base vide (« Repartir de zéro », jamais une désinstallation) ; retours par « Un problème, une idée ? » (tickets GitHub).
+- 1.6.0-rc.4 (manifest 1.5.99.4, publiée le 12/12/2026) testée en production réelle par l'utilisateur, à partir d'une base vide (« Repartir de zéro », jamais une désinstallation) ; retours par « Un problème, une idée ? » (tickets GitHub).
 - Essai sous Windows des nouveautés 1.4 à 1.6 (statistiques, retours, Albert, tuiles, Options en onglets, déplacements, IGN, Mon profil, À classer en tuiles).
 
 **Idées retenues, pas encore planifiées** (ordre indicatif)
