@@ -1197,6 +1197,19 @@ function zoneDeplacementsAujourdhui(): HTMLElement {
   return zone;
 }
 
+/** Domaines dépliés dans l'arbre (repliés par défaut). */
+const CLE_DEPLIES = "argos.domainesDeplies";
+/** Dossiers montrés sous un domaine déplié, au plus (ensuite : « Tous les N dossiers → »). */
+const MAX_DEPLIES = 15;
+function domainesDeplies(): Set<string> {
+  try {
+    const v = JSON.parse(localStorage.getItem(CLE_DEPLIES) ?? "[]");
+    return new Set(Array.isArray(v) ? v.filter((x): x is string => typeof x === "string") : []);
+  } catch {
+    return new Set();
+  }
+}
+
 /** Un domaine a les déplacements, ou un dossier en a déjà : l'entrée « Déplacements » de l'arbre. */
 function avecDeplacements(): boolean {
   return donnees.domaines.some((d) => d.deplacements) || donnees.dossiers.some((d) => d.deplacements?.length);
@@ -1240,9 +1253,9 @@ function dossiersRecents(): Dossier[] {
 }
 
 /** Nœud d'un dossier dans l'arbre (`recent` : dans « Récents », au niveau des domaines). */
-function noeudDossier(d: Dossier, avecDomaine = false, recent = false): HTMLElement {
+function noeudDossier(d: Dossier, avecDomaine = false, recent = false, sousDomaine = false): HTMLElement {
   // La classe « actif » désigne le nœud sélectionné : pas l'état « actif » du dossier.
-  const cls = ["noeud", "dossier", recent ? "recent dans-bloc" : "", d.etat === "actif" ? "" : d.etat, selection === d.id ? "actif" : ""].filter(Boolean).join(" ");
+  const cls = ["noeud", "dossier", recent ? "recent dans-bloc" : "", sousDomaine ? "sous-domaine" : "", d.etat === "actif" ? "" : d.etat, selection === d.id ? "actif" : ""].filter(Boolean).join(" ");
   const b = el("button", cls);
   const nom = el("span", "nom-noeud", d.nom);
   const dom = donnees.domaines.find((x) => x.id === d.domaineId);
@@ -1331,26 +1344,78 @@ function afficherArbre(): void {
       }
     }
   }
+  const deplies = domainesDeplies();
   for (const dom of donnees.domaines) {
     const cle = DOMAINE + dom.id;
     const siens = donnees.dossiers.filter((x) => x.domaineId === dom.id && x.id !== dom.dossierGeneralId);
-    // Ligne du domaine : marque, nom et nombre de dossiers ; ouvre sa page (où l'on crée un dossier).
-    const titre = el("button", selection === cle ? "noeud domaine dans-bloc actif" : "noeud domaine dans-bloc");
+    const visibles = siens.filter((x) => x.etat !== ARCHIVE);
+    const deplie = visibles.length > 0 && deplies.has(dom.id);
+    // Ligne du domaine : chevron (plier / déplier ses dossiers), puis marque, nom et nombre de dossiers ;
+    // le nom ouvre sa page (où l'on crée un dossier).
+    const ligne = el("div", "ligne-domaine dans-bloc");
+    const basculer = (ouvrir: boolean) => {
+      const s = domainesDeplies();
+      if (ouvrir) s.add(dom.id);
+      else s.delete(dom.id);
+      localStorage.setItem(CLE_DEPLIES, JSON.stringify([...s]));
+      afficherArbre();
+      (arbre.querySelector(`[data-domaine="${dom.id}"]`) as HTMLElement | null)?.focus();
+    };
+    if (visibles.length) {
+      const chevron = el("button", "plier-domaine");
+      chevron.type = "button";
+      chevron.dataset.domaine = dom.id;
+      chevron.append(icone(deplie ? "bas" : "droite", 14));
+      chevron.setAttribute("aria-expanded", String(deplie));
+      chevron.setAttribute("aria-label", `${deplie ? "Replier" : "Déplier"} les dossiers de ${dom.nom}`);
+      chevron.title = deplie ? "Replier" : "Voir ses dossiers";
+      chevron.addEventListener("click", () => basculer(!deplie));
+      ligne.append(chevron);
+    } else ligne.append(el("span", "plier-domaine vide"));
+    const titre = el("button", selection === cle ? "noeud domaine actif" : "noeud domaine");
     titre.title = `Page du domaine ${dom.nom} : description, à attribuer, dossiers`;
-    const nb = siens.filter((x) => x.etat !== ARCHIVE).length;
+    const nb = visibles.length;
     const n = el("span", "nombre-dossiers", `· ${nb}`);
     n.title = `${nb} dossier${nb > 1 ? "s" : ""}`;
     titre.append(marqueDomaine(dom), el("span", "nom-noeud", dom.nom), n);
     titre.addEventListener("click", () => choisir(cle));
-    items.push(titre);
-    // Sous le domaine : pendant une recherche, ses dossiers qui correspondent (archivés : seulement ouvert) ;
-    // sinon, le dossier ouvert s'il n'est pas déjà dans les récents (repère).
-    const dessous = t
-      ? siens
-          .filter((d) => d.nom.toLowerCase().includes(t) && (d.etat !== ARCHIVE || d.id === selection))
-          .sort((a, b) => a.nom.localeCompare(b.nom, "fr"))
-      : siens.filter((d) => d.id === selection && !affiches.has(d.id));
-    for (const d of dessous) items.push(noeudDossier(d));
+    // Clavier : → déplie, ← replie (comme un arbre).
+    titre.addEventListener("keydown", (ev) => {
+      if (!visibles.length) return;
+      if (ev.key === "ArrowRight" && !deplie) basculer(true);
+      else if (ev.key === "ArrowLeft" && deplie) basculer(false);
+      else return;
+      ev.preventDefault();
+    });
+    ligne.append(titre);
+    items.push(ligne);
+    if (t) {
+      // Recherche : ses dossiers qui correspondent (archivés : seulement l'ouvert).
+      siens
+        .filter((d) => d.nom.toLowerCase().includes(t) && (d.etat !== ARCHIVE || d.id === selection))
+        .sort((a, b) => a.nom.localeCompare(b.nom, "fr"))
+        .forEach((d) => items.push(noeudDossier(d, false, false, true)));
+    } else if (deplie) {
+      // Déplié : actifs et en veille par nom (15 au plus), puis un renvoi vers la page du domaine.
+      const ouverts = visibles.filter((d) => d.etat !== "clos").sort((a, b) => a.nom.localeCompare(b.nom, "fr"));
+      const montres = ouverts.slice(0, MAX_DEPLIES);
+      const courant = siens.find((d) => d.id === selection);
+      if (courant && !montres.includes(courant)) montres.push(courant); // dossier ouvert : toujours là
+      for (const d of montres) items.push(noeudDossier(d, false, false, true));
+      const clos = visibles.length - ouverts.length;
+      const reste = ouverts.length - Math.min(ouverts.length, MAX_DEPLIES);
+      const renvoi = reste ? `Tous les ${visibles.length} dossiers →` : clos ? `+ ${clos} clos →` : "";
+      if (renvoi) {
+        const b = el("button", "noeud renvoi-domaine", renvoi);
+        b.type = "button";
+        b.title = `Page du domaine ${dom.nom}`;
+        b.addEventListener("click", () => choisir(cle));
+        items.push(b);
+      }
+    } else {
+      // Replié : le dossier ouvert s'il n'est pas déjà dans les récents (repère).
+      siens.filter((d) => d.id === selection && !affiches.has(d.id)).forEach((d) => items.push(noeudDossier(d, false, false, true)));
+    }
   }
   const ajout = el("button", "noeud ajout", "+ Nouveau domaine");
   ajout.addEventListener("click", () => ouvrirDomaine());
@@ -2042,7 +2107,7 @@ function afficherFiche(d: Dossier, convs: LigneConversation[]): void {
   let lignesDep: LigneDeplacement[] = donnees.dossiers.flatMap((x) =>
     (x.deplacements ?? [])
       .filter((dep) => x.id === d.id || dep.aussi?.includes(d.id))
-      .map((deplacement) => ({ deplacement, dossierId: x.id, dossier: x.nom, domaineId: x.domaineId, aussi: [] })),
+      .map((deplacement) => ({ deplacement, dossierId: x.id, dossier: x.nom, domaineId: x.domaineId, aussi: [], ...(x.etat === ARCHIVE ? { archive: true } : {}) })),
   );
   // Première étape proposée : l'établissement du dossier.
   const etabDuDossier = (dom?.champs ?? []).filter((c) => c.type === "etablissement" && !c.masque).map((c) => etabParUai.get(d.valeurs[c.id] ?? "")).find(Boolean);

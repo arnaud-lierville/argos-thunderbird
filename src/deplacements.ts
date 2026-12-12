@@ -145,6 +145,14 @@ export interface LigneDeplacement {
   domaineId: string;
   /** Autres dossiers visités (Deplacement.aussi), lisibles. */
   aussi: { id: string; nom: string; domaineId: string }[];
+  /** Dossier archivé : ses km comptent toujours, mais plus d'« OM à demander ». */
+  archive?: boolean;
+}
+
+/** Ce qui reste à faire sur une ligne : comme `aFaire`, sans OM à demander pour un dossier archivé. */
+export function aFaireLigne(l: LigneDeplacement, aujourdhui: string): { om: boolean; frais: boolean } {
+  const f = aFaire(l.deplacement, aujourdhui);
+  return { om: f.om && !l.archive, frais: f.frais };
 }
 
 /** Export CSV (séparateur « ; », BOM : Excel et LibreOffice ouvrent les accents). */

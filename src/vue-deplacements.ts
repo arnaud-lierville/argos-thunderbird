@@ -7,7 +7,7 @@ import {
   ETAPES_FRAIS,
   ETAPES_OM,
   anneeScolaire,
-  aFaire,
+  aFaireLigne,
   communes,
   csvDeplacements,
   estimerKm,
@@ -418,7 +418,7 @@ export function remplirDeplacementsFiche(
 
 function ligneFiche(l: LigneDeplacement, dossierId: string, lieux: LieuxDeplacement, recharger: () => void): HTMLLIElement {
   const d = l.deplacement;
-  const af = aFaire(d, jourLocal(0));
+  const af = aFaireLigne(l, jourLocal(0));
   const li = el("li", af.om || af.frais ? "deplacement a-faire" : "deplacement");
   const tete = el("div", "deplacement-tete");
   const modifier = el("button", "lien deplacement-objet", `${dateDuDeplacement(d)} · ${d.objet || "Déplacement"}`);
@@ -451,7 +451,7 @@ export function resumeDeplacements(lignes: LigneDeplacement[]): { texte: string;
   const km = deLAnnee.reduce((t, l) => t + (l.deplacement.km ?? 0), 0);
   const jour = jourLocal(0);
   const restants = lignes.filter((l) => {
-    const f = aFaire(l.deplacement, jour);
+    const f = aFaireLigne(l, jour);
     return f.om || f.frais;
   }).length;
   return { texte: `${deLAnnee.length} cette année · ${km} km${restants ? ` · ${restants} à faire` : ""}`, alerte: restants > 0 };
@@ -518,8 +518,8 @@ export function syntheseDeplacements(opts: { domaineId?: string }): HTMLElement 
     const km = lignes.reduce((t, l) => t + (l.deplacement.km ?? 0), 0);
     const estimes = lignes.filter((l) => l.deplacement.kmEstimes).length;
     const sansKm = lignes.filter((l) => l.deplacement.km === undefined).length;
-    const om = lignes.filter((l) => aFaire(l.deplacement, jour).om).length;
-    const frais = lignes.filter((l) => aFaire(l.deplacement, jour).frais).length;
+    const om = lignes.filter((l) => aFaireLigne(l, jour).om).length;
+    const frais = lignes.filter((l) => aFaireLigne(l, jour).frais).length;
     const bilan = el("p", "bilan-deplacements");
     bilan.append(
       el("strong", "", `${lignes.length} déplacement${lignes.length > 1 ? "s" : ""} · ${km} km`),
@@ -537,7 +537,7 @@ export function syntheseDeplacements(opts: { domaineId?: string }): HTMLElement 
     table.tHead!.append(tete);
     for (const l of lignes) {
       const d = l.deplacement;
-      const af = aFaire(d, jour);
+      const af = aFaireLigne(l, jour);
       const tr = el("tr", af.om || af.frais ? "a-faire" : "");
       const tdDate = el("td");
       const b = el("button", "lien", dateDuDeplacement(d));
@@ -598,8 +598,8 @@ function ligneDepartHabituel(domaineId: string, lieux: LieuxDeplacement): HTMLEl
 export async function encartDeplacements(lieux?: LieuxDeplacement): Promise<HTMLElement | null> {
   const lignes = await envoyer<LigneDeplacement[]>({ type: "listerDeplacements" });
   const jour = jourLocal(0);
-  const om = lignes.filter((l) => aFaire(l.deplacement, jour).om).reverse(); // le plus proche d'abord
-  const frais = lignes.filter((l) => aFaire(l.deplacement, jour).frais);
+  const om = lignes.filter((l) => aFaireLigne(l, jour).om).reverse(); // le plus proche d'abord
+  const frais = lignes.filter((l) => aFaireLigne(l, jour).frais);
   if (!om.length && !frais.length) return null;
   const lx = lieux ?? (await lireLieux());
   const bloc = el("div", "encart-deplacements");

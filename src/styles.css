@@ -156,7 +156,17 @@ span.avec-chevron > input { flex: 1; min-width: 0; width: 100%; padding-right: 2
 .sous-titre-arbre { margin: 6px 0 0; padding: 0 10px; font-size: 11px; color: var(--gris); }
 .noeud.dossier.recent { padding-left: 22px; }
 .noeud.dossier .pastille { flex: none; margin-right: 6px; align-self: center; }
-.noeud.dossier.recent + .noeud.domaine { margin-top: 8px; }
+.noeud.dossier.recent + .ligne-domaine { margin-top: 8px; }
+/* Domaine repliable : chevron (ou sa place), puis la ligne du domaine ; ses dossiers alignés sous son nom. */
+.ligne-domaine { display: flex; align-items: center; min-width: 0; }
+.ligne-domaine > .noeud.domaine { flex: 1; padding-left: 4px; }
+.plier-domaine { flex: none; width: 20px; height: 24px; display: inline-flex; align-items: center; justify-content: center; padding: 0; border: 0; border-radius: var(--rayon); background: none; color: var(--gris); cursor: pointer; }
+.plier-domaine:hover { background: var(--surface-2); color: var(--texte); }
+.plier-domaine.vide { cursor: default; }
+.plier-domaine.vide:hover { background: none; }
+.arbre .noeud.dossier.sous-domaine { padding-left: 46px; }
+.noeud.renvoi-domaine { margin-left: 12px; padding-left: 46px; font-size: 12px; color: var(--gris); }
+.noeud.renvoi-domaine:hover { color: var(--accent); }
 /* Nom du domaine coupé par « … » s'il est trop long : marges pour ne pas rogner les lettres
    (Caveat, penchée, dépasse de sa chasse à droite et sous la ligne). */
 .noeud.domaine .nom-noeud { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; padding: 2px 5px 2px 2px; margin-left: -2px; line-height: 1.3; }

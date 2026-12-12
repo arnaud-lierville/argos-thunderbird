@@ -1788,6 +1788,11 @@ async function rechercher(texte: string, complet: boolean): Promise<ResultatsRec
   for (const d of dossiers) {
     if (generaux.has(d.id)) continue;
     const textes = [d.nom, d.notes, ...(d.rapports ?? []).map((r) => r.texte)];
+    // Déplacements : objet, lieux, n° d'OM, note (le dossier qui les garde).
+    for (const dep of d.deplacements ?? []) {
+      textes.push(dep.objet, ...dep.etapes.map((l) => l.libelle), dep.omNumero ?? "", dep.note ?? "");
+      if (dep.depart.type === "autre") textes.push(dep.depart.lieu.libelle);
+    }
     for (const c of domParId.get(d.domaineId)?.champs ?? []) {
       const v = d.valeurs[c.id];
       if (!v) continue;
@@ -4608,7 +4613,7 @@ async function lignesDeplacements(filtre?: (l: LigneDeplacement) => boolean): Pr
         .map((id) => parId.get(id))
         .filter((x): x is Dossier => !!x && x.id !== d.id)
         .map((x) => ({ id: x.id, nom: nom(x), domaineId: x.domaineId }));
-      const l: LigneDeplacement = { deplacement, dossierId: d.id, dossier: nom(d), domaineId: d.domaineId, aussi };
+      const l: LigneDeplacement = { deplacement, dossierId: d.id, dossier: nom(d), domaineId: d.domaineId, aussi, ...(d.etat === "archive" ? { archive: true } : {}) };
       if (!filtre || filtre(l)) res.push(l);
     }
   }

@@ -109,6 +109,7 @@ ${capture("aujourdhui", "Aujourd'hui : ce qui est à traiter, les échéances pr
 ${capture("a-classer", "À classer : les mails récents hors dossiers, avec des suggestions")}
 ${capture("dossier", "La fiche d'un dossier : champs, notes, conversations, documents")}
 ${capture("domaine", "La page d'un domaine : ses dossiers et ce qui reste à traiter")}
+${capture("deplacements", "Les déplacements : km de l'année scolaire, ordres de mission et frais à saisir")}
 <section class="pour-qui">
   <h2>Un problème, une idée ?</h2>
   <p>Dans Argos : <strong>Options → Un problème, une idée ?</strong> Avec un compte GitHub, un ticket s'ouvre pré-rempli (<a href="https://github.com/arnaud-lierville/argos-thunderbird/issues">tickets</a>) ; sinon, écrivez à <a href="mailto:argos.feedback@proton.me">argos.feedback@proton.me</a> en joignant le diagnostic proposé par Argos.</p>
