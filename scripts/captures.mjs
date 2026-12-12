@@ -23,7 +23,7 @@ if (!chrome) throw new Error("Chrome introuvable : indiquer son chemin dans la v
 if (!existsSync("dist/dossiers.html")) throw new Error("Lancer d'abord npm run build.");
 
 const APPARENCES = ["native", "dsfr", "moderne", "croquis"];
-const VUES = { aujourdhui: "", "a-classer": "a-classer", dossier: "hugo", domaine: "g1" };
+const VUES = { aujourdhui: "", "a-classer": "a-classer", dossier: "hugo", domaine: "g1", deplacements: "deplacements" };
 
 const dossier = mkdtempSync(join(tmpdir(), "argos-captures-"));
 cpSync("dist", dossier, { recursive: true });

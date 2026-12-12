@@ -2,6 +2,8 @@
 
 /** Apparence de l'interface (réglage « Apparence » de la page Options). */
 export type Apparence = "native" | "dsfr" | "moderne" | "croquis";
+/** Options : « simple » masque les réglages avancés (ils restent appliqués), « expert » montre tout. */
+export type ModeOptions = "simple" | "expert";
 export const APPARENCES: { id: Apparence; label: string; aide: string }[] = [
   { id: "native", label: "Native Thunderbird", aide: "Sobre et dense, dans le style de Thunderbird. Suit le mode sombre du système." },
   { id: "dsfr", label: "Inspirée du DSFR", aide: "Couleurs et composants du Système de design de l'État (sans Marianne ni bloc-marque)." },
@@ -63,6 +65,8 @@ export interface Domaine {
   compteHabituel?: string;
   /** Icône du domaine (clé de `ICONES_DOMAINES`, icones-domaines.ts), facultative. */
   icone?: string;
+  /** Les dossiers du domaine comportent des déplacements (section de la fiche, synthèse). */
+  deplacements?: boolean;
 }
 
 export interface Dossier {
@@ -82,6 +86,8 @@ export interface Dossier {
   rendezVous?: RendezVousLie[];
   /** Tâches du dossier (gardées dans Argos). */
   taches?: Tache[];
+  /** Déplacements créés dans ce dossier (ceux d'autres dossiers qui le visitent : `Deplacement.aussi`). */
+  deplacements?: Deplacement[];
   /** Rapports d'activité rédigés par l'assistant (Albert), du plus récent au plus ancien. */
   rapports?: RapportIA[];
   /** Import Grist de la 1.6.0-rc.1 (retiré) : gardé tel quel dans les données, sans usage. */
@@ -117,6 +123,86 @@ export interface RapportIA {
 }
 
 /** Une tâche d'un dossier : un texte, une échéance facultative, faite ou non. */
+/** Ordre de mission d'un déplacement : il peut ne pas y en avoir. */
+export type EtapeOM = "sans" | "permanent" | "a_demander" | "demande" | "valide" | "recu";
+/** Remboursement des frais (en km seulement : pas de montants dans Argos). */
+export type EtapeFrais = "sans" | "a_saisir" | "saisi" | "rembourse";
+
+/**
+ * Un lieu d'un parcours : un établissement de l'annuaire (UAI, position connue), sinon un libellé
+ * (adresse, commune) avec une position facultative (commune choisie dans la liste, plus tard géocodage).
+ */
+export interface LieuDeplacement {
+  uai?: string;
+  /** Copie lisible : « Collège Victor Hugo, Orléans », « Salle des fêtes, Vierzon ». */
+  libelle: string;
+  lat?: number;
+  lon?: number;
+  /** Position trouvée par le géocodage de l'IGN (adresse précise), pas le centre d'une commune. */
+  ign?: boolean;
+}
+
+/** Départ d'un parcours : domicile ou rectorat (Options), ou un lieu saisi pour ce déplacement. */
+/** Départ : résidence personnelle (`domicile`), administrative (`rectorat`, celle d'un rôle du profil ; absent : rôle principal), ou un autre lieu. */
+export type DepartDeplacement = { type: "domicile" } | { type: "rectorat"; roleId?: string } | { type: "autre"; lieu: LieuDeplacement };
+
+/** Un rôle de l'utilisateur (Mon profil) : fonction, lieu, résidence administrative, domaines couverts. */
+export interface RoleProfil {
+  id: string;
+  /** « IA-IPR de mathématiques », « Chargé de mission RPDM2 ». */
+  fonction: string;
+  /** Où s'exerce le rôle (établissement de l'annuaire, commune ou texte). */
+  lieu?: LieuDeplacement;
+  /** Résidence administrative, si elle diffère du lieu du rôle. */
+  residence?: LieuDeplacement;
+  /** Domaines couverts : leurs déplacements partent de cette résidence administrative. */
+  domaines: string[];
+  /** Rôle principal : utilisé quand un domaine n'est couvert par aucun rôle. Un seul. */
+  principal: boolean;
+}
+
+/** Mon profil (réglage `profil`, dans les sauvegardes). La résidence personnelle est à part, sur l'ordinateur. */
+export interface Profil {
+  prenom: string;
+  nom: string;
+  telephone?: string;
+  roles: RoleProfil[];
+}
+
+/**
+ * Un déplacement : un parcours (départ, étapes, retour au départ) à une date, avec ses km et
+ * le suivi de l'ordre de mission et du remboursement. Gardé dans le dossier qui l'a créé
+ * (`Dossier.deplacements`) ; `aussi` : autres dossiers visités (il y apparaît, compté une fois).
+ */
+export interface Deplacement {
+  id: string;
+  /** AAAA-MM-JJ */
+  date: string;
+  /** AAAA-MM-JJ, si le déplacement dure plusieurs jours. */
+  dateRetour?: string;
+  objet: string;
+  depart: DepartDeplacement;
+  etapes: LieuDeplacement[];
+  /** Retour au point de départ (par défaut). */
+  retour: boolean;
+  /** Km du parcours (saisis, ou estimation acceptée : `kmEstimes`). */
+  km?: number;
+  kmEstimes?: boolean;
+  /** Km calculés par la route (itinéraire IGN, au clic). */
+  kmIgn?: boolean;
+  /** Tracé de l'itinéraire IGN (polyline encodée, précision 5) : pour la carte, sans rappeler l'IGN. */
+  trace?: string;
+  om: EtapeOM;
+  omNumero?: string;
+  frais: EtapeFrais;
+  note?: string;
+  aussi?: string[];
+  /** Créé depuis un rendez-vous rattaché. */
+  rendezVous?: { uid: string; cle?: string; titre: string };
+  creeLe: string;
+  modifieLe: string;
+}
+
 export interface Tache {
   id: string;
   texte: string;

@@ -6,6 +6,57 @@ Format inspiré de [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/) ; nu
 
 Rubriques : **Ajouté**, **Modifié**, **Corrigé**, **Retiré**, **Données** (format, migrations : ce qui touche vos données), **Confidentialité** (ce qui sort de l'ordinateur, permissions).
 
+## [Non publié]
+
+## [1.6.0-rc.3] — 2026-12-12 (manifest 1.5.99.3)
+
+### En bref
+- [reglages] **Options en onglets** : un groupe de réglages à la fois, et un mode simple qui ne montre que l'essentiel.
+- [dossier] **Arbre plus court** : le travail du jour, l'annuaire et les établissements, vos derniers dossiers ouverts et une ligne par domaine.
+- [tuiles] **Tout en tuiles** : Aujourd'hui, À classer et Tous les dossiers ; « Tout classer » range d'un clic les mails dont le dossier est sûr.
+- [personne] **Mon profil** : votre identité, vos rôles et vos lieux de résidence, dès les premiers pas.
+- [voiture] **Déplacements** : parcours, km, ordre de mission et frais, dans les dossiers qui en comportent, avec une synthèse par domaine et pour tous.
+
+### Ajouté
+- **« À classer » en tuiles** (bascule Tuiles / Liste, comme Aujourd'hui) : **Prêts à classer** (première suggestion sûre), **À décider** (suggestion probable ou aucune, en rouge s'il y a des non lus), **Détachés** (toujours à part, même avec une suggestion sûre), **Diffusions**, **Écartés**. La première fois, « Prêts à classer » est ouverte s'il y en a, sinon « À décider ». Cases à cocher, « Classer la sélection… », « Écarter la sélection » et clavier (↑↓, Entrée, C, E) agissent dans la section ouverte. Le filtre par compte s'applique aussi aux diffusions et aux écartés.
+- « À classer » : **Tout classer** dans « Prêts à classer » : chaque fil dans son dossier proposé, avec l'état habituel (En attente si vous avez écrit le dernier mail, sinon À traiter) ; seulement les fils cochés s'il y en a. Un seul « Annuler » défait tout.
+- « À classer » : **« Reprendre des dossiers Thunderbird… »** devient un bouton en haut de la vue (à côté de Tuiles / Liste), une fois l'encart des débuts fermé ou un dossier associé. Quand « À décider » compte au moins 5 fils, un rappel en tête de la section le propose aussi (« × » : plus de rappel pendant 30 jours).
+- **Aujourd'hui en tuiles** (comme la fiche, bascule Tuiles / Liste) : une tuile par section (Agenda, Tâches, Déplacements, À traiter, Échéances, Relances) avec son résumé, en rouge si quelque chose attend ; un clic ouvre la section. En liste, « À traiter » et « Déplacements » sont repliées par défaut.
+- Aujourd'hui : deux lignes de chiffres, « Maintenant » (à classer, à traiter, en attente, relances, tâches) et « Cette semaine » (classées, passées à Fait, tâches faites, déplacements et km) ; un clic mène à la section ou à la vue.
+- **Déplacements**, dans les domaines qui les activent (« Modifier le domaine » : « Les dossiers de ce domaine comportent des déplacements » ; cochée d'office pour un nouveau domaine ; domaines existants inchangés) :
+  - section « Déplacements » de la fiche : date (et retour si plusieurs jours), objet, parcours (départ du lieu de résidence personnelle, du lieu de résidence administrative ou d'un autre lieu ; étapes : établissements de l'annuaire, communes ou adresses ; retour au départ), km, ordre de mission (sans OM, **OM permanent**, à demander, demandé, validé, reçu, avec son numéro ; le n° d'OM permanent est repris pour le déplacement suivant) et frais (sans frais, à saisir, saisis, remboursé) ;
+  - km estimés sans connexion (vol d'oiseau entre les étapes × 1,3), toujours corrigeables ; « ≈ » signale une estimation ;
+  - un parcours qui passe par l'établissement d'un autre dossier apparaît aussi dans ce dossier (« Compter aussi pour ») ; ses km ne comptent qu'une fois ;
+  - « + déplacement » sur un rendez-vous rattaché (date, objet et lieu pré-remplis) ;
+  - synthèse sur la page du domaine et vue **Déplacements** (arbre, sous Agenda) : par année scolaire, km totaux, ce qui reste à faire, tableau, export CSV ;
+  - Aujourd'hui : ordres de mission à demander (déplacement dans les 15 jours) et frais à saisir (déplacement passé), avec un bouton pour passer à l'étape suivante ;
+  - la recherche trouve les déplacements (objet, lieux, n° d'OM, note) : elle mène au dossier ;
+  - dossier archivé : ses déplacements restent dans les synthèses et les frais à saisir, mais plus dans les « OM à demander » ;
+  - un domaine dont on décoche la case garde ses déplacements déjà notés, visibles et comptés ;
+  - **carte des parcours** (synthèses : bascule Tableau / Carte) : un trait par déplacement à la couleur de son domaine, l'itinéraire de l'IGN s'il a été calculé, sinon des pointillés entre les étapes ; un clic ouvre le déplacement ; légende qui filtre par domaine et par genre de tracé (choix retenu) ;
+  - **par la route (IGN)**, si vous l'activez (Options → Données → Itinéraires (IGN)) : proposé à la première saisie d'un déplacement ; une fois accepté, km et tracé calculés **automatiquement** par le service public de l'IGN dès que le parcours est complet, et recalculés s'il change (km saisis à la main d'un déplacement existant gardés) ; « (route) » les signale ; l'estimation à vol d'oiseau ne sert plus qu'en secours (IGN injoignable) ou sans IGN ; « Calculer par la route… » dans les synthèses rattrape les déplacements déjà saisis. « Localiser (IGN) » place une adresse libre (étape, départ, résidence personnelle dans Mon profil) ;
+  - départ par défaut : la résidence administrative du rôle qui couvre le domaine du dossier (Mon profil), sinon celle du rôle principal.
+- **Mon profil** (Options → Démarrage, et nouvelle étape des premiers pas, facultative) : prénom, nom, téléphone, vos adresses (identités de Thunderbird) ; vos **rôles** (fonction, lieu, résidence administrative si elle est ailleurs, domaines couverts, rôle principal) ; votre lieu de résidence personnelle (adresse et commune). Retirer un rôle dont partent des déplacements demande confirmation (ils partiront de la résidence du rôle principal) ; « Annuler » le remet. La page d'un domaine dit de quelle résidence partent ses déplacements. La fonction d'un rôle propose les fonctions déjà saisies dans l'Annuaire.
+- Vue **Tous les dossiers** (première entrée du bloc « Dossiers » de l'arbre, avec « + Nouveau dossier ») : tous les dossiers de tous les domaines, en tuiles ou en tableau ; par nom (regroupés par domaine), « À traiter d'abord » ou « Activité récente » ; filtres par domaine, par état (le même que sur la page d'un domaine) et par nom. Les archivés restent sur la page de leur domaine.
+- Options : bascule **Simple | Expert** en haut de la colonne. Le mode simple masque les règles intégrées, le bilan et les suggestions écartées des règles, le nom court et la couleur des comptes, l'onglet Annuaire (diffusion large), Stockage, « Repartir de zéro », les copies automatiques et l'assistant Albert ; leurs réglages restent appliqués. L'assistant n'est proposé qu'en mode expert, aussi dans la fiche (« Rapport… », « Nouveau rapport… ») ; les rapports déjà faits restent affichés. Simple pour une installation neuve, expert pour une installation existante. Un lien vers une carte réservée au mode expert (ex. « Gérer les règles ») l'affiche le temps de la visite, sans changer le choix.
+
+### Modifié
+
+- « Repartir de zéro » sans « Garder les réglages » : Argos repart comme à l'installation (Options en mode simple, encarts fermés et affichages choisis oubliés, sauf l'apparence). Avec les réglages : seuls les domaines dépliés, les dossiers récents et le domaine choisi dans Tous les dossiers sont oubliés.
+- Page du domaine : la section « À attribuer à un dossier » se replie, repliée par défaut (le choix est retenu).
+- Import depuis vos dossiers Thunderbird (et suivi des dossiers associés) : un fil récent dont tous les mails sont lus arrive en « Pour info » au lieu d'« À traiter » (lu et déjà rangé : vous l'avez vu). Un fil non lu reste « À traiter », « En attente » si vous avez écrit le dernier mail, « Fait » au-delà de 30 jours.
+- « Un problème, une idée ? » (Options, fin de « Quoi de neuf ») : icône de bulle ; les étincelles restent à l'assistant Albert.
+- Arbre de l'onglet : Aujourd'hui, À classer et Agenda en haut (avec une icône) ; « Répertoires » : Annuaire et Établissements ; « Dossiers » : « Tous les dossiers », les 5 derniers dossiers ouverts (« Récents », une ligne comme celle d'un domaine, repliable, ouverte par défaut), puis une ligne par domaine avec son nombre de dossiers (un clic ouvre la page du domaine ; le « + » de la ligne disparaît : « + Nouveau dossier » est sur la page du domaine et dans Tous les dossiers). Les entrées sont décalées sous leur titre. Chaque domaine se déplie d'un clic sur son chevron (▸) pour montrer ses dossiers actifs et en veille (15 au plus, puis « Tous les N dossiers → » ; les clos : « + N clos → ») ; repliés par défaut, le choix est retenu ; au clavier, → et ←. Replié, le dossier ouvert reste visible sous son domaine. Le filtre par état de l'arbre disparaît (il est dans Tous les dossiers et sur la page d'un domaine).
+- Options : un onglet par groupe dans la colonne de gauche, avec les cartes de l'onglet ouvert en dessous ; le dernier onglet ouvert est retenu. « Suivi des mails » devient deux onglets : **Classement** (comptes, À classer, dossiers Thunderbird, règles) et **Rappels et agendas** (relances, échéances, agendas Google).
+- Annuaire : retirer un rôle d'une personne (×) propose « Annuler ».
+
+### Confidentialité
+- Nouvelle connexion, désactivée par défaut : **itinéraires de l'IGN** (data.geopf.fr). Permission facultative `https://data.geopf.fr/*`, demandée à l'activation, rendue à la désactivation. Proposée une fois à la première saisie d'un déplacement. Une fois acceptée, la fenêtre d'un déplacement envoie automatiquement les coordonnées des points du parcours (ni noms, ni dossier, ni objet), à chaque parcours complet ou modifié ; « Calculer par la route… » (synthèses) fait de même pour les déplacements déjà saisis, à votre clic ; « Localiser (IGN) » envoie l'adresse tapée, à votre clic. La requête révèle l'adresse IP. Pas de journal.
+- Mon profil et déplacements : l'adresse du lieu de résidence personnelle reste sur cet ordinateur, hors des sauvegardes exportées (comme l'adresse des agendas). Les km sont estimés sans connexion.
+
+### Corrigé
+- Tableaux de l'Annuaire, des interlocuteurs d'un dossier et des établissements : les titres des colonnes de texte (E-mail, Téléphone, Dossiers, Type…) étaient alignés à droite, décalés de leur contenu. Seules les colonnes de nombres sont alignées à droite, titre compris.
+
 ## [1.6.0-rc.2] — 2026-12-12 (manifest 1.5.99.2)
 
 ### En bref

@@ -2,7 +2,7 @@
 // Rien ne part sans un clic : la fenêtre montre d'abord le texte exact qui sera envoyé (aperçu), puis
 // l'envoie sur « Envoyer à Albert ». Voir src/assistant-commun.ts.
 
-import { envoyer, type DomainesEtDossiers } from "./messages";
+import { envoyer, type DomainesEtDossiers, type Reglages } from "./messages";
 import { ORIGINE_ALBERT, PAGE_CLES_ALBERT, type EnvoiPrepare, type EtatAssistant, type ReponseAssistant } from "./assistant-commun";
 import { messageErreur } from "./retours";
 import { icone } from "./icones";
@@ -38,10 +38,16 @@ async function sansSuspendre<T>(travail: () => Promise<T>): Promise<T> {
   }
 }
 
-/** L'assistant peut-il servir pour ce domaine ? (bouton « Rapport… » de la fiche) */
+/**
+ * L'assistant peut-il servir pour ce domaine ? (bouton « Rapport… » de la fiche). Proposé en mode
+ * expert seulement (réglage `modeOptions`) ; les rapports déjà faits restent affichés dans les deux modes.
+ */
 export async function assistantPour(domaineId: string): Promise<boolean> {
-  const e = await envoyer<EtatAssistant>({ type: "etatAssistant" }).catch(() => null);
-  return !!e && e.actif && e.permission && !!e.modele && !e.exclus.includes(domaineId);
+  const [e, r] = await Promise.all([
+    envoyer<EtatAssistant>({ type: "etatAssistant" }).catch(() => null),
+    envoyer<Reglages>({ type: "lireReglages" }).catch(() => null),
+  ]);
+  return r?.modeOptions === "expert" && !!e && e.actif && e.permission && !!e.modele && !e.exclus.includes(domaineId);
 }
 
 /** Carte « Assistant (Albert) » d'Options. */

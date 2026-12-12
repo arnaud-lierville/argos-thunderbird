@@ -45,6 +45,7 @@ import type {
   VueAujourdhui,
   LigneEcheance,
   BilanClassement,
+  LotClassement,
   ActionAnnulable,
   AgendaAffiche,
   VueAgenda,
@@ -108,6 +109,8 @@ import {
 import { conversationDesParents, etatApresDetachement, parentsProches } from "./detachement";
 import { MOTIF_ADRESSE_AGENDA, ORIGINE_GOOGLE_AGENDA, lireAgenda, type EvenementAgenda } from "./agenda";
 import { trierTaches } from "./taches";
+import { MAX_POINTS_IGN, ORIGINE_IGN, pointsPositionnes, type AdresseIgn, type LieuxDeplacement, type LigneDeplacement, type ResultatItineraire } from "./deplacements";
+import type { Deplacement, LieuDeplacement, Profil, RoleProfil } from "./types";
 import { completer, modelesAlbert, type MessageAssistant } from "./assistant";
 import {
   cleDossierTb,
@@ -209,7 +212,10 @@ messenger.runtime.onInstalled.addListener((details: { reason: string; previousVe
   });
   // Installation neuve : l'onglet s'ouvre sur l'accueil (aucun domaine n'existe encore).
   if (details.reason === "install") {
-    void demarrage.then(ouvrirOnglet).catch((e) => console.error("Argos : ouverture de l'accueil", e));
+    // Options en mode simple pour une installation neuve (réglage absent = expert : installations existantes).
+    void demarrage
+      .then(() => put("reglages", { cle: "modeOptions", valeur: "simple" }))
+      .then(ouvrirOnglet).catch((e) => console.error("Argos : ouverture de l'accueil", e));
   }
   if (details.reason === "update" && details.previousVersion) {
     void noterMiseAJour(details.previousVersion).catch((e) => console.error("Argos : mise à jour", e));
@@ -428,10 +434,9 @@ async function vueAujourdhui(): Promise<VueAujourdhui> {
   const delaiJours = reglages.delaiRelanceJours;
   const limite = new Date(Date.now() - delaiJours * JOUR_MS).toISOString();
   const tous = await getAll("rattachements");
+  const tousDossiers = await getAll("dossiers");
   // Un rattachement à un dossier clos ne remonte plus.
-  const dossiersClos = new Set(
-    (await getAll("dossiers")).filter((d) => d.etat === "clos" || d.etat === "archive").map((d) => d.id),
-  );
+  const dossiersClos = new Set(tousDossiers.filter((d) => d.etat === "clos" || d.etat === "archive").map((d) => d.id));
   const ouverts = tous.filter((r) => !dossiersClos.has(r.dossierId));
   const reglesEnPause = (await lireRegles())
     .filter((r) => !r.active && r.pauseAuto && !r.pauseAuto.vu)
@@ -449,7 +454,26 @@ async function vueAujourdhui(): Promise<VueAujourdhui> {
     classeesParRegle: await classeesAujourdhui(),
     rendezVousSupprimes: await rendezVousSupprimes().catch(() => []),
     taches: (await tachesDesDossiers()).filter((t) => !t.tache.faiteLe && t.tache.echeance && t.tache.echeance <= jourLocalIso()),
+    chiffres: await chiffresAujourdhui(ouverts, tous, tousDossiers),
   };
+}
+
+/** Chiffres d'Aujourd'hui : en attente, et la semaine en cours (mêmes sources que les Statistiques). */
+async function chiffresAujourdhui(ouverts: Rattachement[], tous: Rattachement[], dossiers: Dossier[]): Promise<VueAujourdhui["chiffres"]> {
+  const lundi = lundiDe(new Date());
+  const cetteSemaine = (iso: string | undefined) => !!iso && lundiDe(new Date(iso.length === 10 ? `${iso}T12:00` : iso)) === lundi;
+  const semaine = { classees: 0, faites: 0, tachesFaites: 0, deplacements: 0, km: 0 };
+  for (const e of await lireJournal()) if (e.type === "classement" && cetteSemaine(e.le)) semaine.classees++;
+  for (const r of tous) if (r.etat === "fait" && cetteSemaine(r.etatDepuis)) semaine.faites++;
+  for (const d of dossiers) {
+    for (const t of d.taches ?? []) if (cetteSemaine(t.faiteLe)) semaine.tachesFaites++;
+    for (const dep of d.deplacements ?? []) {
+      if (!cetteSemaine(dep.date)) continue;
+      semaine.deplacements++;
+      semaine.km += dep.km ?? 0;
+    }
+  }
+  return { enAttente: ouverts.filter((r) => r.etat === "en_attente").length, semaine };
 }
 
 /**
@@ -1783,6 +1807,11 @@ async function rechercher(texte: string, complet: boolean): Promise<ResultatsRec
   for (const d of dossiers) {
     if (generaux.has(d.id)) continue;
     const textes = [d.nom, d.notes, ...(d.rapports ?? []).map((r) => r.texte)];
+    // Déplacements : objet, lieux, n° d'OM, note (le dossier qui les garde).
+    for (const dep of d.deplacements ?? []) {
+      textes.push(dep.objet, ...dep.etapes.map((l) => l.libelle), dep.omNumero ?? "", dep.note ?? "");
+      if (dep.depart.type === "autre") textes.push(dep.depart.lieu.libelle);
+    }
     for (const c of domParId.get(d.domaineId)?.champs ?? []) {
       const v = d.valeurs[c.id];
       if (!v) continue;
@@ -2392,41 +2421,66 @@ let preselectionPopup: { dossierId: string; le: number } | null = null;
 
 /** Rattache à un dossier les conversations de mails de « À classer ». */
 async function classer(headerMessageIds: string[], dossierId: string, etat: Rattachement["etat"], proposees?: string[]): Promise<BilanClassement> {
-  const d = await get("dossiers", dossierId);
-  if (!d) throw new Error("Dossier introuvable");
-  const trouves = (await chercherMails(headerMessageIds))
-    .filter((m) => m !== undefined)
-    // Du plus ancien au plus récent : chaque réponse retrouve la conversation par ses références.
-    .sort((a, b) => new Date(a.date).getTime() - new Date(b.date).getTime());
-  const conversations = new Map<string, EnteteMail[]>();
-  let erreurs = headerMessageIds.length - trouves.length;
+  return classerLots([{ headerMessageIds, dossierId, etat, proposees }]);
+}
+
+/**
+ * Classe des lots de mails, chacun dans son dossier (« Tout classer » d'« À classer » : chaque fil
+ * dans son dossier proposé), avec un seul « Annuler » pour l'ensemble.
+ */
+async function classerLots(lots: LotClassement[]): Promise<BilanClassement> {
+  const prepares: { lot: LotClassement; d: Dossier; trouves: EnteteMail[] }[] = [];
+  let erreurs = 0;
+  for (const lot of lots) {
+    const d = await get("dossiers", lot.dossierId);
+    if (!d) {
+      if (lots.length === 1) throw new Error("Dossier introuvable");
+      erreurs += lot.headerMessageIds.length;
+      continue;
+    }
+    const trouves = (await chercherMails(lot.headerMessageIds))
+      .filter((m) => m !== undefined)
+      // Du plus ancien au plus récent : chaque réponse retrouve la conversation par ses références.
+      .sort((a, b) => new Date(a.date).getTime() - new Date(b.date).getTime());
+    erreurs += lot.headerMessageIds.length - trouves.length;
+    prepares.push({ lot, d, trouves });
+  }
   // Pour « Annuler » : les conversations existantes de ces mails, et la liste des détachés à classer.
   const debut = new Date().toISOString();
   const existantes = new Set<string>();
-  for (const m of trouves) {
-    const c = await conversationDuMail(m.id).catch(() => undefined);
-    if (c) existantes.add(c.id);
-  }
+  for (const { trouves } of prepares)
+    for (const m of trouves) {
+      const c = await conversationDuMail(m.id).catch(() => undefined);
+      if (c) existantes.add(c.id);
+    }
   const avant = await photographier(existantes);
   const detachesAvant = await lireDetachesAClasser();
-  for (const m of trouves) {
-    try {
-      const id = (await rattacherMail(m.id, d, etat)).conversationId;
-      conversations.set(id, [...(conversations.get(id) ?? []), m]);
-    } catch (e) {
-      erreurs++;
-      console.error("Argos : classement d'un mail", m.headerMessageId, e);
+  const toutes = new Set<string>();
+  const dossiers = new Set<string>();
+  for (const { lot, d, trouves } of prepares) {
+    const conversations = new Map<string, EnteteMail[]>();
+    for (const m of trouves) {
+      try {
+        const id = (await rattacherMail(m.id, d, lot.etat)).conversationId;
+        conversations.set(id, [...(conversations.get(id) ?? []), m]);
+      } catch (e) {
+        erreurs++;
+        console.error("Argos : classement d'un mail", m.headerMessageId, e);
+      }
     }
+    await noterClassements(conversations, d.id, { proposees: lot.proposees });
+    for (const id of conversations.keys()) toutes.add(id);
+    if (conversations.size) dossiers.add(d.id);
   }
-  await noterClassements(conversations, d.id, { proposees });
   // Un mail classé n'a plus à être retenu comme écarté.
+  const ids = lots.flatMap((l) => l.headerMessageIds);
   const ecartes = await lireEcartes();
-  if (headerMessageIds.some((id) => id in ecartes)) await ecarter(headerMessageIds, false);
-  if (!conversations.size) return { conversations: 0, erreurs };
-  for (const id of conversations.keys()) if (!avant.has(id)) avant.set(id, { ratts: [] });
-  const detaches = Object.fromEntries(headerMessageIds.filter((id) => id in detachesAvant).map((id) => [id, detachesAvant[id]]));
+  if (ids.some((id) => id in ecartes)) await ecarter(ids, false);
+  if (!toutes.size) return { conversations: 0, erreurs, dossiers: 0 };
+  for (const id of toutes) if (!avant.has(id)) avant.set(id, { ratts: [] });
+  const detaches = Object.fromEntries(ids.filter((id) => id in detachesAvant).map((id) => [id, detachesAvant[id]]));
   const annulation = annulable(avant, await photographier(avant.keys()), { classementsDepuis: debut, detachesAClasser: detaches });
-  return { conversations: conversations.size, erreurs, annulation };
+  return { conversations: toutes.size, erreurs, dossiers: dossiers.size, annulation };
 }
 
 // ---------------------------------------------------------------------------
@@ -2701,7 +2755,9 @@ async function rattacherParTb(m: EnteteMail, d: Dossier, moi: Set<string>): Prom
   const c = await get("conversations", r.conversationId);
   const dateMail = new Date(m.date).toISOString();
   const deMoi = moi.has(adresseDe(m.author)) || !!m.folder?.specialUse?.includes("sent");
-  r.etat = etatImport(c && c.dernierMail > dateMail ? c.dernierMail : dateMail, c && c.dernierMail > dateMail ? false : deMoi);
+  // Un mail plus ancien que le fil : l'état suit le dernier mail, inconnu ici (« À traiter » par prudence).
+  const plusRecent = !!c && c.dernierMail > dateMail;
+  r.etat = etatImport(plusRecent ? c.dernierMail : dateMail, plusRecent ? false : deMoi, !plusRecent && m.read === true);
   await put("rattachements", r);
   return { conversationId: r.conversationId, nouveau: true };
 }
@@ -2766,7 +2822,9 @@ async function importerDossiersTb(choix: ChoixTb[], depuisIso: string): Promise<
         if (!r || !c) continue;
         const dernier = mails[mails.length - 1];
         const dernierDeMoi = new Date(dernier.date).toISOString() >= c.dernierMail && (moi.has(adresseDe(dernier.author)) || !!dernier.folder?.specialUse?.includes("sent"));
-        r.etat = etatImport(c.dernierMail, dernierDeMoi);
+        // Tous les mails rattachés ici sont lus (mes envois comptent comme lus) : « Pour info ».
+        const toutLu = mails.every((x) => x.read === true || moi.has(adresseDe(x.author)) || !!x.folder?.specialUse?.includes("sent"));
+        r.etat = etatImport(c.dernierMail, dernierDeMoi, toutLu);
         r.etatDepuis = new Date().toISOString();
         await put("rattachements", r);
         conversations++;
@@ -3066,6 +3124,7 @@ async function traiter(req: Requete, sender: { tab?: { id: number } }): Promise<
         ...(saisi.description ? { description: saisi.description } : {}),
         ...(saisi.compteHabituel ? { compteHabituel: saisi.compteHabituel } : {}),
         ...(saisi.icone ? { icone: saisi.icone } : {}),
+        ...(saisi.deplacements ? { deplacements: true } : {}),
         ordre: Math.max(0, ...domaines.map((d) => d.ordre)) + 1,
       };
       await put("domaines", dom);
@@ -3109,6 +3168,10 @@ async function traiter(req: Requete, sender: { tab?: { id: number } }): Promise<
       if (saisi.icone !== undefined) {
         if (saisi.icone) modifie.icone = saisi.icone;
         else delete modifie.icone;
+      }
+      if (saisi.deplacements !== undefined) {
+        if (saisi.deplacements) modifie.deplacements = true;
+        else delete modifie.deplacements;
       }
       await put("domaines", modifie);
       const res: DomaineModifie = { domaine: modifie };
@@ -3309,6 +3372,11 @@ async function traiter(req: Requete, sender: { tab?: { id: number } }): Promise<
         if (debut !== "" && !DATE_JOUR.test(debut)) throw new Error("Date de début invalide.");
         await put("reglages", { cle: "debutAClasser", valeur: debut });
       }
+      const modeOptions = req.reglages.modeOptions;
+      if (modeOptions !== undefined) {
+        if (modeOptions !== "simple" && modeOptions !== "expert") throw new Error("Mode des options inconnu.");
+        await put("reglages", { cle: "modeOptions", valeur: modeOptions });
+      }
       const apparence = req.reglages.apparence;
       if (apparence !== undefined) {
         if (!APPARENCES.some((a) => a.id === apparence)) throw new Error("Apparence inconnue.");
@@ -3330,19 +3398,23 @@ async function traiter(req: Requete, sender: { tab?: { id: number } }): Promise<
     }
 
     case "resumeDomaine": {
-      const dom = await get("domaines", req.domaineId);
       // Le dossier « Général » n'est pas un dossier comme les autres : la page du domaine l'affiche à part.
-      const dossiers = (await getByIndex("dossiers", "domaineId", req.domaineId)).filter(
-        (d) => d.id !== dom?.dossierGeneralId,
+      const domaines = req.domaineId ? [await get("domaines", req.domaineId)] : await getAll("domaines");
+      const generaux = new Set(domaines.map((d) => d?.dossierGeneralId).filter(Boolean));
+      const dossiers = (req.domaineId ? await getByIndex("dossiers", "domaineId", req.domaineId) : await getAll("dossiers")).filter(
+        (d) => !generaux.has(d.id) && domaines.some((x) => x?.id === d.domaineId),
       );
-      const ratts = (await getAll("rattachements")).filter((r) => r.domaineId === req.domaineId);
+      const ratts = (await getAll("rattachements")).filter((r) => !req.domaineId || r.domaineId === req.domaineId);
+      const parDossier = new Map<string, typeof ratts>();
+      for (const r of ratts) parDossier.set(r.dossierId, [...(parDossier.get(r.dossierId) ?? []), r]);
       const res: ResumeDossier[] = dossiers.map((dossier) => {
-        const siens = ratts.filter((r) => r.dossierId === dossier.id);
+        const siens = parDossier.get(dossier.id) ?? [];
         return {
           dossier,
           aTraiter: siens.filter((r) => r.etat === "a_traiter").length,
           enAttente: siens.filter((r) => r.etat === "en_attente").length,
           total: siens.length,
+          activite: siens.reduce((m, r) => (r.etatDepuis > m ? r.etatDepuis : m), dossier.modifieLe ?? ""),
         };
       });
       return res;
@@ -3444,6 +3516,9 @@ async function traiter(req: Requete, sender: { tab?: { id: number } }): Promise<
 
     case "classer":
       return classer(req.headerMessageIds, req.dossierId, req.etat, req.proposees);
+
+    case "classerLots":
+      return classerLots(req.lots);
 
     case "arborescenceTb":
       return (await arborescenceTb()).comptes;
@@ -3650,6 +3725,56 @@ async function traiter(req: Requete, sender: { tab?: { id: number } }): Promise<
 
     case "supprimerTache":
       return supprimerTache(req.dossierId, req.tacheId);
+
+    case "deplacementsDuDossier":
+      return lignesDeplacements((l) => l.dossierId === req.dossierId || l.aussi.some((x) => x.id === req.dossierId));
+
+    case "listerDeplacements": {
+      const domaineId = req.domaineId;
+      return lignesDeplacements(domaineId ? (l) => l.domaineId === domaineId || l.aussi.some((x) => x.domaineId === domaineId) : undefined);
+    }
+
+    case "enregistrerDeplacement":
+      return enregistrerDeplacement(req);
+
+    case "etapesDeplacement":
+      return etapesDeplacement(req);
+
+    case "tracerDeplacement":
+      return tracerDeplacement(req.dossierId, req.deplacementId);
+
+    case "supprimerDeplacement":
+      return supprimerDeplacement(req.dossierId, req.deplacementId);
+
+    case "lieuxDeplacement":
+      return lireLieuxDeplacement();
+
+    case "modifierLieuxDeplacement":
+      if (req.domicile === null) await remove("reglages", CLE_DOMICILE);
+      else await put("reglages", { cle: CLE_DOMICILE, valeur: lieuValide(req.domicile) });
+      return lireLieuxDeplacement();
+
+    case "etatIgn":
+      return etatIgn();
+
+    case "reglerIgn":
+      await put("reglages", { cle: CLE_IGN, valeur: !!req.actif });
+      return etatIgn();
+
+    case "itineraireIgn":
+      return itineraireIgn(req.points);
+
+    case "geocoderIgn":
+      return geocoderIgn(req.q);
+
+    case "profil":
+      return lireProfil();
+
+    case "modifierProfil": {
+      const profil = profilValide(req.profil, new Set((await getAll("domaines")).map((d) => d.id)));
+      await put("reglages", { cle: CLE_PROFIL, valeur: profil });
+      return profil;
+    }
 
     case "etatStockage":
       return etatStockage();
@@ -4044,7 +4169,7 @@ async function ficheContact(email: string): Promise<FicheContact> {
 const CLE_AGENDAS = "agendas";
 const CLE_CACHE_AGENDAS = "agendaCache";
 /** Réglages propres à cet ordinateur : hors des sauvegardes, gardés lors d'un import ou d'une restauration. */
-const REGLAGES_LOCAUX = [CLE_AGENDAS, CLE_CACHE_AGENDAS, "assistant", "assistantJournal"];
+const REGLAGES_LOCAUX = [CLE_AGENDAS, CLE_CACHE_AGENDAS, "assistant", "assistantJournal", "deplacementDomicile", "itinerairesIgn"];
 /** Relecture au plus toutes les 30 minutes (à la demande d'une vue), ou sur « Actualiser ». */
 const FRAICHEUR_AGENDA_MS = 30 * 60 * 1000;
 /** Période gardée : de 60 jours avant aujourd'hui à 180 jours après. */
@@ -4474,6 +4599,285 @@ async function supprimerTache(dossierId: string, tacheId: string): Promise<void>
   if (!d.taches.length) delete d.taches;
   d.modifieLe = new Date().toISOString();
   await put("dossiers", d);
+}
+
+// ---------------------------------------------------------------------------
+// Déplacements (Dossier.deplacements) : parcours, km, ordre de mission, remboursement (pages :
+// deplacements.ts, vue-deplacements.ts). Un déplacement vit dans le dossier qui l'a créé ; `aussi`
+// le fait apparaître dans les autres dossiers visités, compté une fois. Résidence personnelle
+// (`domicile`) : sur cet ordinateur seulement (REGLAGES_LOCAUX) ; résidences administratives : celles
+// des rôles de Mon profil (réglage `profil`, dans les sauvegardes).
+// ---------------------------------------------------------------------------
+
+const CLE_DOMICILE = "deplacementDomicile";
+const CLE_PROFIL = "profil";
+const ETAPES_OM_VALIDES = ["sans", "permanent", "a_demander", "demande", "valide", "recu"];
+const ETAPES_FRAIS_VALIDES = ["sans", "a_saisir", "saisi", "rembourse"];
+
+async function lireLieuxDeplacement(): Promise<LieuxDeplacement> {
+  const domicile = (await get("reglages", CLE_DOMICILE))?.valeur as LieuDeplacement | undefined;
+  const profil = await lireProfil();
+  // Résidence administrative d'un rôle : celle saisie, sinon le lieu du rôle.
+  const administratives = (profil?.roles ?? []).map((r) => ({
+    roleId: r.id,
+    fonction: r.fonction,
+    ...((r.residence ?? r.lieu) ? { lieu: r.residence ?? r.lieu } : {}),
+    domaines: r.domaines,
+    principal: r.principal,
+  }));
+  const rectorat = administratives.find((r) => r.principal)?.lieu;
+  return { ...(domicile ? { domicile } : {}), ...(rectorat ? { rectorat } : {}), administratives };
+}
+
+async function lireProfil(): Promise<Profil | null> {
+  return ((await get("reglages", CLE_PROFIL))?.valeur as Profil | undefined) ?? null;
+}
+
+/** Profil saisi : textes nettoyés, lieux vérifiés, domaines existants, un seul rôle principal (le premier à défaut). */
+function profilValide(p: Profil, domaines: Set<string>): Profil {
+  const lieu = (l: LieuDeplacement | undefined) => (l?.libelle?.trim() ? lieuValide(l) : undefined);
+  const roles: RoleProfil[] = (p.roles ?? []).map((r) => {
+    const l = lieu(r.lieu);
+    const res = lieu(r.residence);
+    return {
+      id: r.id || newId(),
+      fonction: (r.fonction ?? "").trim(),
+      ...(l ? { lieu: l } : {}),
+      ...(res ? { residence: res } : {}),
+      domaines: [...new Set(r.domaines ?? [])].filter((id) => domaines.has(id)),
+      principal: !!r.principal,
+    };
+  }).filter((r) => r.fonction || r.lieu || r.residence);
+  const principal = roles.findIndex((r) => r.principal);
+  roles.forEach((r, i) => (r.principal = i === (principal < 0 ? 0 : principal)));
+  const tel = p.telephone?.trim();
+  return { prenom: (p.prenom ?? "").trim(), nom: (p.nom ?? "").trim(), ...(tel ? { telephone: tel } : {}), roles };
+}
+
+/** Lieu saisi : libellé obligatoire, position seulement si elle est plausible. */
+function lieuValide(l: LieuDeplacement | undefined): LieuDeplacement {
+  const libelle = (l?.libelle ?? "").trim();
+  if (!libelle) throw new Error("Chaque lieu du parcours a besoin d'un nom ou d'une adresse.");
+  const pos = typeof l?.lat === "number" && typeof l.lon === "number" && Math.abs(l.lat) <= 90 && Math.abs(l.lon) <= 180;
+  return { libelle, ...(l?.uai ? { uai: l.uai } : {}), ...(pos ? { lat: l!.lat, lon: l!.lon } : {}), ...(pos && l?.ign ? { ign: true } : {}) };
+}
+
+// Itinéraires et géocodage de l'IGN (Géoplateforme, data.geopf.fr) : désactivés par défaut, permission
+// facultative, une requête par clic. Ne partent que des coordonnées (itinéraire) ou le texte tapé (géocodage).
+const CLE_IGN = "itinerairesIgn";
+const DELAI_IGN_MS = 20_000;
+
+async function etatIgn(): Promise<{ actif: boolean; permission: boolean; choisi: boolean }> {
+  const valeur = (await get("reglages", CLE_IGN))?.valeur;
+  const permission = await messenger.permissions.contains({ origins: [ORIGINE_IGN] }).catch(() => false);
+  // choisi : l'utilisateur a déjà répondu (oui ou non) ; sinon la fenêtre d'un déplacement le lui demande une fois.
+  return { actif: valeur === true, permission, choisi: valeur !== undefined };
+}
+
+async function appelIgn(url: string): Promise<unknown> {
+  const e = await etatIgn();
+  if (!e.actif || !e.permission) throw new Error("Itinéraires IGN désactivés : Options → Données → Itinéraires (IGN).");
+  const ctrl = new AbortController();
+  const minuterie = setTimeout(() => ctrl.abort(), DELAI_IGN_MS);
+  try {
+    const r = await fetch(url, { signal: ctrl.signal, credentials: "omit", referrerPolicy: "no-referrer" });
+    if (r.status === 429) throw new Error("Le service de l'IGN est saturé : réessayez dans quelques secondes.");
+    if (!r.ok) throw new Error(`Le service de l'IGN a répondu ${r.status}.`);
+    return await r.json();
+  } catch (err) {
+    if (err instanceof DOMException && err.name === "AbortError") throw new Error("Le service de l'IGN ne répond pas : réessayez plus tard.");
+    if (err instanceof TypeError) throw new Error("Service de l'IGN injoignable (pas de réseau ?).");
+    throw err;
+  } finally {
+    clearTimeout(minuterie);
+  }
+}
+
+const coord = (p: { lat: number; lon: number }) => `${p.lon.toFixed(6)},${p.lat.toFixed(6)}`;
+
+async function itineraireIgn(points: { lat: number; lon: number }[]): Promise<ResultatItineraire> {
+  const ok = (p: { lat: number; lon: number }) => Number.isFinite(p?.lat) && Number.isFinite(p?.lon) && Math.abs(p.lat) <= 90 && Math.abs(p.lon) <= 180;
+  if (!Array.isArray(points) || points.length < 2 || !points.every(ok)) throw new Error("Il faut au moins deux points placés.");
+  if (points.length > MAX_POINTS_IGN) throw new Error(`L'IGN calcule au plus ${MAX_POINTS_IGN} points par parcours.`);
+  const p = new URLSearchParams({
+    resource: "bdtopo-osrm",
+    profile: "car",
+    optimization: "fastest",
+    start: coord(points[0]),
+    end: coord(points[points.length - 1]),
+    distanceUnit: "kilometer",
+    timeUnit: "minute",
+    getSteps: "false",
+    getBbox: "false",
+    geometryFormat: "polyline",
+  });
+  if (points.length > 2) p.set("intermediates", points.slice(1, -1).map(coord).join("|"));
+  const r = (await appelIgn(`https://data.geopf.fr/navigation/itineraire?${p}`)) as { distance?: unknown; duration?: unknown; geometry?: unknown };
+  if (typeof r.distance !== "number" || !Number.isFinite(r.distance)) throw new Error("Réponse de l'IGN inattendue (pas de distance).");
+  return {
+    km: Math.round(r.distance),
+    minutes: typeof r.duration === "number" ? Math.round(r.duration) : 0,
+    trace: typeof r.geometry === "string" && r.geometry.length <= 200_000 ? r.geometry : "",
+  };
+}
+
+async function geocoderIgn(q: string): Promise<AdresseIgn[]> {
+  const texte = (q ?? "").trim().slice(0, 200);
+  if (texte.length < 3) throw new Error("Tapez au moins une rue et une commune.");
+  const p = new URLSearchParams({ q: texte, index: "address", limit: "5", autocomplete: "false" });
+  const r = (await appelIgn(`https://data.geopf.fr/geocodage/search?${p}`)) as {
+    features?: { geometry?: { coordinates?: unknown[] }; properties?: { label?: unknown; type?: unknown } }[];
+  };
+  return (r.features ?? [])
+    .map((f) => {
+      const [lon, lat] = (f.geometry?.coordinates ?? []) as number[];
+      return { libelle: String(f.properties?.label ?? ""), lat, lon, type: String(f.properties?.type ?? "") };
+    })
+    .filter((a) => a.libelle && Number.isFinite(a.lat) && Number.isFinite(a.lon));
+}
+
+/** Toutes les lignes (déplacement, dossier qui l'a créé, autres dossiers visités). */
+async function lignesDeplacements(filtre?: (l: LigneDeplacement) => boolean): Promise<LigneDeplacement[]> {
+  const dossiers = await getAll("dossiers");
+  const domaines = new Map((await getAll("domaines")).map((d) => [d.id, d]));
+  const parId = new Map(dossiers.map((d) => [d.id, d]));
+  const nom = (d: Dossier) => (domaines.get(d.domaineId)?.dossierGeneralId === d.id ? (domaines.get(d.domaineId)?.nom ?? d.nom) : d.nom);
+  const res: LigneDeplacement[] = [];
+  for (const d of dossiers) {
+    if (!domaines.has(d.domaineId)) continue;
+    for (const deplacement of d.deplacements ?? []) {
+      const aussi = (deplacement.aussi ?? [])
+        .map((id) => parId.get(id))
+        .filter((x): x is Dossier => !!x && x.id !== d.id)
+        .map((x) => ({ id: x.id, nom: nom(x), domaineId: x.domaineId }));
+      const l: LigneDeplacement = { deplacement, dossierId: d.id, dossier: nom(d), domaineId: d.domaineId, aussi, ...(d.etat === "archive" ? { archive: true } : {}) };
+      if (!filtre || filtre(l)) res.push(l);
+    }
+  }
+  return res.sort((a, b) => b.deplacement.date.localeCompare(a.deplacement.date));
+}
+
+async function enregistrerDeplacement(req: Extract<Requete, { type: "enregistrerDeplacement" }>): Promise<Deplacement> {
+  const d = await get("dossiers", req.dossierId);
+  if (!d) throw new Error("Dossier introuvable.");
+  const s = req.deplacement;
+  if (!DATE_JOUR.test(s.date)) throw new Error("La date du déplacement est obligatoire.");
+  if (s.dateRetour && (!DATE_JOUR.test(s.dateRetour) || s.dateRetour < s.date)) throw new Error("La date de retour doit suivre la date de départ.");
+  if (!s.etapes.length) throw new Error("Un déplacement a au moins une étape.");
+  if (!ETAPES_OM_VALIDES.includes(s.om) || !ETAPES_FRAIS_VALIDES.includes(s.frais)) throw new Error("Étape d'ordre de mission ou de frais inconnue.");
+  if (s.km !== undefined && (!Number.isFinite(s.km) || s.km < 0 || s.km > 100_000)) throw new Error("Km invalides.");
+  const depart: Deplacement["depart"] =
+    s.depart.type === "autre"
+      ? { type: "autre", lieu: lieuValide(s.depart.lieu) }
+      : s.depart.type === "rectorat"
+        ? { type: "rectorat", ...(typeof s.depart.roleId === "string" && s.depart.roleId ? { roleId: s.depart.roleId } : {}) }
+        : { type: "domicile" };
+  const existants = new Set((await getAll("dossiers")).map((x) => x.id));
+  const aussi = [...new Set(s.aussi ?? [])].filter((id) => id !== d.id && existants.has(id));
+  const maintenant = new Date().toISOString();
+  const ancien = s.id ? d.deplacements?.find((x) => x.id === s.id) : undefined;
+  if (s.id && !ancien) throw new Error("Déplacement introuvable.");
+  const objet = s.objet.trim();
+  const note = s.note?.trim();
+  const numero = s.omNumero?.trim();
+  const dep: Deplacement = {
+    id: ancien?.id ?? newId(),
+    date: s.date,
+    ...(s.dateRetour && s.dateRetour !== s.date ? { dateRetour: s.dateRetour } : {}),
+    objet,
+    depart,
+    etapes: s.etapes.map(lieuValide),
+    retour: !!s.retour,
+    ...(s.km !== undefined ? { km: Math.round(s.km) } : {}),
+    ...(s.km !== undefined && s.kmEstimes && !s.kmIgn ? { kmEstimes: true } : {}),
+    ...(s.km !== undefined && s.kmIgn ? { kmIgn: true } : {}),
+    ...(typeof s.trace === "string" && s.trace && s.trace.length <= 200_000 ? { trace: s.trace } : {}),
+    om: s.om,
+    ...(numero && s.om !== "sans" ? { omNumero: numero } : {}),
+    frais: s.frais,
+    ...(note ? { note } : {}),
+    ...(aussi.length ? { aussi } : {}),
+    ...(s.rendezVous ? { rendezVous: s.rendezVous } : ancien?.rendezVous ? { rendezVous: ancien.rendezVous } : {}),
+    creeLe: ancien?.creeLe ?? maintenant,
+    modifieLe: maintenant,
+  };
+  d.deplacements = ancien ? (d.deplacements ?? []).map((x) => (x.id === dep.id ? dep : x)) : [...(d.deplacements ?? []), dep];
+  d.modifieLe = maintenant;
+  await put("dossiers", d);
+  return dep;
+}
+
+async function etapesDeplacement(req: Extract<Requete, { type: "etapesDeplacement" }>): Promise<Deplacement> {
+  const d = await get("dossiers", req.dossierId);
+  const dep = d?.deplacements?.find((x) => x.id === req.deplacementId);
+  if (!d || !dep) throw new Error("Déplacement introuvable.");
+  if (req.om !== undefined) {
+    if (!ETAPES_OM_VALIDES.includes(req.om)) throw new Error("Étape d'ordre de mission inconnue.");
+    dep.om = req.om;
+    if (req.om === "sans") delete dep.omNumero;
+  }
+  if (req.frais !== undefined) {
+    if (!ETAPES_FRAIS_VALIDES.includes(req.frais)) throw new Error("Étape de frais inconnue.");
+    dep.frais = req.frais;
+  }
+  dep.modifieLe = d.modifieLe = new Date().toISOString();
+  await put("dossiers", d);
+  return dep;
+}
+
+/**
+ * Rattrapage d'un déplacement saisi sans itinéraire : tracé de l'IGN ajouté ; km estimés (ou absents)
+ * remplacés par ceux de la route, km saisis à la main gardés.
+ */
+async function tracerDeplacement(dossierId: string, deplacementId: string): Promise<{ km: number; remplaces: boolean }> {
+  const lieux = await lireLieuxDeplacement();
+  const avant = (await get("dossiers", dossierId))?.deplacements?.find((x) => x.id === deplacementId);
+  if (!avant) throw new Error("Déplacement introuvable.");
+  const pts = pointsPositionnes(avant, lieux);
+  if (!pts) throw new Error("Un lieu du parcours n'a pas de position.");
+  const r = await itineraireIgn(pts);
+  // Relu après l'appel : une modification faite entre-temps n'est pas écrasée.
+  const d = await get("dossiers", dossierId);
+  const dep = d?.deplacements?.find((x) => x.id === deplacementId);
+  if (!d || !dep) throw new Error("Déplacement introuvable.");
+  if (JSON.stringify(pointsPositionnes(dep, lieux)) !== JSON.stringify(pts)) throw new Error("Parcours modifié pendant le calcul.");
+  const remplaces = dep.km === undefined || !!dep.kmEstimes || !!dep.kmIgn;
+  if (r.trace) dep.trace = r.trace;
+  if (remplaces) {
+    dep.km = r.km;
+    dep.kmIgn = true;
+    delete dep.kmEstimes;
+  }
+  dep.modifieLe = d.modifieLe = new Date().toISOString();
+  await put("dossiers", d);
+  return { km: r.km, remplaces };
+}
+
+async function supprimerDeplacement(dossierId: string, deplacementId: string): Promise<void> {
+  const d = await get("dossiers", dossierId);
+  if (!d) throw new Error("Dossier introuvable.");
+  d.deplacements = (d.deplacements ?? []).filter((x) => x.id !== deplacementId);
+  if (!d.deplacements.length) delete d.deplacements;
+  d.modifieLe = new Date().toISOString();
+  await put("dossiers", d);
+}
+
+/**
+ * Avant la suppression d'un dossier : ses déplacements qui visitent d'autres dossiers passent dans
+ * le premier d'entre eux (un déplacement fait reste compté) ; les autres disparaissent avec lui.
+ */
+async function transmettreDeplacements(d: Dossier): Promise<void> {
+  for (const dep of d.deplacements ?? []) {
+    for (const id of dep.aussi ?? []) {
+      const autre = id !== d.id ? await get("dossiers", id) : undefined;
+      if (!autre) continue;
+      const reste = (dep.aussi ?? []).filter((x) => x !== id && x !== d.id);
+      const { aussi: _ancien, ...sans } = dep;
+      autre.deplacements = [...(autre.deplacements ?? []), { ...sans, ...(reste.length ? { aussi: reste } : {}) }];
+      await put("dossiers", autre);
+      break;
+    }
+  }
 }
 
 // ---------------------------------------------------------------------------
@@ -5159,7 +5563,9 @@ async function lireReglages(): Promise<Reglages> {
   const rappel = (await get("reglages", "rappelSauvegardeJours"))?.valeur;
   const derniere = (await get("reglages", "derniereSauvegarde"))?.valeur;
   const integrees = (await get("reglages", "reglesIntegrees"))?.valeur as Partial<Record<RegleIntegree, boolean>> | undefined;
+  const modeOptions = (await get("reglages", "modeOptions"))?.valeur;
   return {
+    modeOptions: modeOptions === "simple" ? "simple" : "expert",
     reglesIntegrees: Object.fromEntries(REGLES_INTEGREES.map((r) => [r.id, integrees?.[r.id] !== false])) as Record<RegleIntegree, boolean>,
     rappelSauvegardeJours:
       typeof rappel === "number" && Number.isInteger(rappel) && rappel >= 0 && rappel <= 90 ? rappel : RAPPEL_SAUVEGARDE_JOURS_DEFAUT,
@@ -5349,6 +5755,8 @@ async function repartirDeZero(garderReglages: boolean): Promise<void> {
   const reglages = (await getAll("reglages")).filter((r) =>
     REGLAGES_TOUJOURS.includes(r.cle) || (garderReglages && !REGLAGES_DE_DONNEES.includes(r.cle)),
   );
+  // Sans les réglages : comme une installation neuve, Options en mode simple.
+  if (!garderReglages) reglages.push({ cle: "modeOptions", valeur: "simple" });
   await toutRemplacer({ domaines: [], dossiers: [], conversations: [], rattachements: [], contacts: [], reglages });
   // Caches de la session : plus rien ne s'y rapporte.
   annoncerMailsArrives();
@@ -5451,6 +5859,7 @@ async function supprimerDossier(dossierId: string): Promise<BilanSuppression> {
     if (autres.some((x) => x.dossierId === general.id)) await remove("rattachements", r.id);
     else await put("rattachements", { ...r, dossierId: general.id });
   }
+  await transmettreDeplacements(d);
   await remove("dossiers", d.id);
   return { dossiers: 1, rattachements: ratts.length, conversationsOubliees: 0 };
 }
@@ -5516,6 +5925,7 @@ async function validerDomaine(d: DomaineSaisi, autres: Domaine[]): Promise<Domai
     ...(d.compteHabituel !== undefined ? { compteHabituel: d.compteHabituel } : {}),
     // Icône inconnue (sauvegarde d'une version plus récente, par exemple) : aucune.
     ...(d.icone !== undefined ? { icone: d.icone in ICONES_DOMAINES ? d.icone : "" } : {}),
+    ...(d.deplacements !== undefined ? { deplacements: !!d.deplacements } : {}),
   };
 }
 

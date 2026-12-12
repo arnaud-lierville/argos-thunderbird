@@ -9,7 +9,7 @@
   const j = (n) => new Date(Date.now() + n * 864e5).toISOString();
   const jour = (n) => j(n).slice(0, 10);
   const domaines = [
-    { id: "rpdm", nom: "RPDM2", couleur: "#1d6fd8", icone: "ecole", ordre: 1, dossierGeneralId: "g1", description: "",
+    { id: "rpdm", nom: "RPDM2", couleur: "#1d6fd8", icone: "ecole", ordre: 1, deplacements: true, dossierGeneralId: "g1", description: "",
       champs: [{ id: "etab", label: "Établissement", type: "etablissement" }, { id: "visite", label: "Prochaine visite", type: "date", echeance: true }, { id: "statut", label: "Statut", type: "choix", options: ["Projet", "Suivi", "Bilan"] }] },
     { id: "labo", nom: "Labomaths", couleur: "#15803d", icone: "calculatrice", ordre: 2, dossierGeneralId: "g2", champs: [{ id: "coord", label: "Coordonnateur", type: "texte" }] },
     { id: "ppcr", nom: "PPCR", couleur: "#7c3aed", icone: "calendrier", ordre: 3, dossierGeneralId: "g3", champs: [{ id: "date", label: "Date du rendez-vous", type: "date", echeance: true }] },
@@ -23,6 +23,12 @@
     d("labo-v", "labo", "Labo du bassin de Vierzon", { coord: "Mme Leblanc" }),
     d("labo-o", "labo", "Labo Orléans Nord"),
     d("rdv", "ppcr", "Rendez-vous de carrière — 1er échelon", { date: jour(1) }),
+  ];
+  const dep = (id, n, objet, etapes, km, om, frais, estimes) => ({ id, date: jour(n), objet, depart: { type: "domicile" }, etapes, retour: true, km, ...(estimes ? { kmEstimes: true } : {}), om, frais, creeLe: j(-30), modifieLe: j(-1) });
+  const deplacements = [
+    { deplacement: dep("p1", 4, "Visite de classe", [{ uai: "0450000A", libelle: "Collège Victor Hugo, Orléans", lat: 47.9, lon: 1.9 }], 18, "a_demander", "a_saisir", true), dossierId: "hugo", dossier: "Collège Victor Hugo", domaineId: "rpdm", aussi: [] },
+    { deplacement: dep("p2", -6, "Conseil pédagogique", [{ libelle: "Chartres", lat: 48.45, lon: 1.49 }, { libelle: "Dreux", lat: 48.74, lon: 1.37 }], 214, "valide", "a_saisir"), dossierId: "curie", dossier: "Collège Marie Curie", domaineId: "rpdm", aussi: [] },
+    { deplacement: dep("p3", -20, "Séance labo", [{ libelle: "Vierzon", lat: 47.22, lon: 2.07 }], 162, "permanent", "rembourse"), dossierId: "labo-v", dossier: "Labo du bassin de Vierzon", domaineId: "labo", aussi: [] },
   ];
   const taches = [
     { id: "t1", texte: "Envoyer le compte rendu de visite", echeance: jour(0), creeLe: j(-3) },
@@ -42,9 +48,24 @@
   const R = {
     listerDomainesEtDossiers: { domaines, dossiers },
     listerContacts: [], listerComptes: [],
+    etatIgn: { actif: true, permission: true },
+    lieuxDeplacement: { domicile: { libelle: "Olivet", lat: 47.86, lon: 1.9 }, rectorat: { libelle: "Rectorat, Orléans", lat: 47.9, lon: 1.91 },
+      administratives: [{ roleId: "r1", fonction: "IA-IPR de mathématiques", lieu: { libelle: "Rectorat, Orléans", lat: 47.9, lon: 1.91 }, domaines: ["ppcr"], principal: true },
+        { roleId: "r2", fonction: "Chargée de mission RPDM2", lieu: { libelle: "Lycée Pothier, Orléans", lat: 47.9, lon: 1.9 }, domaines: ["rpdm"], principal: false }] },
+    profil: { prenom: "Camille", nom: "Durand", roles: [
+      { id: "r1", fonction: "IA-IPR de mathématiques", lieu: { libelle: "Rectorat, Orléans", lat: 47.9, lon: 1.91 }, domaines: ["ppcr"], principal: true },
+      { id: "r2", fonction: "Chargée de mission RPDM2", lieu: { libelle: "Lycée Pothier, Orléans", lat: 47.9, lon: 1.9 }, domaines: ["rpdm"], principal: false }] },
+    listerDeplacements: deplacements,
+    deplacementsDuDossier: deplacements.filter((l) => l.dossierId === "hugo"),
+    annuaire: [
+      { contact: { email: "c.martin@ex.fr", nomAffiche: "Claire Martin", nom: "Martin", prenom: "Claire", telephone: "02 38 00 00 00", roles: [{ fonction: "Principale", lieu: "Collège Victor Hugo" }], creeLe: j(-30), modifieLe: j(-2) },
+        mails: 4, dernier: j(0), dossiers: [{ id: "hugo", nom: "Collège Victor Hugo", domaineId: "rpdm" }], domaineIds: ["rpdm"] },
+      { contact: { email: "a.leblanc@ex.fr", nomAffiche: "Anne Leblanc", nom: "Leblanc", prenom: "Anne", telephone: "", roles: [], creeLe: j(-20), modifieLe: j(-5) },
+        mails: 2, dernier: j(-2), dossiers: [{ id: "labo-v", nom: "Labo du bassin de Vierzon", domaineId: "labo" }], domaineIds: ["labo"] },
+    ],
     listerEtablissements: { etablissements: [{ uai: "0450000A", nom: "Collège Victor Hugo", type: "Collège", nature: "COLLEGE", section: false, statut: "Public", adresse: "", codePostal: "45000", commune: "Orléans", departement: "Loiret", telephone: "", mail: "", web: "", educationPrioritaire: "", caracteristiques: [], bassin: "", onisep: "" }], majLe: j(-3) },
-    lireReglages: { apparence: P.get("theme") || "native", delaiRelanceJours: 7, delaiEcheanceJours: 7, seuilDiffusion: 15, joursAClasser: 14, debutAClasser: "", rappelSauvegardeJours: 14, derniereSauvegarde: j(-1), reglesIntegrees: { uai: true, role: true, personne: true, compte: true, diffusion: true } },
-    vueAujourdhui: { aTraiter: [ligne("r1", "hugo", "a_traiter", c1), ligne("r2", "hugo", "a_traiter", c2, 1), ligne("r3", "labo-v", "a_traiter", c3, 2)], relances: [ligne("r4", "curie", "en_attente", c4, 9)], delaiJours: 7,
+    lireReglages: { apparence: P.get("theme") || "native", delaiRelanceJours: 7, delaiEcheanceJours: 7, seuilDiffusion: 15, joursAClasser: 14, debutAClasser: "", rappelSauvegardeJours: 14, derniereSauvegarde: j(-1), modeOptions: "expert", reglesIntegrees: { uai: true, role: true, personne: true, compte: true, diffusion: true } },
+    vueAujourdhui: { chiffres: { enAttente: 6, semaine: { classees: 14, faites: 9, tachesFaites: 3, deplacements: 2, km: 186 } }, aTraiter: [ligne("r1", "hugo", "a_traiter", c1), ligne("r2", "hugo", "a_traiter", c2, 1), ligne("r3", "labo-v", "a_traiter", c3, 2)], relances: [ligne("r4", "curie", "en_attente", c4, 9)], delaiJours: 7,
       echeances: [{ dossier: dossiers[7], domaine: domaines[2], champ: "Date du rendez-vous", date: jour(1), jours: 1 }, { dossier: dossiers[3], domaine: domaines[0], champ: "Prochaine visite", date: jour(2), jours: 2 }, { dossier: dossiers[4], domaine: domaines[0], champ: "Prochaine visite", date: jour(6), jours: 6 }],
       delaiEcheanceJours: 7, classeesParRegle: [], reglesEnPause: [], rendezVousSupprimes: [],
       taches: [{ tache: taches[0], dossierId: "hugo", dossier: "Collège Victor Hugo", domaine: domaines[0] }] },
@@ -53,7 +74,9 @@
       { cle: "k2", sujet: "Question sur la progression de 4e", mails: [mail("k2", "Claire Martin <c.martin@ex.fr>", "Question", 0), mail("k2b", "Moi <moi@ac-orleans-tours.fr>", "Re: Question", 0, true)], dernier: j(0), diffusion: false, ecarte: false, suggestions: [{ dossierId: "hugo", raison: "Claire Martin y figure (6 mails)", force: "sure", source: { cle: "personne:c", nom: "Claire Martin" } }, { dossierId: "curie", raison: "Claire Martin y figure (2 mails)", force: "probable", source: { cle: "personne:c", nom: "Claire Martin" } }] },
       { cle: "k3", sujet: "Lettre d'information du réseau", mails: [mail("k3", "Réseau <ne-pas-repondre@ex.fr>", "Lettre", 1)], dernier: j(-1), diffusion: true, raisonDiffusion: "Automatique", ecarte: false, suggestions: [] },
     ] },
-    resumeDomaine: [{ dossier: dossiers[3], aTraiter: 2, enAttente: 1, total: 6 }, { dossier: dossiers[4], aTraiter: 0, enAttente: 1, total: 3 }],
+    resumeDomaine: [{ dossier: dossiers[3], aTraiter: 2, enAttente: 1, total: 6, activite: j(0) }, { dossier: dossiers[4], aTraiter: 0, enAttente: 1, total: 3, activite: j(-3) },
+      { dossier: dossiers[5], aTraiter: 1, enAttente: 0, total: 4, activite: j(-1) }, { dossier: dossiers[6], aTraiter: 0, enAttente: 0, total: 2, activite: j(-9) },
+      { dossier: dossiers[7], aTraiter: 0, enAttente: 0, total: 1, activite: j(-2) }],
     conversationsDuDossier: [ligne("r1", "hugo", "a_traiter", c1), ligne("r2", "hugo", "en_attente", c2, 1)],
     documentsDuDossier: [{ nom: "Compte-rendu-visite.pdf", taille: 412000, contentType: "application/pdf", genre: "pdf", headerMessageId: "c1", partName: "1.2", messageId: 1, date: j(-1), auteur: "Claire Martin <c.martin@ex.fr>", deMoi: false, sujet: "Visite en classe de 5e", exemplaires: 2, masque: false },
       { nom: "Progression-5e.ods", taille: 38000, contentType: "application/vnd.oasis.opendocument.spreadsheet", genre: "tableur", headerMessageId: "c2", partName: "1.3", messageId: 2, date: j(-4), auteur: "Paul Roche <p.roche@ex.fr>", deMoi: false, sujet: "Ordre du jour", exemplaires: 1, masque: false },

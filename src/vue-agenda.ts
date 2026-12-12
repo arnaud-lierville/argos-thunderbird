@@ -909,7 +909,13 @@ export function remplirRendezVousFiche(
   dossierId: string,
   corps: HTMLElement,
   titre: HTMLElement,
-  options: { champsDate: { id: string; label: string }[]; reporter: (champId: string, jour: string) => void; ouvrirAgenda: () => void },
+  options: {
+    champsDate: { id: string; label: string }[];
+    reporter: (champId: string, jour: string) => void;
+    ouvrirAgenda: () => void;
+    /** « + déplacement » (domaine qui a les déplacements) : `jour` du rendez-vous, `serie` : rattaché en série. */
+    deplacement?: (e: EvenementAgenda, serie: boolean, jour: string) => void;
+  },
 ): void {
   const charger = async () => {
     corps.replaceChildren(el("p", "vide", "Lecture des rendez-vous…"));
@@ -957,6 +963,14 @@ export function remplirRendezVousFiche(
         rep.title = `Reporter la date de ce rendez-vous dans le champ « ${champ.label} »`;
         rep.addEventListener("click", () => options.reporter(champ.id, jourDe(e)));
         li.append(rep);
+      }
+      if (options.deplacement) {
+        const dep = el("button", "lien petit", "+ déplacement");
+        dep.type = "button";
+        dep.title = "Noter le déplacement pour ce rendez-vous (date, lieu et objet pré-remplis)";
+        const choix = options.deplacement;
+        dep.addEventListener("click", () => choix(e, !!r.serie, jourDe(e)));
+        li.append(dep);
       }
       const retirer = el("button", "retirer", "×");
       retirer.type = "button";

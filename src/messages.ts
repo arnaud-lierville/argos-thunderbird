@@ -4,8 +4,10 @@
 import type { EvenementAgenda } from "./agenda-commun";
 import type { BilanRegle, PropositionDeRegle, StatSuggestion } from "./apprentissage";
 import type { EtatModeBase } from "./mode-base";
+import type { LieuxDeplacement } from "./deplacements";
 import type {
   Apparence,
+  ModeOptions,
   EtatDossier,
   Regle,
   ChampPropre,
@@ -19,6 +21,10 @@ import type {
   Role,
   RegleIntegree,
   Tache,
+  Deplacement,
+  EtapeFrais,
+  EtapeOM,
+  Profil,
 } from "./types";
 
 /**
@@ -34,8 +40,13 @@ export interface DomaineSaisi {
   compteHabituel?: string;
   /** Icône (clé de `ICONES_DOMAINES`) ; "" pour aucune. */
   icone?: string;
+  /** Les dossiers du domaine comportent des déplacements. */
+  deplacements?: boolean;
   champs: (Omit<ChampPropre, "id"> & { id?: string })[];
 }
+
+/** Déplacement tel que saisi : sans dates de création ni de modification (posées par l'arrière-plan). */
+export type DeplacementSaisi = Omit<Deplacement, "id" | "creeLe" | "modifieLe"> & { id?: string };
 
 /** Ce qu'on peut modifier sur un dossier depuis sa fiche. `valeurs` est fusionné champ par champ. */
 export type ModifsDossier = Partial<Pick<Dossier, "nom" | "etat" | "notes" | "valeurs" | "champsMasques">>;
@@ -97,7 +108,8 @@ export type Requete =
   | { type: "ouvrirPopupRattachement"; dossierId?: string }
   /** Popup : suggestions pour le mail affiché, dossiers récents, choix présélectionné par le bandeau. */
   | { type: "aideAuRattachement"; messageId?: number }
-  | { type: "resumeDomaine"; domaineId: string }
+  /** Dossiers d'un domaine (sans domaineId : de tous les domaines), Général exclu, avec leurs compteurs. */
+  | { type: "resumeDomaine"; domaineId?: string }
   | { type: "deplacer"; rattachementId: string; dossierId: string }
   | { type: "detacher"; rattachementId: string }
   /** « Détacher ce mail… » : le mail et les réponses qu'il a reçues dans le fil (rien n'est changé). */
@@ -120,6 +132,23 @@ export type Requete =
   /** `echeance: ""` retire l'échéance. */
   | { type: "modifierTache"; dossierId: string; tacheId: string; texte?: string; echeance?: string; faite?: boolean }
   | { type: "supprimerTache"; dossierId: string; tacheId: string }
+  /** Déplacements (Dossier.deplacements) : ceux d'un dossier (créés là ou qui le visitent), ou de tous / d'un domaine. */
+  | { type: "deplacementsDuDossier"; dossierId: string }
+  | { type: "listerDeplacements"; domaineId?: string }
+  /** Crée (sans `id`) ou remplace un déplacement du dossier `dossierId` (celui qui l'a créé). */
+  | { type: "enregistrerDeplacement"; dossierId: string; deplacement: DeplacementSaisi }
+  | { type: "tracerDeplacement"; dossierId: string; deplacementId: string }
+  | { type: "etapesDeplacement"; dossierId: string; deplacementId: string; om?: EtapeOM; frais?: EtapeFrais }
+  | { type: "supprimerDeplacement"; dossierId: string; deplacementId: string }
+  /** Domicile (sur cet ordinateur seulement) et rectorat : départs des déplacements. `null` retire. */
+  | { type: "lieuxDeplacement" }
+  | { type: "modifierLieuxDeplacement"; domicile: LieuxDeplacement["domicile"] | null }
+  | { type: "etatIgn" }
+  | { type: "reglerIgn"; actif: boolean }
+  | { type: "itineraireIgn"; points: { lat: number; lon: number }[] }
+  | { type: "geocoderIgn"; q: string }
+  | { type: "profil" }
+  | { type: "modifierProfil"; profil: Profil }
   | { type: "tachesDuDossier"; dossierId: string }
   /** Mode développement, base illisible (src/mode-base.ts) : sans attendre les données. */
   | { type: "etatModeBase" }
@@ -187,6 +216,8 @@ export type Requete =
   | { type: "modifierCorrespondanceTb"; id: string; pause?: boolean; supprimer?: boolean }
   /** Rattache les conversations de ces mails à un dossier (« À classer »). */
   | { type: "classer"; headerMessageIds: string[]; dossierId: string; etat: EtatRattachement; proposees?: string[] }
+  /** Plusieurs lots, chacun dans son dossier, un seul « Annuler » (« Tout classer » d'« À classer »). */
+  | { type: "classerLots"; lots: LotClassement[] }
   /** Suggestions d'« À classer » par sorte, sur les 90 derniers jours (Options → Règles). */
   | { type: "statsSuggestions" }
   /** Encart d'« À classer » : « Pas maintenant » (30 jours) ou « Jamais » pour une règle proposée. */
@@ -315,6 +346,8 @@ export interface Reglages {
   derniereSauvegarde: string;
   /** Règles intégrées actives (toutes par défaut). Modifiable en partie : fusionné clé par clé. */
   reglesIntegrees: Record<RegleIntegree, boolean>;
+  /** Niveau de détail d'Options : simple pour une installation neuve, expert sinon (réglage absent). */
+  modeOptions: ModeOptions;
 }
 
 export type ModifsContact = Partial<Pick<Contact, "nom" | "prenom" | "telephone" | "roles" | "ignore">>;
@@ -430,6 +463,8 @@ export interface ResumeDossier {
   aTraiter: number;
   enAttente: number;
   total: number;
+  /** Dernière activité (ISO) : changement d'état d'une conversation, sinon modification du dossier. */
+  activite: string;
 }
 
 export interface FilConversation {
@@ -456,6 +491,11 @@ export interface VueAujourdhui {
   rendezVousSupprimes: RendezVousSupprime[];
   /** Tâches à faire dont l'échéance est aujourd'hui ou passée. */
   taches: TacheAffichee[];
+  /** Lignes de chiffres d'Aujourd'hui : conversations en attente (dossiers ouverts), semaine en cours (depuis lundi). */
+  chiffres: {
+    enAttente: number;
+    semaine: { classees: number; faites: number; tachesFaites: number; deplacements: number; km: number };
+  };
 }
 
 /** Une tâche avec son dossier (Aujourd'hui, calendrier, export). */
@@ -625,10 +665,21 @@ export interface VueAClasser {
   associationsTb: number;
 }
 
+/** Un lot de mails à classer dans un dossier (requête `classerLots`). */
+export interface LotClassement {
+  headerMessageIds: string[];
+  dossierId: string;
+  etat: EtatRattachement;
+  /** Suggestions affichées, « source>dossierId » (journal des classements). */
+  proposees?: string[];
+}
+
 /** Résultat d'un classement : nombre de conversations rattachées, mails en erreur. */
 export interface BilanClassement {
   conversations: number;
   erreurs: number;
+  /** Dossiers qui ont reçu au moins une conversation. */
+  dossiers?: number;
   /** Jeton pour « Annuler » (requête `annuler`). */
   annulation?: string;
 }

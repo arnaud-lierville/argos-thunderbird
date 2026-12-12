@@ -14,6 +14,8 @@ export interface ModeleDomaine {
   description: string;
   /** Icône proposée (clé de `ICONES_DOMAINES`). */
   icone: string;
+  /** Les dossiers comportent des déplacements (case cochée d'office). */
+  deplacements?: boolean;
   champs: (Omit<ChampPropre, "id"> & {
     /** Proposé mais décoché dans le formulaire : à cocher pour le créer. */
     decoche?: boolean;
@@ -36,6 +38,7 @@ export const MODELES_DOMAINE: ModeleDomaine[] = [
   {
     id: "rpdm2",
     icone: "ecole",
+    deplacements: true,
     titre: "RPDM2",
     nom: "RPDM2",
     description: "Accompagnement d'établissement : un dossier par collège ou équipe accompagnée (visites, bilan, interlocuteurs).",
@@ -65,6 +68,7 @@ export const MODELES_DOMAINE: ModeleDomaine[] = [
   {
     id: "ppcr",
     icone: "calendrier",
+    deplacements: true,
     titre: "PPCR",
     nom: "PPCR",
     description: "Rendez-vous de carrière : un dossier par rendez-vous (personne, date, étapes jusqu'au compte rendu).",
@@ -79,6 +83,7 @@ export const MODELES_DOMAINE: ModeleDomaine[] = [
   {
     id: "inspection",
     icone: "medaille",
+    deplacements: true,
     titre: "Inspection individuelle",
     nom: "Inspections",
     description: "Un dossier par inspection : motif, visite, rapport et suites.",
@@ -106,6 +111,7 @@ export const MODELES_DOMAINE: ModeleDomaine[] = [
   {
     id: "stagiaires",
     icone: "toque",
+    deplacements: true,
     titre: "Suivi des stagiaires et néo-titulaires",
     nom: "Stagiaires",
     description: "Un dossier par stagiaire ou néo-titulaire : tuteur, visites, avis.",
