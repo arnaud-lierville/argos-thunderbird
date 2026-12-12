@@ -21,6 +21,8 @@ export function roleDuDomaine(lieux: LieuxDeplacement, domaineId: string | undef
 
 export const ETAPES_OM: { id: EtapeOM; label: string; aFaire?: boolean }[] = [
   { id: "sans", label: "Sans OM" },
+  /** Ordre de mission permanent (annuel) : couvre le déplacement, rien à demander. */
+  { id: "permanent", label: "OM permanent" },
   { id: "a_demander", label: "OM à demander", aFaire: true },
   { id: "demande", label: "OM demandé" },
   { id: "valide", label: "OM validé" },
@@ -36,6 +38,59 @@ export const ETAPES_FRAIS: { id: EtapeFrais; label: string; aFaire?: boolean }[]
 
 export const labelOM = (e: EtapeOM) => ETAPES_OM.find((x) => x.id === e)?.label ?? e;
 export const labelFrais = (e: EtapeFrais) => ETAPES_FRAIS.find((x) => x.id === e)?.label ?? e;
+
+/** Service d'itinéraire et de géocodage de l'IGN (Géoplateforme) : permission facultative. */
+export const ORIGINE_IGN = "https://data.geopf.fr/*";
+/** Points intermédiaires au plus (itinéraire IGN) : 15, donc 17 points avec départ et arrivée. */
+export const MAX_POINTS_IGN = 17;
+
+/** Itinéraire calculé par l'IGN. */
+export interface ResultatItineraire {
+  km: number;
+  minutes: number;
+  trace: string;
+}
+
+/** Une adresse proposée par le géocodage de l'IGN. */
+export interface AdresseIgn {
+  libelle: string;
+  lat: number;
+  lon: number;
+  type: string;
+}
+
+/** Points du parcours, s'ils ont tous une position (sinon undefined). */
+export function pointsPositionnes(d: Pick<Deplacement, "depart" | "etapes" | "retour">, lieux: LieuxDeplacement): { lat: number; lon: number }[] | undefined {
+  const res: { lat: number; lon: number }[] = [];
+  for (const p of pointsParcours(d, lieux)) {
+    if (p?.lat == null || p.lon == null) return undefined;
+    res.push({ lat: p.lat, lon: p.lon });
+  }
+  return res.length >= 2 ? res : undefined;
+}
+
+/** Décode une polyline encodée (précision 5, latitude d'abord) en [lon, lat] (ordre GeoJSON). */
+export function decoderPolyline(s: string): [number, number][] {
+  const res: [number, number][] = [];
+  let i = 0, lat = 0, lon = 0;
+  while (i < s.length) {
+    const valeurs: number[] = [];
+    for (let k = 0; k < 2; k++) {
+      let decalage = 0, v = 0, b: number;
+      do {
+        if (i >= s.length) return res; // tronquée : on garde ce qui est lisible
+        b = s.charCodeAt(i++) - 63;
+        v |= (b & 0x1f) << decalage;
+        decalage += 5;
+      } while (b >= 0x20);
+      valeurs.push(v & 1 ? ~(v >> 1) : v >> 1);
+    }
+    lat += valeurs[0];
+    lon += valeurs[1];
+    res.push([lon / 1e5, lat / 1e5]);
+  }
+  return res;
+}
 
 /** Coefficient de l'estimation : la route est plus longue que le vol d'oiseau. */
 export const COEF_ROUTE = 1.3;

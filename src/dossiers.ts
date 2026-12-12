@@ -127,6 +127,8 @@ const DOSSIERS_TB = "dossiersTb";
 const DOSSIERS = "dossiers";
 /** Synthèse des déplacements de tous les domaines. */
 const DEPLACEMENTS = "deplacements";
+/** « Récents » replié dans l'arbre ("1") ; ouvert par défaut. */
+const CLE_RECENTS_REPLIES = "argos.recentsReplies";
 let agendas: AgendaAffiche[] = [];
 let etablissements: Etablissement[] = [];
 let etablissementsMajLe: string | null = null;
@@ -138,6 +140,8 @@ let emailParLibelle = new Map<string, string>();
 
 /** Carte affichée dans le contenu (une seule à la fois) : détruite à chaque changement de vue. */
 let carteActive: { detruire(): void } | null = null;
+/** Autres cartes de la vue (parcours des déplacements) : détruites avec elle. */
+let cartesAnnexes: { detruire(): void }[] = [];
 
 /** Domaine dont ce dossier est le dossier Général (jamais affiché comme un dossier), s'il l'est. */
 function domaineDuGeneral(dossierId: string): Domaine | undefined {
@@ -1291,6 +1295,12 @@ function afficherArbre(): void {
     ag.addEventListener("click", () => choisir(AGENDA));
     items.push(ag);
   }
+  if (avecDeplacements()) {
+    const dep = avecIcone(el("button", selection === DEPLACEMENTS ? "noeud vue actif" : "noeud vue", "Déplacements"), "voiture");
+    dep.title = "Tous les déplacements : km, ordres de mission, frais à saisir";
+    dep.addEventListener("click", () => choisir(DEPLACEMENTS));
+    items.push(dep);
+  }
 
   const dansAnnuaire = selection === ANNUAIRE || selection.startsWith(CONTACT);
   const dansEtabs = selection === ETABLISSEMENTS || selection.startsWith(ETAB);
@@ -1327,21 +1337,27 @@ function afficherArbre(): void {
   tous.title = "Tous les dossiers, de tous les domaines (tuiles ou tableau)";
   tous.addEventListener("click", () => choisir(DOSSIERS));
   items.push(titreArbre("Dossiers"), tous);
-  if (avecDeplacements()) {
-    const dep = avecIcone(el("button", selection === DEPLACEMENTS ? "noeud vue dans-bloc actif" : "noeud vue dans-bloc", "Déplacements"), "voiture");
-    dep.title = "Tous les déplacements : km, ordres de mission, frais à saisir";
-    dep.addEventListener("click", () => choisir(DEPLACEMENTS));
-    items.push(dep);
-  }
   const affiches = new Set<string>();
   if (!t) {
     const recents = dossiersRecents();
     if (recents.length) {
-      items.push(el("div", "sous-titre-arbre dans-bloc", "Récents"));
-      for (const d of recents) {
-        items.push(noeudDossier(d, true, true));
-        affiches.add(d.id);
-      }
+      // Repliable, ouvert par défaut ; replié, ses dossiers restent à leur place sous leur domaine.
+      const replies = localStorage.getItem(CLE_RECENTS_REPLIES) === "1";
+      const titre = el("button", "sous-titre-arbre dans-bloc plier-recents");
+      titre.type = "button";
+      titre.setAttribute("aria-expanded", String(!replies));
+      titre.title = replies ? "Afficher les dossiers récents" : "Replier les dossiers récents";
+      titre.append(icone(replies ? "droite" : "bas", 12), document.createTextNode("Récents"));
+      titre.addEventListener("click", () => {
+        localStorage.setItem(CLE_RECENTS_REPLIES, replies ? "0" : "1");
+        afficherArbre();
+      });
+      items.push(titre);
+      if (!replies)
+        for (const d of recents) {
+          items.push(noeudDossier(d, true, true));
+          affiches.add(d.id);
+        }
     }
   }
   const deplies = domainesDeplies();
@@ -1445,6 +1461,7 @@ async function dessinerContenu(): Promise<void> {
   const monTour = ++tour;
   carteActive?.detruire();
   carteActive = null;
+  for (const c of cartesAnnexes.splice(0)) c.detruire();
   if (selection === ACCUEIL) {
     await afficherAccueil();
     return;
@@ -5330,7 +5347,8 @@ function ouvrirDomaine(dom?: Domaine): void {
   dmCompteBloc.hidden = comptes.length < 2;
   dmCompte.replaceChildren(new Option("Aucun", ""), ...comptes.map((c) => new Option(`${c.nom} (${c.nomThunderbird})`, c.id)));
   dmCompte.value = dom?.compteHabituel ?? "";
-  dmDeplacements.checked = !!dom?.deplacements;
+  // Nouveau domaine : déplacements activés par défaut.
+  dmDeplacements.checked = dom ? !!dom.deplacements : true;
   // Nouvelle couleur par défaut : la première de la palette pas encore prise.
   const prises = new Set(donnees.domaines.map((d) => d.couleur.toLowerCase()));
   dmCouleur = dom?.couleur.toLowerCase() ?? (PALETTE.find((p) => !prises.has(p.couleur)) ?? PALETTE[0]).couleur;
@@ -5434,7 +5452,7 @@ dmDepart.addEventListener("change", () => {
   }));
   // Nom et description : proposés par un modèle, sans écraser ce que l'utilisateur a tapé.
   const suggestion = { nom: modele?.nom ?? "", description: modele?.description ?? "", icone: modele?.icone ?? "" };
-  dmDeplacements.checked = !!(modele?.deplacements ?? domaine?.deplacements);
+  dmDeplacements.checked = domaine ? !!domaine.deplacements : (modele?.deplacements ?? true);
   if (dmNom.value.trim() === dmSuggestion.nom) dmNom.value = suggestion.nom;
   if (dmDescription.value.trim() === dmSuggestion.description) dmDescription.value = suggestion.description;
   if (dmIcone === dmSuggestion.icone) dmIcone = suggestion.icone;
@@ -5836,7 +5854,7 @@ function accueilBienvenue(): HTMLElement[] {
   titreSecurite.id = "accueil-donnees";
   const points = el("ul");
   for (const [fort, suite] of [
-    ["Tout reste sur cet ordinateur,", " dans Thunderbird. Rien n'est envoyé ailleurs (sauf, si vous l'activez un jour, ce que vous demandez à l'assistant Albert)."],
+    ["Tout reste sur cet ordinateur,", " dans Thunderbird. Rien n'est envoyé ailleurs (sauf, si vous les activez un jour, ce que vous demandez à l'assistant Albert ou aux itinéraires de l'IGN)."],
     ["Vos mails ne sont jamais modifiés :", " Argos les lit, il ne peut ni les déplacer, ni les supprimer, ni en envoyer."],
     ["Seules données téléchargées :", " l'annuaire public des établissements, le fond de carte, les mises à jour d'Argos et, si vous en ajoutez, vos agendas Google (lecture seule)."],
     ["Pensez à exporter une sauvegarde", " de temps en temps (Options)."],
@@ -5986,7 +6004,7 @@ function brouillonsLibres(): BrouillonDomaine[] {
 }
 
 function saisieDuBrouillon(b: BrouillonDomaine): DomaineSaisi {
-  return { nom: b.nom, couleur: b.couleur, icone: b.icone, description: b.description, deplacements: !!b.deplacements, champs: champsSaisis(b.champs) };
+  return { nom: b.nom, couleur: b.couleur, icone: b.icone, description: b.description, deplacements: b.deplacements ?? true, champs: champsSaisis(b.champs) };
 }
 
 interface DomaineAcreer {
@@ -6025,7 +6043,7 @@ function domainesAcreer(): DomaineAcreer[] {
       const couleur = (PALETTE.find((p) => !prises.has(p.couleur)) ?? PALETTE[prises.size % PALETTE.length]).couleur;
       prises.add(couleur);
       res.push({
-        saisi: { nom: m.nom, couleur, icone: m.icone, description: m.description, deplacements: !!m.deplacements, champs: champsDuModele(m) },
+        saisi: { nom: m.nom, couleur, icone: m.icone, description: m.description, deplacements: m.deplacements ?? true, champs: champsDuModele(m) },
         retirer: () => modelesCoches.delete(m.id),
         decocher: () => modelesCoches.delete(m.id),
         modifier: () => ouvrirDomaineAccueil(m.id, undefined, couleur),
@@ -6417,6 +6435,7 @@ definirContexteDeplacements({
   domaine: (id) => donnees.domaines.find((x) => x.id === id),
   domaineDuDossier: (id) => donnees.dossiers.find((x) => x.id === id)?.domaineId,
   ouvrirProfil: () => ouvrirOptionsSur("t-profil"),
+  carteMontee: (c) => cartesAnnexes.push(c),
   ouvrirDossier: (id) => choisir(id),
   annoncer: (message) => toast({ message, icone: "coche" }),
   erreur,

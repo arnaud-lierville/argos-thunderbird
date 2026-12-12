@@ -28,7 +28,7 @@
   const deplacements = [
     { deplacement: dep("p1", 4, "Visite de classe", [{ uai: "0450000A", libelle: "Collège Victor Hugo, Orléans", lat: 47.9, lon: 1.9 }], 18, "a_demander", "a_saisir", true), dossierId: "hugo", dossier: "Collège Victor Hugo", domaineId: "rpdm", aussi: [] },
     { deplacement: dep("p2", -6, "Conseil pédagogique", [{ libelle: "Chartres", lat: 48.45, lon: 1.49 }, { libelle: "Dreux", lat: 48.74, lon: 1.37 }], 214, "valide", "a_saisir"), dossierId: "curie", dossier: "Collège Marie Curie", domaineId: "rpdm", aussi: [] },
-    { deplacement: dep("p3", -20, "Séance labo", [{ libelle: "Vierzon", lat: 47.22, lon: 2.07 }], 162, "sans", "rembourse"), dossierId: "labo-v", dossier: "Labo du bassin de Vierzon", domaineId: "labo", aussi: [] },
+    { deplacement: dep("p3", -20, "Séance labo", [{ libelle: "Vierzon", lat: 47.22, lon: 2.07 }], 162, "permanent", "rembourse"), dossierId: "labo-v", dossier: "Labo du bassin de Vierzon", domaineId: "labo", aussi: [] },
   ];
   const taches = [
     { id: "t1", texte: "Envoyer le compte rendu de visite", echeance: jour(0), creeLe: j(-3) },
@@ -48,6 +48,7 @@
   const R = {
     listerDomainesEtDossiers: { domaines, dossiers },
     listerContacts: [], listerComptes: [],
+    etatIgn: { actif: true, permission: true },
     lieuxDeplacement: { domicile: { libelle: "Olivet", lat: 47.86, lon: 1.9 }, rectorat: { libelle: "Rectorat, Orléans", lat: 47.9, lon: 1.91 },
       administratives: [{ roleId: "r1", fonction: "IA-IPR de mathématiques", lieu: { libelle: "Rectorat, Orléans", lat: 47.9, lon: 1.91 }, domaines: ["ppcr"], principal: true },
         { roleId: "r2", fonction: "Chargée de mission RPDM2", lieu: { libelle: "Lycée Pothier, Orléans", lat: 47.9, lon: 1.9 }, domaines: ["rpdm"], principal: false }] },

@@ -4,8 +4,8 @@
 // Sert aux déplacements (départ par défaut selon le domaine du dossier).
 
 import { envoyer, type CompteArgos, type DomainesEtDossiers } from "./messages";
-import { saisieLieu } from "./vue-deplacements";
-import type { LieuxDeplacement, LigneDeplacement } from "./deplacements";
+import { ignDisponible, saisieLieu } from "./vue-deplacements";
+import type { AdresseIgn, LieuxDeplacement, LigneDeplacement } from "./deplacements";
 import { confirmer } from "./ui";
 import { toast } from "./toast";
 import { avecSuggestions } from "./suggestions";
@@ -51,7 +51,10 @@ function saisieFonction(valeur: string, surChangement: (v: string) => void): HTM
   return avecSuggestions(i, () => liste);
 }
 
-/** Résidence personnelle : adresse (facultative) + commune (sa position sert à l'estimation des km). */
+/**
+ * Résidence personnelle : adresse (facultative) + commune. Position : centre de la commune, ou l'adresse
+ * localisée par l'IGN si l'utilisateur le demande (« Localiser l'adresse (IGN) » : l'adresse part chez l'IGN).
+ */
 function saisieDomicile(initial: LieuDeplacement | undefined, surChangement: (l: LieuDeplacement | null) => void): HTMLElement[] {
   const adresse = Object.assign(el("input"), { value: "", placeholder: "Adresse (facultative)", autocomplete: "off" });
   const commune = saisieLieu(undefined, { placeholder: "Commune", etablissements: false });
@@ -60,15 +63,74 @@ function saisieDomicile(initial: LieuDeplacement | undefined, surChangement: (l:
     adresse.value = virgule > 0 ? initial.libelle.slice(0, virgule) : "";
     commune.input.value = virgule > 0 ? initial.libelle.slice(virgule + 2) : initial.libelle;
   }
-  const lire = () => {
-    const c = commune.lire() ?? (initial && commune.input.value.trim() ? { ...initial, libelle: commune.input.value.trim() } : undefined);
-    if (!c && !adresse.value.trim()) return surChangement(null);
-    const libelle = [adresse.value.trim(), c?.libelle ?? ""].filter(Boolean).join(", ");
-    surChangement({ libelle, ...(c?.lat != null && c.lon != null ? { lat: c.lat, lon: c.lon } : {}) });
+  let pos: { lat: number; lon: number; ign?: boolean } | undefined =
+    initial?.lat != null && initial.lon != null ? { lat: initial.lat, lon: initial.lon, ...(initial.ign ? { ign: true } : {}) } : undefined;
+  const info = el("span", "aide");
+  const localiser = el("button", "lien petit", "Localiser l'adresse (IGN)");
+  localiser.type = "button";
+  localiser.title = "Envoie l'adresse et la commune tapées au géocodage de l'IGN (data.geopf.fr) ; sinon, seul le centre de la commune sert";
+  localiser.hidden = true;
+  const choix = el("ul", "choix-ign");
+  choix.hidden = true;
+  let ign = false;
+  void ignDisponible().then((v) => {
+    ign = v;
+    majInfo();
+  });
+  const majInfo = () => {
+    info.textContent = pos ? (pos.ign ? "Position : adresse localisée par l'IGN." : "Position : centre de la commune.") : commune.input.value.trim() ? "Commune sans position : choisissez-la dans la liste." : "";
+    localiser.hidden = !ign || !adresse.value.trim() || !!pos?.ign;
   };
-  adresse.addEventListener("change", lire);
-  commune.input.addEventListener("change", lire);
-  return [champ("Adresse", adresse), champ("Commune", commune.element)];
+  const envoyerLieu = () => {
+    const c = commune.input.value.trim();
+    const libelle = [adresse.value.trim(), c].filter(Boolean).join(", ");
+    majInfo();
+    if (!libelle) return surChangement(null);
+    surChangement({ libelle, ...(pos ? { lat: pos.lat, lon: pos.lon, ...(pos.ign ? { ign: true } : {}) } : {}) });
+  };
+  commune.input.addEventListener("change", () => {
+    const c = commune.lire();
+    pos = c?.lat != null && c.lon != null ? { lat: c.lat, lon: c.lon } : pos && !pos.ign ? pos : undefined;
+    envoyerLieu();
+  });
+  adresse.addEventListener("change", () => {
+    // Adresse changée : la position localisée ne vaut plus ; centre de la commune si on l'a.
+    if (pos?.ign) {
+      const c = commune.lire();
+      pos = c?.lat != null && c.lon != null ? { lat: c.lat, lon: c.lon } : undefined;
+    }
+    envoyerLieu();
+  });
+  localiser.addEventListener("click", async () => {
+    localiser.disabled = true;
+    choix.replaceChildren(el("li", "aide", "Recherche à l'IGN…"));
+    choix.hidden = false;
+    try {
+      const adresses = await envoyer<AdresseIgn[]>({ type: "geocoderIgn", q: `${adresse.value}, ${commune.input.value}` });
+      choix.replaceChildren();
+      if (!adresses.length) choix.append(el("li", "aide", "Aucune adresse trouvée : vérifiez la rue et la commune."));
+      for (const a of adresses) {
+        const b = el("button", "lien", a.libelle);
+        b.type = "button";
+        b.addEventListener("click", () => {
+          pos = { lat: a.lat, lon: a.lon, ign: true };
+          choix.hidden = true;
+          envoyerLieu();
+        });
+        const li = el("li");
+        li.append(b);
+        choix.append(li);
+      }
+    } catch (e) {
+      choix.replaceChildren(el("li", "conv-erreur", e instanceof Error ? e.message : String(e)));
+    } finally {
+      localiser.disabled = false;
+    }
+  });
+  const ligneInfo = el("div", "ligne-profil info-domicile");
+  ligneInfo.append(el("span", "libelle-lieu"), info, localiser, choix);
+  majInfo();
+  return [champ("Adresse", adresse), champ("Commune", commune.element), ligneInfo];
 }
 
 // ---------------------------------------------------------------------------
@@ -246,7 +308,7 @@ export function installerOptionsProfil(): void {
           console.error(e);
         }
       }),
-      el("p", "aide-options", "Gardé sur cet ordinateur seulement, hors des sauvegardes exportées. Seule la commune sert, pour estimer les km (son centre)."),
+      el("p", "aide-options", "Gardé sur cet ordinateur seulement, hors des sauvegardes exportées. Pour estimer les km, le centre de la commune sert ; l'adresse ne part chez l'IGN que si vous cliquez « Localiser l'adresse (IGN) » (Options → Données → Itinéraires)."),
     );
     zone.replaceChildren(identite, roles, domicile, statut);
   }, (e) => {

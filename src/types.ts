@@ -124,7 +124,7 @@ export interface RapportIA {
 
 /** Une tâche d'un dossier : un texte, une échéance facultative, faite ou non. */
 /** Ordre de mission d'un déplacement : il peut ne pas y en avoir. */
-export type EtapeOM = "sans" | "a_demander" | "demande" | "valide" | "recu";
+export type EtapeOM = "sans" | "permanent" | "a_demander" | "demande" | "valide" | "recu";
 /** Remboursement des frais (en km seulement : pas de montants dans Argos). */
 export type EtapeFrais = "sans" | "a_saisir" | "saisi" | "rembourse";
 
@@ -138,6 +138,8 @@ export interface LieuDeplacement {
   libelle: string;
   lat?: number;
   lon?: number;
+  /** Position trouvée par le géocodage de l'IGN (adresse précise), pas le centre d'une commune. */
+  ign?: boolean;
 }
 
 /** Départ d'un parcours : domicile ou rectorat (Options), ou un lieu saisi pour ce déplacement. */
@@ -186,6 +188,10 @@ export interface Deplacement {
   /** Km du parcours (saisis, ou estimation acceptée : `kmEstimes`). */
   km?: number;
   kmEstimes?: boolean;
+  /** Km calculés par la route (itinéraire IGN, au clic). */
+  kmIgn?: boolean;
+  /** Tracé de l'itinéraire IGN (polyline encodée, précision 5) : pour la carte, sans rappeler l'IGN. */
+  trace?: string;
   om: EtapeOM;
   omNumero?: string;
   frais: EtapeFrais;

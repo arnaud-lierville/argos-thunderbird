@@ -137,11 +137,16 @@ export type Requete =
   | { type: "listerDeplacements"; domaineId?: string }
   /** Crée (sans `id`) ou remplace un déplacement du dossier `dossierId` (celui qui l'a créé). */
   | { type: "enregistrerDeplacement"; dossierId: string; deplacement: DeplacementSaisi }
+  | { type: "tracerDeplacement"; dossierId: string; deplacementId: string }
   | { type: "etapesDeplacement"; dossierId: string; deplacementId: string; om?: EtapeOM; frais?: EtapeFrais }
   | { type: "supprimerDeplacement"; dossierId: string; deplacementId: string }
   /** Domicile (sur cet ordinateur seulement) et rectorat : départs des déplacements. `null` retire. */
   | { type: "lieuxDeplacement" }
   | { type: "modifierLieuxDeplacement"; domicile: LieuxDeplacement["domicile"] | null }
+  | { type: "etatIgn" }
+  | { type: "reglerIgn"; actif: boolean }
+  | { type: "itineraireIgn"; points: { lat: number; lon: number }[] }
+  | { type: "geocoderIgn"; q: string }
   | { type: "profil" }
   | { type: "modifierProfil"; profil: Profil }
   | { type: "tachesDuDossier"; dossierId: string }

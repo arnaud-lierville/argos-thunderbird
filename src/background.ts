@@ -108,7 +108,7 @@ import {
 import { conversationDesParents, etatApresDetachement, parentsProches } from "./detachement";
 import { MOTIF_ADRESSE_AGENDA, ORIGINE_GOOGLE_AGENDA, lireAgenda, type EvenementAgenda } from "./agenda";
 import { trierTaches } from "./taches";
-import type { LieuxDeplacement, LigneDeplacement } from "./deplacements";
+import { MAX_POINTS_IGN, ORIGINE_IGN, pointsPositionnes, type AdresseIgn, type LieuxDeplacement, type LigneDeplacement, type ResultatItineraire } from "./deplacements";
 import type { Deplacement, LieuDeplacement, Profil, RoleProfil } from "./types";
 import { completer, modelesAlbert, type MessageAssistant } from "./assistant";
 import {
@@ -3693,6 +3693,9 @@ async function traiter(req: Requete, sender: { tab?: { id: number } }): Promise<
     case "etapesDeplacement":
       return etapesDeplacement(req);
 
+    case "tracerDeplacement":
+      return tracerDeplacement(req.dossierId, req.deplacementId);
+
     case "supprimerDeplacement":
       return supprimerDeplacement(req.dossierId, req.deplacementId);
 
@@ -3703,6 +3706,19 @@ async function traiter(req: Requete, sender: { tab?: { id: number } }): Promise<
       if (req.domicile === null) await remove("reglages", CLE_DOMICILE);
       else await put("reglages", { cle: CLE_DOMICILE, valeur: lieuValide(req.domicile) });
       return lireLieuxDeplacement();
+
+    case "etatIgn":
+      return etatIgn();
+
+    case "reglerIgn":
+      await put("reglages", { cle: CLE_IGN, valeur: !!req.actif });
+      return etatIgn();
+
+    case "itineraireIgn":
+      return itineraireIgn(req.points);
+
+    case "geocoderIgn":
+      return geocoderIgn(req.q);
 
     case "profil":
       return lireProfil();
@@ -4106,7 +4122,7 @@ async function ficheContact(email: string): Promise<FicheContact> {
 const CLE_AGENDAS = "agendas";
 const CLE_CACHE_AGENDAS = "agendaCache";
 /** Réglages propres à cet ordinateur : hors des sauvegardes, gardés lors d'un import ou d'une restauration. */
-const REGLAGES_LOCAUX = [CLE_AGENDAS, CLE_CACHE_AGENDAS, "assistant", "assistantJournal", "deplacementDomicile"];
+const REGLAGES_LOCAUX = [CLE_AGENDAS, CLE_CACHE_AGENDAS, "assistant", "assistantJournal", "deplacementDomicile", "itinerairesIgn"];
 /** Relecture au plus toutes les 30 minutes (à la demande d'une vue), ou sur « Actualiser ». */
 const FRAICHEUR_AGENDA_MS = 30 * 60 * 1000;
 /** Période gardée : de 60 jours avant aujourd'hui à 180 jours après. */
@@ -4548,7 +4564,7 @@ async function supprimerTache(dossierId: string, tacheId: string): Promise<void>
 
 const CLE_DOMICILE = "deplacementDomicile";
 const CLE_PROFIL = "profil";
-const ETAPES_OM_VALIDES = ["sans", "a_demander", "demande", "valide", "recu"];
+const ETAPES_OM_VALIDES = ["sans", "permanent", "a_demander", "demande", "valide", "recu"];
 const ETAPES_FRAIS_VALIDES = ["sans", "a_saisir", "saisi", "rembourse"];
 
 async function lireLieuxDeplacement(): Promise<LieuxDeplacement> {
@@ -4596,7 +4612,81 @@ function lieuValide(l: LieuDeplacement | undefined): LieuDeplacement {
   const libelle = (l?.libelle ?? "").trim();
   if (!libelle) throw new Error("Chaque lieu du parcours a besoin d'un nom ou d'une adresse.");
   const pos = typeof l?.lat === "number" && typeof l.lon === "number" && Math.abs(l.lat) <= 90 && Math.abs(l.lon) <= 180;
-  return { libelle, ...(l?.uai ? { uai: l.uai } : {}), ...(pos ? { lat: l!.lat, lon: l!.lon } : {}) };
+  return { libelle, ...(l?.uai ? { uai: l.uai } : {}), ...(pos ? { lat: l!.lat, lon: l!.lon } : {}), ...(pos && l?.ign ? { ign: true } : {}) };
+}
+
+// Itinéraires et géocodage de l'IGN (Géoplateforme, data.geopf.fr) : désactivés par défaut, permission
+// facultative, une requête par clic. Ne partent que des coordonnées (itinéraire) ou le texte tapé (géocodage).
+const CLE_IGN = "itinerairesIgn";
+const DELAI_IGN_MS = 20_000;
+
+async function etatIgn(): Promise<{ actif: boolean; permission: boolean; choisi: boolean }> {
+  const valeur = (await get("reglages", CLE_IGN))?.valeur;
+  const permission = await messenger.permissions.contains({ origins: [ORIGINE_IGN] }).catch(() => false);
+  // choisi : l'utilisateur a déjà répondu (oui ou non) ; sinon la fenêtre d'un déplacement le lui demande une fois.
+  return { actif: valeur === true, permission, choisi: valeur !== undefined };
+}
+
+async function appelIgn(url: string): Promise<unknown> {
+  const e = await etatIgn();
+  if (!e.actif || !e.permission) throw new Error("Itinéraires IGN désactivés : Options → Données → Itinéraires (IGN).");
+  const ctrl = new AbortController();
+  const minuterie = setTimeout(() => ctrl.abort(), DELAI_IGN_MS);
+  try {
+    const r = await fetch(url, { signal: ctrl.signal, credentials: "omit", referrerPolicy: "no-referrer" });
+    if (r.status === 429) throw new Error("Le service de l'IGN est saturé : réessayez dans quelques secondes.");
+    if (!r.ok) throw new Error(`Le service de l'IGN a répondu ${r.status}.`);
+    return await r.json();
+  } catch (err) {
+    if (err instanceof DOMException && err.name === "AbortError") throw new Error("Le service de l'IGN ne répond pas : réessayez plus tard.");
+    if (err instanceof TypeError) throw new Error("Service de l'IGN injoignable (pas de réseau ?).");
+    throw err;
+  } finally {
+    clearTimeout(minuterie);
+  }
+}
+
+const coord = (p: { lat: number; lon: number }) => `${p.lon.toFixed(6)},${p.lat.toFixed(6)}`;
+
+async function itineraireIgn(points: { lat: number; lon: number }[]): Promise<ResultatItineraire> {
+  const ok = (p: { lat: number; lon: number }) => Number.isFinite(p?.lat) && Number.isFinite(p?.lon) && Math.abs(p.lat) <= 90 && Math.abs(p.lon) <= 180;
+  if (!Array.isArray(points) || points.length < 2 || !points.every(ok)) throw new Error("Il faut au moins deux points placés.");
+  if (points.length > MAX_POINTS_IGN) throw new Error(`L'IGN calcule au plus ${MAX_POINTS_IGN} points par parcours.`);
+  const p = new URLSearchParams({
+    resource: "bdtopo-osrm",
+    profile: "car",
+    optimization: "fastest",
+    start: coord(points[0]),
+    end: coord(points[points.length - 1]),
+    distanceUnit: "kilometer",
+    timeUnit: "minute",
+    getSteps: "false",
+    getBbox: "false",
+    geometryFormat: "polyline",
+  });
+  if (points.length > 2) p.set("intermediates", points.slice(1, -1).map(coord).join("|"));
+  const r = (await appelIgn(`https://data.geopf.fr/navigation/itineraire?${p}`)) as { distance?: unknown; duration?: unknown; geometry?: unknown };
+  if (typeof r.distance !== "number" || !Number.isFinite(r.distance)) throw new Error("Réponse de l'IGN inattendue (pas de distance).");
+  return {
+    km: Math.round(r.distance),
+    minutes: typeof r.duration === "number" ? Math.round(r.duration) : 0,
+    trace: typeof r.geometry === "string" && r.geometry.length <= 200_000 ? r.geometry : "",
+  };
+}
+
+async function geocoderIgn(q: string): Promise<AdresseIgn[]> {
+  const texte = (q ?? "").trim().slice(0, 200);
+  if (texte.length < 3) throw new Error("Tapez au moins une rue et une commune.");
+  const p = new URLSearchParams({ q: texte, index: "address", limit: "5", autocomplete: "false" });
+  const r = (await appelIgn(`https://data.geopf.fr/geocodage/search?${p}`)) as {
+    features?: { geometry?: { coordinates?: unknown[] }; properties?: { label?: unknown; type?: unknown } }[];
+  };
+  return (r.features ?? [])
+    .map((f) => {
+      const [lon, lat] = (f.geometry?.coordinates ?? []) as number[];
+      return { libelle: String(f.properties?.label ?? ""), lat, lon, type: String(f.properties?.type ?? "") };
+    })
+    .filter((a) => a.libelle && Number.isFinite(a.lat) && Number.isFinite(a.lon));
 }
 
 /** Toutes les lignes (déplacement, dossier qui l'a créé, autres dossiers visités). */
@@ -4652,7 +4742,9 @@ async function enregistrerDeplacement(req: Extract<Requete, { type: "enregistrer
     etapes: s.etapes.map(lieuValide),
     retour: !!s.retour,
     ...(s.km !== undefined ? { km: Math.round(s.km) } : {}),
-    ...(s.km !== undefined && s.kmEstimes ? { kmEstimes: true } : {}),
+    ...(s.km !== undefined && s.kmEstimes && !s.kmIgn ? { kmEstimes: true } : {}),
+    ...(s.km !== undefined && s.kmIgn ? { kmIgn: true } : {}),
+    ...(typeof s.trace === "string" && s.trace && s.trace.length <= 200_000 ? { trace: s.trace } : {}),
     om: s.om,
     ...(numero && s.om !== "sans" ? { omNumero: numero } : {}),
     frais: s.frais,
@@ -4684,6 +4776,34 @@ async function etapesDeplacement(req: Extract<Requete, { type: "etapesDeplacemen
   dep.modifieLe = d.modifieLe = new Date().toISOString();
   await put("dossiers", d);
   return dep;
+}
+
+/**
+ * Rattrapage d'un déplacement saisi sans itinéraire : tracé de l'IGN ajouté ; km estimés (ou absents)
+ * remplacés par ceux de la route, km saisis à la main gardés.
+ */
+async function tracerDeplacement(dossierId: string, deplacementId: string): Promise<{ km: number; remplaces: boolean }> {
+  const lieux = await lireLieuxDeplacement();
+  const avant = (await get("dossiers", dossierId))?.deplacements?.find((x) => x.id === deplacementId);
+  if (!avant) throw new Error("Déplacement introuvable.");
+  const pts = pointsPositionnes(avant, lieux);
+  if (!pts) throw new Error("Un lieu du parcours n'a pas de position.");
+  const r = await itineraireIgn(pts);
+  // Relu après l'appel : une modification faite entre-temps n'est pas écrasée.
+  const d = await get("dossiers", dossierId);
+  const dep = d?.deplacements?.find((x) => x.id === deplacementId);
+  if (!d || !dep) throw new Error("Déplacement introuvable.");
+  if (JSON.stringify(pointsPositionnes(dep, lieux)) !== JSON.stringify(pts)) throw new Error("Parcours modifié pendant le calcul.");
+  const remplaces = dep.km === undefined || !!dep.kmEstimes || !!dep.kmIgn;
+  if (r.trace) dep.trace = r.trace;
+  if (remplaces) {
+    dep.km = r.km;
+    dep.kmIgn = true;
+    delete dep.kmEstimes;
+  }
+  dep.modifieLe = d.modifieLe = new Date().toISOString();
+  await put("dossiers", d);
+  return { km: r.km, remplaces };
 }
 
 async function supprimerDeplacement(dossierId: string, deplacementId: string): Promise<void> {

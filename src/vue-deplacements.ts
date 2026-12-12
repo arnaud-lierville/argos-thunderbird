@@ -4,6 +4,12 @@
 
 import { envoyer, type DeplacementSaisi } from "./messages";
 import {
+  ORIGINE_IGN,
+  decoderPolyline,
+  pointsParcours,
+  pointsPositionnes,
+  type AdresseIgn,
+  type ResultatItineraire,
   ETAPES_FRAIS,
   ETAPES_OM,
   anneeScolaire,
@@ -41,6 +47,8 @@ export interface ContexteDeplacements {
   domaineDuDossier(dossierId: string): string | undefined;
   /** Options, carte « Mon profil ». */
   ouvrirProfil(): void;
+  /** Carte affichée : l'onglet la détruit quand on change de vue (une seule à la fois). */
+  carteMontee(carte: { detruire(): void }): void;
   ouvrirDossier(id: string): void;
   annoncer(message: string): void;
   erreur(e: unknown): void;
@@ -57,9 +65,10 @@ function jourLocal(n = 0): string {
   d.setDate(d.getDate() + n);
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
 }
+const dureeLisible = (min: number) => (min < 60 ? `${min} min` : `${Math.floor(min / 60)} h ${String(min % 60).padStart(2, "0")}`);
 const jourCourt = (j: string) => new Date(`${j}T12:00`).toLocaleDateString("fr-FR", { day: "numeric", month: "short", year: "numeric" });
 const dateDuDeplacement = (d: Deplacement) => (d.dateRetour ? `${jourCourt(d.date)} → ${jourCourt(d.dateRetour)}` : jourCourt(d.date));
-const texteKm = (d: Deplacement) => (d.km === undefined ? "km ?" : `${d.kmEstimes ? "≈ " : ""}${d.km} km`);
+const texteKm = (d: Deplacement) => (d.km === undefined ? "km ?" : `${d.kmEstimes ? "≈ " : ""}${d.km} km${d.kmIgn ? " (route)" : ""}`);
 
 /** Lieux de résidence personnelle et administrative, relus au besoin (une page ouverte longtemps peut les voir changer). */
 async function lireLieux(): Promise<LieuxDeplacement> {
@@ -90,13 +99,29 @@ function catalogueLieux(avecEtablissements: boolean): Map<string, LieuDeplacemen
   return cat;
 }
 
-export function saisieLieu(initial: LieuDeplacement | undefined, opts: { placeholder: string; etablissements: boolean; surChangement?: () => void }): SaisieLieu {
+export function saisieLieu(
+  initial: LieuDeplacement | undefined,
+  opts: { placeholder: string; etablissements: boolean; surChangement?: () => void; ign?: boolean },
+): SaisieLieu {
   const cat = catalogueLieux(opts.etablissements);
   const input = el("input");
   input.placeholder = opts.placeholder;
   input.value = initial?.libelle ?? "";
   let courant = initial;
-  const element = avecSuggestions(input, () => [...cat.keys()]);
+  const champ = avecSuggestions(input, () => [...cat.keys()]);
+  // Adresse libre sans position : « Localiser (IGN) » envoie le texte tapé, propose 5 adresses.
+  const localiser = el("button", "lien petit localiser-ign", "Localiser (IGN)");
+  localiser.type = "button";
+  localiser.title = "Envoie le texte tapé au géocodage de l'IGN (data.geopf.fr) et propose des adresses";
+  const choix = el("ul", "choix-ign");
+  choix.hidden = true;
+  const titre = () => {
+    const v = input.value.trim();
+    input.title = courant?.lat != null
+      ? courant.uai ? "Établissement de l'annuaire (position connue)" : courant.ign ? "Adresse localisée par l'IGN" : "Position approchée : centre de la commune"
+      : v ? "Lieu sans position : les km ne peuvent pas être estimés" : "";
+    localiser.hidden = !opts.ign || !v || courant?.lat != null;
+  };
   const relire = () => {
     const v = input.value.trim();
     const connu = cat.get(v);
@@ -104,11 +129,107 @@ export function saisieLieu(initial: LieuDeplacement | undefined, opts: { placeho
       courant = connu;
       input.value = connu.libelle;
     } else if (!courant || courant.libelle !== v) courant = v ? { libelle: v } : undefined; // texte libre : pas de position
-    input.title = courant?.lat != null ? (courant.uai ? "Établissement de l'annuaire (position connue)" : "Position approchée : centre de la commune") : v ? "Lieu sans position : les km ne peuvent pas être estimés" : "";
+    choix.hidden = true;
+    titre();
     opts.surChangement?.();
   };
   input.addEventListener("change", relire);
+  localiser.addEventListener("click", async () => {
+    localiser.disabled = true;
+    choix.replaceChildren(el("li", "aide", "Recherche à l'IGN…"));
+    choix.hidden = false;
+    try {
+      const adresses = await envoyer<AdresseIgn[]>({ type: "geocoderIgn", q: input.value });
+      choix.replaceChildren();
+      if (!adresses.length) choix.append(el("li", "aide", "Aucune adresse trouvée : précisez la rue et la commune."));
+      for (const a of adresses) {
+        const b = el("button", "lien", a.libelle);
+        b.type = "button";
+        b.addEventListener("click", () => {
+          // Établissement de l'annuaire sans position : il garde son nom et son UAI.
+          courant = courant?.uai ? { ...courant, lat: a.lat, lon: a.lon, ign: true } : { libelle: a.libelle, lat: a.lat, lon: a.lon, ign: true };
+          input.value = courant.libelle;
+          choix.hidden = true;
+          titre();
+          opts.surChangement?.();
+        });
+        const li = el("li");
+        li.append(b);
+        choix.append(li);
+      }
+    } catch (e) {
+      choix.replaceChildren(el("li", "conv-erreur", e instanceof Error ? e.message : String(e)));
+    } finally {
+      localiser.disabled = false;
+    }
+  });
+  titre();
+  const element = el("span", "saisie-lieu");
+  element.append(champ, localiser, choix);
   return { element, input, lire: () => courant };
+}
+
+/** État du service de l'IGN (activé dans Options et autorisé), lu une fois par page. */
+/**
+ * Première saisie d'un déplacement, IGN jamais choisi : le proposer une fois.
+ * Fenêtre maison : la permission doit être demandée dans le clic lui-même.
+ */
+async function proposerIgn(): Promise<boolean> {
+  const e = await envoyer<{ choisi: boolean }>({ type: "etatIgn" }).catch(() => ({ choisi: true }));
+  if (e.choisi) return false;
+  return new Promise<boolean>((resolve) => {
+    const dlg = el("dialog", "dialogue");
+    const oui = Object.assign(el("button", "primaire", "Oui, par la route"), { type: "button" });
+    const non = Object.assign(el("button", "secondaire", "Non, estimer sur cet ordinateur"), { type: "button" });
+    const actions = el("div", "actions");
+    actions.append(non, oui);
+    const message = el("p", "conv-erreur");
+    message.hidden = true;
+    dlg.append(
+      el("h2", "", "Calculer les km par la route ?"),
+      el("p", "", "Argos peut demander l'itinéraire à l'IGN (data.geopf.fr, service public) : les km et le tracé se remplissent seuls à chaque déplacement, et les adresses libres peuvent être localisées."),
+      el("p", "aide", "Ce qui part : les coordonnées des points du parcours (dont votre lieu de résidence), et le texte d'une adresse que vous localisez. Jamais de nom, de dossier ni d'objet. Sinon, Argos estime à vol d'oiseau, sans rien envoyer. Modifiable dans Options → Données → Itinéraires (IGN)."),
+      message,
+      actions,
+    );
+    let reponse = false;
+    oui.addEventListener("click", async () => {
+      let accordee = false;
+      try {
+        accordee = await messenger.permissions.request({ origins: [ORIGINE_IGN] });
+      } catch (err) {
+        console.error("Argos : permission IGN", err);
+      }
+      if (!accordee) {
+        message.textContent = "Thunderbird n'a pas donné l'autorisation de joindre data.geopf.fr.";
+        message.hidden = false;
+        return;
+      }
+      await envoyer({ type: "reglerIgn", actif: true });
+      etatIgnLu = null;
+      reponse = true;
+      dlg.close();
+    });
+    non.addEventListener("click", async () => {
+      await envoyer({ type: "reglerIgn", actif: false }).catch(() => {});
+      dlg.close();
+    });
+    dlg.addEventListener("close", () => {
+      dlg.remove();
+      resolve(reponse);
+    });
+    document.body.append(dlg);
+    dlg.showModal();
+    oui.focus();
+  });
+}
+
+let etatIgnLu: Promise<boolean> | null = null;
+export function ignDisponible(): Promise<boolean> {
+  etatIgnLu ??= envoyer<{ actif: boolean; permission: boolean }>({ type: "etatIgn" })
+    .then((e) => e.actif && e.permission)
+    .catch(() => false);
+  return etatIgnLu;
 }
 
 // ---------------------------------------------------------------------------
@@ -117,10 +238,15 @@ export function saisieLieu(initial: LieuDeplacement | undefined, opts: { placeho
 
 /** Dernières étapes choisies, reprises pour le déplacement suivant. */
 const CLE_DEFAUTS = "argos.deplacementDefauts";
-function defauts(): { om: EtapeOM; frais: EtapeFrais; depart: "domicile" | "rectorat" } {
+function defauts(): { om: EtapeOM; frais: EtapeFrais; depart: "domicile" | "rectorat"; omPermanent?: string } {
   try {
     const v = JSON.parse(localStorage.getItem(CLE_DEFAUTS) ?? "{}") as Partial<ReturnType<typeof defauts>>;
-    return { om: v.om ?? "a_demander", frais: v.frais ?? "a_saisir", depart: v.depart === "rectorat" ? "rectorat" : "domicile" };
+    return {
+      om: v.om ?? "a_demander",
+      frais: v.frais ?? "a_saisir",
+      depart: v.depart === "rectorat" ? "rectorat" : "domicile",
+      ...(typeof v.omPermanent === "string" ? { omPermanent: v.omPermanent } : {}),
+    };
   } catch {
     return { om: "a_demander", frais: "a_saisir", depart: "domicile" };
   }
@@ -140,6 +266,7 @@ export interface OuvertureDeplacement {
 
 export async function ouvrirDeplacement(o: OuvertureDeplacement): Promise<void> {
   const lieux = await lireLieux();
+  const ign = (await ignDisponible()) || (await proposerIgn());
   const x = o.existant;
   const def = defauts();
   const dlg = el("dialog", "dialogue large editeur-deplacement");
@@ -171,7 +298,7 @@ export async function ouvrirDeplacement(o: OuvertureDeplacement): Promise<void> 
   };
   if (x) depart.value = x.depart.type === "rectorat" ? valeurRectorat(x.depart.roleId) : x.depart.type;
   else depart.value = def.depart === "rectorat" || (!lieux.domicile && roles.length) ? valeurRectorat(undefined) : "domicile";
-  const autre = saisieLieu(x?.depart.type === "autre" ? x.depart.lieu : undefined, { placeholder: "Lieu de départ : établissement, commune ou adresse", etablissements: true, surChangement: () => maj() });
+  const autre = saisieLieu(x?.depart.type === "autre" ? x.depart.lieu : undefined, { placeholder: "Lieu de départ : établissement, commune ou adresse", etablissements: true, ign, surChangement: () => maj() });
   const blocAutre = champ("Départ de", autre.element);
   const departActuel = (): DepartDeplacement | undefined => {
     if (depart.value === "domicile") return { type: "domicile" };
@@ -187,7 +314,7 @@ export async function ouvrirDeplacement(o: OuvertureDeplacement): Promise<void> 
   const listeEtapes = el("ol", "etapes-deplacement");
   const etapes: SaisieLieu[] = [];
   const ajouterEtape = (l?: LieuDeplacement, focus = false) => {
-    const s = saisieLieu(l, { placeholder: "Établissement, commune ou adresse", etablissements: true, surChangement: () => maj() });
+    const s = saisieLieu(l, { placeholder: "Établissement, commune ou adresse", etablissements: true, ign, surChangement: () => maj() });
     etapes.push(s);
     const li = el("li");
     const retirer = el("button", "retirer", "×");
@@ -213,10 +340,105 @@ export async function ouvrirDeplacement(o: OuvertureDeplacement): Promise<void> 
   lRetour.append(retour, document.createTextNode(" Retour au point de départ"));
   retour.addEventListener("change", () => maj());
 
-  // Km : saisis, ou l'estimation (vol d'oiseau × 1,3) acceptée.
+  // Points du parcours en cours de saisie, s'ils sont tous placés (sinon undefined).
+  const pointsActuels = () => {
+    const d = departActuel();
+    const lus = etapes.map((s) => s.lire()).filter((l): l is LieuDeplacement => !!l);
+    return d && lus.length ? pointsPositionnes({ depart: d, etapes: lus, retour: retour.checked }, lieux) : undefined;
+  };
+
+  // Km : IGN activé, calculés par la route dès que le parcours est complet (et à chaque changement) ;
+  // sinon, ou si l'IGN ne répond pas, estimation à vol d'oiseau. Toujours modifiables à la main.
   const km = Object.assign(el("input"), { type: "number", min: "0", step: "1", inputMode: "numeric", value: x?.km !== undefined ? String(x.km) : "" });
   let kmEstimes = !!x?.kmEstimes;
-  km.addEventListener("input", () => (kmEstimes = false));
+  let kmIgn = !!x?.kmIgn;
+  let trace = x?.trace ?? "";
+  // Km tapés à la main : gardés quand l'itinéraire arrive pour le parcours d'origine.
+  let kmSaisis = !!x && x.km !== undefined && !kmEstimes && !kmIgn;
+  // Parcours de l'itinéraire gardé, et du dernier calcul demandé (un échec n'est pas relancé en boucle).
+  let cleCalcul = "";
+  let cleDemandee = "";
+  let cleInitiale = "";
+  let echecIgn = false;
+  const cleParcours = () => JSON.stringify(pointsActuels() ?? []);
+  const infoRoute = el("span", "aide info-route");
+  const reessayer = Object.assign(el("button", "lien petit", "Réessayer"), { type: "button", hidden: true });
+  const prendreRoute = Object.assign(el("button", "lien petit", "Utiliser les km de la route"), { type: "button", hidden: true });
+  let kmRoute: number | undefined;
+  km.addEventListener("input", () => {
+    kmEstimes = false;
+    kmIgn = false;
+    kmSaisis = true;
+    prendreRoute.hidden = kmRoute === undefined || Number(km.value) === kmRoute;
+  });
+  prendreRoute.addEventListener("click", () => {
+    if (kmRoute === undefined) return;
+    km.value = String(kmRoute);
+    kmIgn = true;
+    kmEstimes = false;
+    kmSaisis = false;
+    prendreRoute.hidden = true;
+  });
+  let minuterie: number | undefined;
+  let enCours: Promise<void> | null = null;
+  const calculer = async () => {
+    const pts = pointsActuels();
+    if (!pts) return;
+    const cle = cleParcours();
+    cleDemandee = cle;
+    infoRoute.textContent = "Calcul de l'itinéraire à l'IGN…";
+    reessayer.hidden = prendreRoute.hidden = true;
+    try {
+      const r = await envoyer<ResultatItineraire>({ type: "itineraireIgn", points: pts });
+      if (cle !== cleParcours()) return; // parcours changé entre-temps : un autre calcul suit
+      trace = r.trace;
+      cleCalcul = cle;
+      kmRoute = r.km;
+      echecIgn = false;
+      const duree = r.minutes ? `, environ ${dureeLisible(r.minutes)}` : "";
+      if (kmSaisis && cle === cleInitiale && km.value.trim() !== "") {
+        infoRoute.textContent = `Par la route (IGN) : ${r.km} km${duree}. Vos km saisis sont gardés.`;
+        prendreRoute.hidden = Number(km.value) === r.km;
+      } else {
+        km.value = String(r.km);
+        kmIgn = true;
+        kmEstimes = kmSaisis = false;
+        infoRoute.textContent = `Par la route (IGN) : ${r.km} km${duree}.`;
+      }
+    } catch (e) {
+      if (cle !== cleParcours()) return;
+      echecIgn = true;
+      infoRoute.textContent = `${e instanceof Error ? e.message : String(e)} En attendant : estimation à vol d'oiseau.`;
+      reessayer.hidden = false;
+      if (!kmSaisis && estime !== undefined) {
+        km.value = String(estime);
+        kmEstimes = true;
+        kmIgn = false;
+      }
+    } finally {
+      majEstimation();
+    }
+  };
+  const lancer = (delai: number) => {
+    clearTimeout(minuterie);
+    minuterie = window.setTimeout(() => {
+      minuterie = undefined;
+      enCours = calculer();
+    }, delai);
+  };
+  /** Avant l'enregistrement : calcul prévu lancé tout de suite, calcul en cours attendu. */
+  const attendreCalcul = async () => {
+    if (minuterie !== undefined) {
+      clearTimeout(minuterie);
+      minuterie = undefined;
+      enCours = calculer();
+    }
+    if (enCours) await enCours.catch(() => {});
+  };
+  reessayer.addEventListener("click", () => {
+    cleDemandee = "";
+    lancer(0);
+  });
   const estimation = el("span", "aide estimation-km");
   const utiliser = el("button", "lien petit", "Utiliser");
   utiliser.type = "button";
@@ -225,23 +447,61 @@ export async function ouvrirDeplacement(o: OuvertureDeplacement): Promise<void> 
     if (estime === undefined) return;
     km.value = String(estime);
     kmEstimes = true;
+    kmIgn = kmSaisis = false;
   });
   const ligneKm = el("div", "ligne-reglage");
   ligneKm.append(km, el("span", "", "km"), estimation, utiliser);
+  const ligneRoute = el("div", "ligne-route");
+  ligneRoute.append(infoRoute, prendreRoute, reessayer);
+  ligneRoute.hidden = !ign;
+  /** Estimation à vol d'oiseau : sans IGN, ou en secours quand l'IGN ne répond pas. */
+  const majEstimation = () => {
+    const visible = !ign || echecIgn;
+    estimation.hidden = !visible;
+    utiliser.hidden = !visible || estime === undefined;
+  };
+  const majRoute = () => {
+    if (!ign) return;
+    const pts = pointsActuels();
+    const cle = cleParcours();
+    if (cleCalcul && cle !== cleCalcul) {
+      // L'itinéraire gardé ne vaut plus pour ce parcours.
+      trace = "";
+      kmIgn = false;
+      cleCalcul = "";
+    }
+    if (!pts) {
+      clearTimeout(minuterie);
+      minuterie = undefined;
+      cleDemandee = "";
+      reessayer.hidden = prendreRoute.hidden = true;
+      infoRoute.textContent = "Km par la route dès que chaque lieu a une position (« Localiser (IGN) » pour une adresse libre).";
+      return;
+    }
+    if (cle === cleCalcul || cle === cleDemandee) return;
+    cleDemandee = cle;
+    infoRoute.textContent = "Calcul de l'itinéraire à l'IGN…";
+    lancer(800);
+  };
 
   // OM et frais
   const om = el("select");
   om.append(...ETAPES_OM.map((e) => new Option(e.label, e.id)));
   om.value = x?.om ?? def.om;
-  const omNumero = Object.assign(el("input"), { value: x?.omNumero ?? "", placeholder: "N° (facultatif)", autocomplete: "off" });
+  const omNumero = Object.assign(el("input"), { value: x?.omNumero ?? (def.om === "permanent" ? (def.omPermanent ?? "") : ""), placeholder: "N° (facultatif)", autocomplete: "off" });
+  const majNumero = () => (omNumero.placeholder = om.value === "permanent" ? "N° de l'OM permanent (facultatif)" : "N° (facultatif)");
   omNumero.className = "om-numero";
   const ligneOM = el("div", "ligne-reglage");
   ligneOM.append(om, omNumero);
   const frais = el("select");
   frais.append(...ETAPES_FRAIS.map((e) => new Option(e.label, e.id)));
   frais.value = x?.frais ?? def.frais;
-  om.addEventListener("change", () => (omNumero.hidden = om.value === "sans"));
+  om.addEventListener("change", () => {
+    omNumero.hidden = om.value === "sans";
+    majNumero();
+  });
   omNumero.hidden = om.value === "sans";
+  majNumero();
 
   // Autres dossiers visités (établissement d'une étape) : le déplacement y apparaît aussi.
   const blocAussi = el("fieldset", "saisie aussi-deplacement");
@@ -250,6 +510,7 @@ export async function ouvrirDeplacement(o: OuvertureDeplacement): Promise<void> 
   const note = Object.assign(el("textarea"), { rows: 2, value: x?.note ?? "", placeholder: "Note (facultative)" });
 
   const maj = () => {
+    majRoute();
     blocAutre.hidden = depart.value !== "autre";
     const d = departActuel();
     const lus = etapes.map((s) => s.lire()).filter((l): l is LieuDeplacement => !!l);
@@ -258,7 +519,7 @@ export async function ouvrirDeplacement(o: OuvertureDeplacement): Promise<void> 
       estime !== undefined
         ? `Estimation : ${estime} km (vol d'oiseau × 1,3)`
         : "Pas d'estimation : un lieu n'a pas de position (adresse libre, ou lieu de résidence non renseigné). Saisissez les km.";
-    utiliser.hidden = estime === undefined;
+    majEstimation();
     if (kmEstimes && estime !== undefined) km.value = String(estime);
     // Dossiers visités : ceux dont l'établissement est une étape (nouveaux cochés d'office).
     const proposes = new Map<string, { id: string; nom: string; domaineId: string }>();
@@ -311,15 +572,24 @@ export async function ouvrirDeplacement(o: OuvertureDeplacement): Promise<void> 
   parcours.append(el("legend", "", "Parcours"), champ("Départ", depart), blocAutre, el("span", "libelle-etapes", "Étapes"), listeEtapes, plusEtape, lRetour);
   const suivi = el("div", "ligne-champs");
   suivi.append(champ("Ordre de mission", ligneOM), champ("Frais", frais));
-  form.append(el("h2", "", x ? "Modifier le déplacement" : "Nouveau déplacement"), dates, champ("Objet", objet), parcours, champ("Km", ligneKm), suivi, blocAussi, champ("Note", note), erreur, boutons);
+  form.append(el("h2", "", x ? "Modifier le déplacement" : "Nouveau déplacement"), dates, champ("Objet", objet), parcours, champ("Km", ligneKm), ligneRoute, suivi, blocAussi, champ("Note", note), erreur, boutons);
   dlg.append(form);
   document.body.append(dlg);
   dlg.addEventListener("close", () => dlg.remove());
   annuler.addEventListener("click", () => dlg.close());
+  cleInitiale = cleParcours();
+  if (ign && trace) {
+    // Itinéraire déjà calculé : vaut pour ce parcours.
+    cleCalcul = cleDemandee = cleInitiale;
+    infoRoute.textContent = kmIgn ? "Km calculés par la route (IGN)." : "Tracé par la route (IGN) ; km saisis à la main.";
+  }
   maj();
 
   form.addEventListener("submit", async (ev) => {
     ev.preventDefault();
+    valider.disabled = true;
+    await attendreCalcul();
+    valider.disabled = false;
     const d = departActuel();
     const lus = etapes.map((s) => s.lire()).filter((l): l is LieuDeplacement => !!l);
     const valeurKm = km.value.trim() === "" ? (estime !== undefined ? estime : undefined) : Number(km.value);
@@ -332,7 +602,9 @@ export async function ouvrirDeplacement(o: OuvertureDeplacement): Promise<void> 
       etapes: lus,
       retour: retour.checked,
       ...(valeurKm !== undefined ? { km: valeurKm } : {}),
-      ...(valeurKm !== undefined && (kmEstimes || km.value.trim() === "") ? { kmEstimes: true } : {}),
+      ...(valeurKm !== undefined && !kmIgn && (kmEstimes || km.value.trim() === "") ? { kmEstimes: true } : {}),
+      ...(valeurKm !== undefined && kmIgn ? { kmIgn: true } : {}),
+      ...(trace ? { trace } : {}),
       om: om.value as EtapeOM,
       ...(omNumero.value.trim() ? { omNumero: omNumero.value } : {}),
       frais: frais.value as EtapeFrais,
@@ -342,7 +614,16 @@ export async function ouvrirDeplacement(o: OuvertureDeplacement): Promise<void> 
     };
     try {
       await envoyer({ type: "enregistrerDeplacement", dossierId: o.dossierId, deplacement: saisie });
-      if (!x) localStorage.setItem(CLE_DEFAUTS, JSON.stringify({ om: saisie.om, frais: saisie.frais, depart: d?.type === "rectorat" ? "rectorat" : "domicile" }));
+      if (!x) localStorage.setItem(
+          CLE_DEFAUTS,
+          JSON.stringify({
+            om: saisie.om,
+            frais: saisie.frais,
+            depart: d?.type === "rectorat" ? "rectorat" : "domicile",
+            // N° de l'OM permanent : repris pour les déplacements suivants.
+            ...(saisie.om === "permanent" ? { omPermanent: saisie.omNumero ?? "" } : def.omPermanent !== undefined ? { omPermanent: def.omPermanent } : {}),
+          }),
+        );
       dlg.close();
       ctx?.annoncer(x ? "Déplacement enregistré." : "Déplacement ajouté.");
       ctx?.changes();
@@ -461,13 +742,159 @@ export function resumeDeplacements(lignes: LigneDeplacement[]): { texte: string;
 // Synthèse : page du domaine (domaineId) ou vue globale (tous les domaines)
 // ---------------------------------------------------------------------------
 
+/** Encart : calculer par la route les déplacements sans itinéraire (une requête par seconde, sur confirmation). */
+function encartTracer(lignes: LigneDeplacement[], apres: () => void): HTMLElement {
+  const n = lignes.length;
+  const p = el("p", "encart-tracer");
+  const b = Object.assign(el("button", "secondaire petit", "Calculer par la route…"), { type: "button" });
+  p.append(document.createTextNode(`${n} déplacement${n > 1 ? "s" : ""} sans itinéraire par la route. `), b);
+  b.addEventListener("click", async () => {
+    const ok = await confirmer(
+      `Demander à l'IGN l'itinéraire de ${n} déplacement${n > 1 ? "s" : ""} ? Seules les coordonnées des points de chaque parcours partent, une requête par seconde.\n\nLes km estimés à vol d'oiseau sont remplacés par ceux de la route ; les km saisis à la main sont gardés (le tracé s'ajoute pour la carte).`,
+      { titre: "Calculer par la route", ok: "Calculer" },
+    );
+    if (!ok) return;
+    b.disabled = true;
+    let faits = 0;
+    const erreurs: string[] = [];
+    for (const [i, l] of lignes.entries()) {
+      p.firstChild!.textContent = `Calcul par la route : ${i + 1} sur ${n}… `;
+      try {
+        await envoyer({ type: "tracerDeplacement", dossierId: l.dossierId, deplacementId: l.deplacement.id });
+        faits++;
+      } catch (e) {
+        erreurs.push(e instanceof Error ? e.message : String(e));
+      }
+      if (i < n - 1) await new Promise((r) => setTimeout(r, 1000));
+    }
+    ctx?.annoncer(`${faits} itinéraire${faits > 1 ? "s" : ""} calculé${faits > 1 ? "s" : ""}${erreurs.length ? ` ; ${erreurs.length} en échec (${erreurs[0]})` : ""}.`);
+    ctx?.changes();
+    apres();
+  });
+  return p;
+}
+
 const CLE_PERIODE = "argos.deplacementsPeriode";
+const CLE_VUE = "argos.deplacementsVue";
+
+/** Carte des parcours : tracé IGN s'il existe, sinon segments à vol d'oiseau (pointillés), à la couleur du domaine. */
+async function carteParcours(
+  zone: HTMLElement,
+  legende: HTMLElement,
+  lignes: LigneDeplacement[],
+  lieux: LieuxDeplacement,
+  rouvrir: (l: LigneDeplacement) => void,
+  surCarte: (c: { detruire(): void }) => void,
+): Promise<void> {
+  const { creerCarte } = await import("./carte");
+  if (!zone.isConnected) return;
+  const parId = new Map(lignes.map((l) => [l.deplacement.id, l]));
+  const carte = creerCarte(zone, { regrouper: false, surClic: (id) => parId.get(id) && rouvrir(parId.get(id)!) });
+  // Détruite une seule fois (par la synthèse qui se redessine, ou par l'onglet qui change de vue).
+  let detruite = false;
+  const unique = { detruire: () => void (detruite || ((detruite = true), carte?.detruire())) };
+  if (carte) surCarte(unique);
+  if (!carte) {
+    zone.replaceChildren(el("p", "vide", "Carte indisponible : l'accélération graphique (WebGL) est désactivée dans Thunderbird."));
+    zone.classList.add("sans-carte");
+    return;
+  }
+  ctx?.carteMontee(unique);
+  // Un trait par déplacement (domaine du dossier qui le garde), ses étapes en points.
+  type Trait = import("./carte").LigneCarte & { domaineId: string };
+  const traits: Trait[] = [];
+  const etapes: (import("./carte").PointCarte & { trait: string })[] = [];
+  for (const l of lignes) {
+    const d = l.deplacement;
+    const couleur = ctx?.domaine(l.domaineId)?.couleur ?? "#0B5CC2";
+    const route = d.trace ? decoderPolyline(d.trace) : [];
+    const coords = route.length >= 2
+      ? route
+      : pointsParcours(d, lieux).filter((p): p is LieuDeplacement & { lat: number; lon: number } => p?.lat != null && p.lon != null).map((p) => [p.lon, p.lat] as [number, number]);
+    if (coords.length < 2) continue;
+    traits.push({ id: d.id, nom: `${dateDuDeplacement(d)} · ${d.objet || l.dossier}`, detail: `${l.dossier}, ${texteKm(d)}`, couleur, coords, droit: route.length < 2, domaineId: l.domaineId });
+    for (const e of d.etapes) if (e.lat != null && e.lon != null) etapes.push({ id: d.id, trait: d.id, nom: e.libelle, lat: e.lat, lon: e.lon, couleur });
+  }
+
+  // Légende et filtre : domaines, puis genre de tracé ; ce qui est masqué est retenu.
+  const masques = new Set<string>(lireMasques());
+  const visibles = () => traits.filter((t) => !masques.has(`dom:${t.domaineId}`) && !masques.has(t.droit ? "trace:droit" : "trace:ign"));
+  let premier = true;
+  const redessiner = () => {
+    const v = visibles();
+    const ids = new Set(v.map((t) => t.id));
+    // Une étape partagée par plusieurs parcours n'apparaît qu'une fois.
+    const vus = new Set<string>();
+    const points = etapes.filter((e) => {
+      const cle = `${e.lat.toFixed(5)},${e.lon.toFixed(5)}`;
+      if (!ids.has(e.trait) || vus.has(cle)) return false;
+      vus.add(cle);
+      return true;
+    });
+    carte.tracer(v, points, premier || !v.length ? undefined : false);
+    premier = false;
+  };
+  const puce = (cle: string, libelle: string, n: number, echantillon: HTMLElement) => {
+    const c = Object.assign(el("input"), { type: "checkbox", checked: !masques.has(cle) });
+    c.addEventListener("change", () => {
+      if (c.checked) masques.delete(cle);
+      else masques.add(cle);
+      localStorage.setItem(CLE_MASQUES_CARTE, JSON.stringify([...masques]));
+      redessiner();
+    });
+    const lab = el("label", "puce-legende");
+    lab.append(c, echantillon, document.createTextNode(` ${libelle} (${n})`));
+    return lab;
+  };
+  const trait = (couleur: string, droit = false) => {
+    const t = el("span", droit ? "trait-legende droit" : "trait-legende");
+    t.style.setProperty("--couleur-trait", couleur);
+    return t;
+  };
+  const parDomaine = new Map<string, number>();
+  for (const t of traits) parDomaine.set(t.domaineId, (parDomaine.get(t.domaineId) ?? 0) + 1);
+  if (parDomaine.size > 1) {
+    const g = el("div", "groupe-legende");
+    g.append(el("span", "titre-legende", "Domaines"));
+    for (const [id, n] of parDomaine) {
+      const dom = ctx?.domaine(id);
+      g.append(puce(`dom:${id}`, dom?.nom ?? "?", n, trait(dom?.couleur ?? "#0B5CC2")));
+    }
+    legende.append(g);
+  }
+  const g = el("div", "groupe-legende");
+  // Genres de tracé présents seulement.
+  const nIgn = traits.filter((t) => !t.droit).length;
+  const nDroit = traits.length - nIgn;
+  g.append(el("span", "titre-legende", "Tracé"));
+  if (nIgn) g.append(puce("trace:ign", "par la route (IGN)", nIgn, trait("var(--gris)")));
+  if (nDroit) g.append(puce("trace:droit", "sans itinéraire (vol d'oiseau)", nDroit, trait("var(--gris)", true)));
+  legende.append(g);
+  const sansTrace = lignes.length - traits.length;
+  if (sansTrace) legende.append(el("p", "aide", `${sansTrace} déplacement${sansTrace > 1 ? "s" : ""} sans position connue : pas sur la carte. Un clic sur un parcours l'ouvre.`));
+  else legende.append(el("p", "aide", "Un clic sur un parcours l'ouvre."));
+  redessiner();
+}
+
+const CLE_MASQUES_CARTE = "argos.deplacementsCarteMasques";
+function lireMasques(): string[] {
+  try {
+    const v = JSON.parse(localStorage.getItem(CLE_MASQUES_CARTE) ?? "[]");
+    return Array.isArray(v) ? v.filter((x): x is string => typeof x === "string") : [];
+  } catch {
+    return [];
+  }
+}
 
 export function syntheseDeplacements(opts: { domaineId?: string }): HTMLElement {
   const zone = el("div", "synthese-deplacements");
   zone.append(el("p", "vide", "Lecture des déplacements…"));
   let domaineFiltre = "";
+  // Carte de cette synthèse : libérée à chaque redessin (période, domaine, vue).
+  let carte: { detruire(): void } | null = null;
   const dessiner = async () => {
+    carte?.detruire();
+    carte = null;
     const [toutes, lieux] = await Promise.all([
       envoyer<LigneDeplacement[]>({ type: "listerDeplacements", ...(opts.domaineId ? { domaineId: opts.domaineId } : {}) }),
       lireLieux(),
@@ -514,6 +941,23 @@ export function syntheseDeplacements(opts: { domaineId?: string }): HTMLElement 
     csv.title = "Les déplacements affichés, dans un tableur (pour préparer une saisie de frais ou un bilan)";
     csv.addEventListener("click", () => telecharger(`${nomHorodate("argos-deplacements")}.csv`, csvDeplacements(lignes, lieux, (id) => ctx?.domaine(id)?.nom ?? ""), "text/csv;charset=utf-8"));
     barre.append(csv);
+    // Tableau ou carte des parcours.
+    const vue = localStorage.getItem(CLE_VUE) === "carte" ? "carte" : "tableau";
+    const segments = el("div", "segments");
+    segments.setAttribute("role", "group");
+    segments.setAttribute("aria-label", "Affichage");
+    for (const [id, libelle] of [["tableau", "Tableau"], ["carte", "Carte"]] as const) {
+      const b = el("button", id === vue ? "segment actif" : "segment", libelle);
+      b.type = "button";
+      b.setAttribute("aria-pressed", String(id === vue));
+      b.addEventListener("click", () => {
+        if (id === vue) return;
+        localStorage.setItem(CLE_VUE, id);
+        void dessiner().catch((e) => ctx?.erreur(e));
+      });
+      segments.append(b);
+    }
+    barre.prepend(segments);
 
     const km = lignes.reduce((t, l) => t + (l.deplacement.km ?? 0), 0);
     const estimes = lignes.filter((l) => l.deplacement.kmEstimes).length;
@@ -528,6 +972,10 @@ export function syntheseDeplacements(opts: { domaineId?: string }): HTMLElement 
       ),
     );
     const restants = el("p", om || frais ? "a-faire-deplacements alerte" : "a-faire-deplacements", om || frais ? `À faire : ${[om ? `${om} OM à demander` : "", frais ? `${frais} frais à saisir` : ""].filter(Boolean).join(" · ")}` : "Rien à faire.");
+
+    // IGN activé : rattraper les déplacements de la période sans itinéraire (tous les lieux placés).
+    const sansTrace = (await ignDisponible()) ? lignes.filter((l) => !l.deplacement.trace && pointsPositionnes(l.deplacement, lieux)) : [];
+    const rattrapage = sansTrace.length ? encartTracer(sansTrace, () => void dessiner().catch((e) => ctx?.erreur(e))) : null;
 
     const table = el("table", "resume deplacements-table");
     const tete = el("tr");
@@ -564,7 +1012,14 @@ export function syntheseDeplacements(opts: { domaineId?: string }): HTMLElement 
       tr.append(tdDossier, el("td", "", d.objet), el("td", "parcours-court", resumeParcours(d, lieux)), el("td", "nombre", d.km === undefined ? "—" : `${d.kmEstimes ? "≈ " : ""}${d.km}`), tdOM, tdFrais);
       table.tBodies[0].append(tr);
     }
-    zone.replaceChildren(...(depart ? [depart] : []), barre, bilan, restants, lignes.length ? table : el("p", "vide", "Aucun déplacement sur cette période."));
+    if (vue === "carte" && lignes.length) {
+      const zoneCarte = el("div", "carte carte-deplacements");
+      const legende = el("div", "legende-carte");
+      zone.replaceChildren(...(depart ? [depart] : []), barre, bilan, restants, ...(rattrapage ? [rattrapage] : []), legende, zoneCarte);
+      await carteParcours(zoneCarte, legende, lignes, lieux, (l) => void ouvrirDeplacement({ dossierId: l.dossierId, existant: l.deplacement, apres: () => void dessiner() }).catch((e) => ctx?.erreur(e)), (c) => (carte = c));
+      return;
+    }
+    zone.replaceChildren(...(depart ? [depart] : []), barre, bilan, restants, ...(rattrapage ? [rattrapage] : []), lignes.length ? table : el("p", "vide", "Aucun déplacement sur cette période."));
   };
   void dessiner().catch((e) => ctx?.erreur(e));
   return zone;
@@ -636,4 +1091,47 @@ export async function encartDeplacements(lieux?: LieuxDeplacement): Promise<HTML
   groupe("Ordres de mission à demander", om, "om", "demande", "OM demandé");
   groupe("Frais de déplacement à saisir", frais, "frais", "saisi", "Frais saisis");
   return bloc;
+}
+
+// ---------------------------------------------------------------------------
+// Options : itinéraires et géocodage de l'IGN (désactivés par défaut)
+// ---------------------------------------------------------------------------
+
+export function installerOptionsIgn(): void {
+  const zone = document.getElementById("zone-ign");
+  if (!zone) return;
+  const actif = Object.assign(el("input"), { type: "checkbox" });
+  const lab = el("label", "case");
+  lab.append(actif, document.createTextNode(" Calculer les km par la route et localiser les adresses avec l'IGN"));
+  const statut = el("p", "aide-options");
+  statut.setAttribute("aria-live", "polite");
+  zone.replaceChildren(lab, statut);
+  const dire = (t: string) => (statut.textContent = t);
+  void envoyer<{ actif: boolean; permission: boolean }>({ type: "etatIgn" }).then((e) => {
+    actif.checked = e.actif && e.permission;
+    if (e.actif && !e.permission) dire("L'autorisation de joindre data.geopf.fr a été retirée : réactivez pour la redonner.");
+  });
+  actif.addEventListener("change", async () => {
+    dire("");
+    if (actif.checked) {
+      // Demandée au clic : Thunderbird n'accorde une permission qu'à la suite d'un geste.
+      let accordee = false;
+      try {
+        accordee = await messenger.permissions.request({ origins: [ORIGINE_IGN] });
+      } catch (e) {
+        console.error("Argos : permission IGN", e);
+      }
+      if (!accordee) {
+        actif.checked = false;
+        return dire("Sans l'autorisation de joindre data.geopf.fr, Argos ne peut pas interroger l'IGN.");
+      }
+      await envoyer({ type: "reglerIgn", actif: true });
+      dire("Activé. Dans la fenêtre d'un déplacement, les km par la route se calculent seuls ; « Localiser (IGN) » place une adresse libre.");
+    } else {
+      await envoyer({ type: "reglerIgn", actif: false });
+      await messenger.permissions.remove({ origins: [ORIGINE_IGN] }).catch(() => {});
+      dire("Désactivé : Argos ne peut plus joindre l'IGN. Les km déjà calculés restent.");
+    }
+    etatIgnLu = null;
+  });
 }

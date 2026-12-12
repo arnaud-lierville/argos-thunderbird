@@ -39,7 +39,7 @@
         <li data-groupe="annuaire" data-expert><button type="button" class="onglet-options" aria-controls="g-annuaire">Annuaire</button>
           <ul><li><a href="#t-annuaire">Diffusion large</a></li></ul></li>
         <li data-groupe="donnees"><button type="button" class="onglet-options" aria-controls="g-donnees">Données</button>
-          <ul><li><a href="#t-sauvegarde">Sauvegarde</a></li><li data-expert><a href="#t-stockage">Stockage</a></li><li data-expert><a href="#t-assistant">Assistant (Albert)</a></li><li><a href="#t-maj">Version et mises à jour</a></li></ul></li>
+          <ul><li><a href="#t-sauvegarde">Sauvegarde</a></li><li data-expert><a href="#t-stockage">Stockage</a></li><li data-expert><a href="#t-assistant">Assistant (Albert)</a></li><li><a href="#t-ign">Itinéraires (IGN)</a></li><li><a href="#t-maj">Version et mises à jour</a></li></ul></li>
       </ul>
     </nav>
     <main class="page-options">
@@ -227,6 +227,11 @@
             <p>Créez votre clé d'API sur <button type="button" class="lien" id="lien-cles-albert">albert.playground.etalab.gouv.fr/keys</button> (connexion avec votre compte AgentConnect), puis collez-la ci-dessous. Elle reste sur cet ordinateur, hors des sauvegardes exportées.</p>
           </details>
           <div id="zone-assistant"></div>
+        </section>
+        <section class="carte-options large" aria-labelledby="t-ign" data-icone="voiture">
+          <h3 id="t-ign">Itinéraires (IGN)</h3>
+          <p>Pour les déplacements : km par la route et adresses localisées, avec le service public de l'IGN (Géoplateforme, data.geopf.fr). <strong>Désactivé par défaut</strong> (proposé à la première saisie d'un déplacement). Une fois activé, la fenêtre d'un déplacement envoie automatiquement les coordonnées des points du parcours (ni noms, ni dossier, ni objet) et calcule les km ; « Localiser (IGN) » envoie, à votre clic, le texte de l'adresse tapée. Sans l'IGN, les km sont estimés sur votre ordinateur (vol d'oiseau × 1,3).</p>
+          <div id="zone-ign"></div>
         </section>
         <section class="carte-options large" aria-labelledby="t-maj" data-icone="actualiser">
           <h3 id="t-maj">Version et mises à jour</h3>

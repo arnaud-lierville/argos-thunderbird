@@ -1118,7 +1118,7 @@ div.accueil-modele { cursor: default; }
 .bloc-profil h4, .accueil-profil h3 { margin: 6px 0 2px; font-size: 13px; }
 .ligne-profil { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
 .ligne-profil > .libelle-lieu { width: 90px; flex: none; }
-.ligne-reglage.ligne-profil > input, .ligne-profil > .avec-chevron { flex: 1; width: auto; min-width: 200px; max-width: 520px; box-sizing: border-box; }
+.ligne-reglage.ligne-profil > input, .ligne-profil > .avec-chevron, .ligne-profil > .saisie-lieu { flex: 1; width: auto; min-width: 200px; max-width: 520px; box-sizing: border-box; }
 .ligne-profil input:not([type]) { font: inherit; padding: 6px 8px; border: 1px solid var(--bord); border-radius: var(--rayon); background: var(--surface); color: var(--texte); }
 .roles-profil { display: flex; flex-direction: column; gap: 8px; }
 .role-profil { display: flex; flex-direction: column; gap: 6px; border: 1px solid var(--ligne); border-radius: var(--rayon); padding: 8px 12px; margin: 0; }
@@ -1128,3 +1128,24 @@ div.accueil-modele { cursor: default; }
 .domaines-role input[type="checkbox"] { width: auto; padding: 0; border: 0; }
 .bloc-profil > button { align-self: flex-start; }
 .accueil-profil { display: flex; flex-direction: column; gap: 6px; max-width: 640px; }
+
+/* Lieu saisi : champ avec suggestions, « Localiser (IGN) », adresses proposées */
+.saisie-lieu { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; flex: 1; min-width: 0; }
+.saisie-lieu > .avec-chevron { flex: 1; min-width: 180px; }
+.choix-ign { flex-basis: 100%; list-style: none; margin: 0; padding: 4px 8px; display: flex; flex-direction: column; gap: 2px; border: 1px solid var(--ligne); border-radius: var(--rayon); background: var(--surface); font-size: 13px; }
+.choix-ign .lien { text-align: left; }
+.ligne-route { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; margin-top: -4px; }
+.info-domicile .lien { white-space: nowrap; }
+.info-domicile .choix-ign { max-width: 520px; }
+.carte.carte-deplacements { height: 460px; }
+.legende-carte { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 20px; margin: 8px 0 0; }
+.legende-carte > .aide { flex-basis: 100%; margin: 0; }
+.groupe-legende { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; }
+.titre-legende { font-size: 12px; color: var(--gris); }
+.puce-legende { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; cursor: pointer; }
+.puce-legende input { margin: 0; accent-color: var(--accent); }
+.trait-legende { display: inline-block; width: 22px; height: 0; border-top: 3px solid var(--couleur-trait); }
+.trait-legende.droit { border-top-style: dashed; }
+.encart-tracer { margin: 8px 0; padding: 8px 12px; border-left: 4px solid var(--accent); background: var(--accent-fond); border-radius: var(--rayon); font-size: 13px; }
+.plier-recents { display: flex; align-items: center; gap: 4px; width: 100%; border: 0; background: none; text-align: left; cursor: pointer; font: inherit; font-size: 11px; }
+.plier-recents:hover { color: var(--texte); }

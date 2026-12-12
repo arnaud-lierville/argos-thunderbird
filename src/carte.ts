@@ -24,8 +24,20 @@ export interface PointCarte {
   couleur?: string;
 }
 
+/** Une ligne (parcours) : suite de positions ; `droit` = segments à vol d'oiseau (pointillés). */
+export interface LigneCarte {
+  id: string;
+  nom: string;
+  detail?: string;
+  couleur: string;
+  coords: [number, number][]; // [lon, lat]
+  droit?: boolean;
+}
+
 export interface Carte {
   afficher(points: PointCarte[], cadrer?: boolean): void;
+  /** Parcours (avec leurs étapes en `points`), cadrés ensemble. */
+  tracer(lignes: LigneCarte[], points?: PointCarte[], cadrer?: boolean): void;
   detruire(): void;
 }
 
@@ -171,9 +183,57 @@ export function creerCarte(
         if (typeof id === "string") opts.surClic!(id);
       });
     }
+    // Parcours (déplacements) : sous les points ; pointillés quand ce sont des segments à vol d'oiseau.
+    carte.addSource("lignes", { type: "geojson", data: { type: "FeatureCollection", features: [] } });
+    const peinture: maplibregl.LineLayerSpecification["paint"] = { "line-color": ["get", "couleur"], "line-width": 3, "line-opacity": 0.85 };
+    carte.addLayer({ id: "lignes", type: "line", source: "lignes", filter: ["!", ["get", "droit"]], layout: { "line-cap": "round", "line-join": "round" }, paint: peinture }, "points");
+    carte.addLayer({ id: "lignes-droites", type: "line", source: "lignes", filter: ["get", "droit"], paint: { ...peinture, "line-dasharray": [2, 2] } }, "points");
+    for (const couche of ["lignes", "lignes-droites"]) {
+      carte.on("mousemove", couche, (e) => {
+        const f = e.features?.[0];
+        if (!f) return;
+        carte.getCanvas().style.cursor = opts.surClic ? "pointer" : "";
+        const p = f.properties as { nom: string; detail: string };
+        infobulle.setLngLat(e.lngLat).setText(p.detail ? `${p.nom} — ${p.detail}` : p.nom).addTo(carte);
+      });
+      carte.on("mouseleave", couche, () => {
+        carte.getCanvas().style.cursor = "";
+        infobulle.remove();
+      });
+      if (opts.surClic) {
+        carte.on("click", couche, (e) => {
+          const id = e.features?.[0]?.properties?.id;
+          if (typeof id === "string") opts.surClic!(id);
+        });
+      }
+    }
     prete = true;
     if (enAttente) afficher(enAttente.points, enAttente.cadrer);
+    if (lignesEnAttente) tracer(...lignesEnAttente);
   });
+
+  let lignesEnAttente: [LigneCarte[], PointCarte[], boolean] | null = null;
+  function tracer(lignes: LigneCarte[], points: PointCarte[] = [], cadrer = true): void {
+    if (!prete) {
+      lignesEnAttente = [lignes, points, cadrer];
+      return;
+    }
+    const valides = lignes.filter((l) => l.coords.length >= 2);
+    (carte.getSource("lignes") as maplibregl.GeoJSONSource).setData({
+      type: "FeatureCollection",
+      features: valides.map((l) => ({
+        type: "Feature" as const,
+        geometry: { type: "LineString" as const, coordinates: l.coords },
+        properties: { id: l.id, nom: l.nom, detail: l.detail ?? "", couleur: l.couleur, droit: !!l.droit },
+      })),
+    });
+    afficher(points, false);
+    if (!cadrer) return;
+    const b = new maplibregl.LngLatBounds();
+    for (const l of valides) for (const c of l.coords) b.extend(c);
+    for (const p of points) if (Number.isFinite(p.lat) && Number.isFinite(p.lon)) b.extend([p.lon, p.lat]);
+    if (!b.isEmpty()) carte.fitBounds(b, { padding: 40, maxZoom: opts.zoomMax ?? 12, duration: 0 });
+  }
 
   function afficher(points: PointCarte[], cadrer = true): void {
     if (!prete) {
@@ -194,6 +254,7 @@ export function creerCarte(
 
   return {
     afficher,
+    tracer,
     detruire: () => carte.remove(),
   };
 }
