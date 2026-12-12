@@ -56,10 +56,10 @@ export const MODELES_DOMAINE: ModeleDomaine[] = [
     icone: "calculatrice",
     titre: "Labomaths",
     nom: "Labomaths",
-    description: "Un dossier par laboratoire de mathématiques : référent, niveaux, axes de travail, séances.",
+    description: "Un dossier par laboratoire de mathématiques : référents, niveaux, axes de travail, séances.",
     champs: [
       { label: "Établissement", type: "etablissement" },
-      { label: "Référent", type: "personne" },
+      { label: "Référents", type: "personnes" },
       { label: "Niveaux", type: "choix_multiple", options: ["Collège", "Lycée"] },
       { label: "Axes travaillés", type: "texte_long", decoche: true },
       { label: "Prochaine séance", type: "date", echeance: true, decoche: true },

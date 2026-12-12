@@ -438,6 +438,8 @@ export function afficherOptions(zoneSommaire: HTMLElement, zoneContenu: HTMLElem
   const joursAClasser = document.getElementById("jours-a-classer") as HTMLInputElement;
   const statutAClasser = document.getElementById("statut-a-classer") as HTMLElement;
   const debutAClasser = document.getElementById("debut-a-classer") as HTMLInputElement;
+  const periodeJours = document.getElementById("periode-jours") as HTMLInputElement;
+  const periodeDate = document.getElementById("periode-date") as HTMLInputElement;
   const rappelSauvegarde = document.getElementById("rappel-sauvegarde") as HTMLInputElement;
   const statutDebut = document.getElementById("statut-debut") as HTMLElement;
   const statutRecalcul = document.getElementById("statut-recalcul") as HTMLElement;
@@ -484,6 +486,8 @@ export function afficherOptions(zoneSommaire: HTMLElement, zoneContenu: HTMLElem
     seuil.value = String(r.seuilDiffusion);
     joursAClasser.value = String(r.joursAClasser);
     debutAClasser.value = r.debutAClasser;
+    periodeDate.checked = !!r.debutAClasser;
+    periodeJours.checked = !r.debutAClasser;
     rappelSauvegarde.value = String(r.rappelSauvegardeJours);
     afficherDerniereSauvegarde(r.derniereSauvegarde);
   }
@@ -537,18 +541,37 @@ export function afficherOptions(zoneSommaire: HTMLElement, zoneContenu: HTMLElem
   async function enregistrerDebut(jour: string): Promise<void> {
     try {
       await envoyer({ type: "modifierReglages", reglages: { debutAClasser: jour } });
-      statutDebut.textContent = jour ? "Enregistré" : "Effacée";
+      statutDebut.textContent = jour ? "Enregistré" : "";
+      statutAClasser.textContent = jour ? "" : "Enregistré";
     } catch (e) {
       statutDebut.textContent = "Erreur d'enregistrement : voir la console";
       console.error(e);
     }
   }
-  debutAClasser.addEventListener("change", () => {
-    if (debutAClasser.value === "" || /^\d{4}-\d{2}-\d{2}$/.test(debutAClasser.value)) void enregistrerDebut(debutAClasser.value);
-  });
-  document.getElementById("effacer-debut")?.addEventListener("click", () => {
+  // Une seule période (12/12/2026) : « les N derniers jours » (date effacée) ou « depuis le … ».
+  const ilYA = (jours: number) => {
+    const d = new Date(Date.now() - jours * 86_400_000);
+    return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+  };
+  debutAClasser.min = ilYA(JOURS_A_CLASSER_MAX);
+  debutAClasser.max = ilYA(0);
+  const choisirJours = () => {
+    if (periodeJours.checked && !debutAClasser.value) return;
+    periodeJours.checked = true;
     debutAClasser.value = "";
     void enregistrerDebut("");
+  };
+  const choisirDate = () => {
+    periodeDate.checked = true;
+    if (!debutAClasser.value) debutAClasser.value = ilYA(0);
+    if (/^\d{4}-\d{2}-\d{2}$/.test(debutAClasser.value)) void enregistrerDebut(debutAClasser.value);
+  };
+  periodeJours.addEventListener("change", choisirJours);
+  joursAClasser.addEventListener("focus", choisirJours);
+  periodeDate.addEventListener("change", choisirDate);
+  debutAClasser.addEventListener("change", () => {
+    if (debutAClasser.value === "") choisirJours();
+    else choisirDate();
   });
 
   reglageNumerique(seuil, statutSeuil, 2, 500, "destinataires", (n) => ({ seuilDiffusion: n }));
@@ -759,7 +782,7 @@ async function repartirDeZero(): Promise<void> {
   titre.textContent = "Repartir de zéro";
   const texte = document.createElement("p");
   texte.textContent =
-    "Domaines, dossiers, conversations, annuaire, tâches, règles et dossiers Thunderbird associés seront effacés. " +
+    "Seront effacés : domaines, dossiers (champs, notes, tâches, déplacements), le classement de vos mails (quel fil est dans quel dossier, avec son état), l'annuaire, les règles et les dossiers Thunderbird associés. " +
     "Une sauvegarde complète est d'abord téléchargée, et une copie automatique permet d'annuler (Options → Version et mises à jour → Restaurer). Les mails ne sont pas touchés.";
   const garder = document.createElement("label");
   garder.className = "case";

@@ -83,18 +83,19 @@
           <h3 id="t-a-classer">À classer</h3>
           <p>La vue « À classer » montre les mails des boîtes de réception et des dossiers Envoyés qui ne sont dans aucun dossier, sur cette période. Plus elle est longue, plus la lecture des mails prend du temps.</p>
           <div class="ligne-reglage">
-            <label for="jours-a-classer">Mails des</label>
-            <input id="jours-a-classer" type="number" min="1" max="60" step="1" inputmode="numeric">
+            <input id="periode-jours" type="radio" name="periode-a-classer" value="jours">
+            <label for="periode-jours">Les</label>
+            <input id="jours-a-classer" type="number" min="1" max="60" step="1" inputmode="numeric" aria-label="Nombre de jours">
             <span>derniers jours</span>
             <span id="statut-a-classer" class="statut" aria-live="polite"></span>
           </div>
-          <p class="aide-options">Date de début (facultative) : rien d'antérieur n'est proposé, même dans la période ci-dessus. Elle se règle aussi depuis la vue « À classer ».</p>
           <div class="ligne-reglage">
-            <label for="debut-a-classer">Classer à partir du</label>
-            <input id="debut-a-classer" type="date">
-            <button id="effacer-debut" type="button" class="secondaire">Effacer</button>
+            <input id="periode-date" type="radio" name="periode-a-classer" value="date">
+            <label for="periode-date">Depuis le</label>
+            <input id="debut-a-classer" type="date" aria-label="Date de début">
             <span id="statut-debut" class="statut" aria-live="polite"></span>
           </div>
+          <p class="aide-options">Une seule des deux compte : celle qui est cochée. Une date remonte à 60 jours au plus. La période se règle aussi depuis la vue « À classer ».</p>
         </section>
         <section class="carte-options large" aria-labelledby="t-dossiers-tb" data-icone="dossier">
           <h3 id="t-dossiers-tb">Dossiers Thunderbird</h3>
@@ -210,7 +211,7 @@
           </div>
           <div data-expert>
           <h4>Repartir de zéro</h4>
-          <p class="aide-options">Efface domaines, dossiers, conversations, annuaire, tâches, règles et dossiers Thunderbird associés, pour repartir d'une base neuve. Une sauvegarde est d'abord téléchargée et une copie automatique est faite (« Restaurer » dans Version et mises à jour annule). Les mails ne sont pas touchés.</p>
+          <p class="aide-options">Efface domaines, dossiers (champs, notes, tâches, déplacements), le classement de vos mails (quel fil est dans quel dossier, avec son état : À traiter, En attente…), l'annuaire, les règles et les dossiers Thunderbird associés, pour repartir d'une base neuve. Une sauvegarde est d'abord téléchargée et une copie automatique est faite (« Restaurer » dans Version et mises à jour annule). Les mails ne sont pas touchés.</p>
           <div class="boutons"><button id="repartir-zero" type="button" class="secondaire danger-contour">Repartir de zéro…</button></div>
           </div>
         </section>

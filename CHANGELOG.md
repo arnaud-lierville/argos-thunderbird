@@ -8,6 +8,34 @@ Rubriques : **Ajouté**, **Modifié**, **Corrigé**, **Retiré**, **Données** (
 
 ## [Non publié]
 
+## [1.6.0-rc.4] — 2026-12-12 (manifest 1.5.99.4)
+
+### En bref
+- [droite] **Changer de domaine** : « Attribuer… » et « Déplacer… » proposent les dossiers de tous les domaines.
+- [boite] **À classer** : une seule période, les N derniers jours ou depuis une date, annoncée en tête de la vue ; on reste dans la vue après un classement.
+- [dossier] **Domaine ou dossier** : l'arbre les distingue mieux, montre les conversations à attribuer, et la fiche ramène au domaine d'un clic.
+- [personnes] **Plusieurs référents** : un champ Personne peut devenir une liste de personnes ; les adresses d'établissement sortent des interlocuteurs.
+
+### Ajouté
+- Fiche d'un dossier : **fil d'Ariane** « Domaine › » en haut ; un clic (ou **Alt+↑**) ramène à la page du domaine.
+- Arbre : sur la ligne d'un domaine, le nombre de **conversations à attribuer** (pas encore dans un dossier), même quand le domaine n'a aucun dossier.
+- Toast après un classement ou un déplacement : bouton **« Ouvrir »** vers le dossier (ou le domaine).
+- Un champ **Personne** peut devenir **Liste de personnes** (« Modifier le domaine ») : chaque personne déjà saisie est gardée, on peut en ajouter d'autres avec un rôle (plusieurs référents d'un labo…). Conversion définitive, demandée une fois.
+
+### Modifié
+- **« Attribuer… » / « Déplacer… »** proposent les dossiers de **tous les domaines** (celui de la conversation en tête), et « à attribuer plus tard » de chaque domaine : une conversation peut changer de domaine.
+- **Période d'« À classer »** : une seule, au choix, « les N derniers jours » ou « depuis le … » (60 jours en arrière au plus), annoncée en tête de la vue (« Période : … · Changer ») et réglable aussi dans Options. Avant, les deux limites se cumulaient sans le dire.
+- Créer un dossier pendant un classement (« Classer… », « Attribuer… ») **ne quitte plus la vue** : on reste dans « À classer » (ou la page en cours) ; le toast propose « Ouvrir ».
+- Page du domaine : **« + Nouveau dossier » dans l'en-tête** (toujours à portée) ; en-tête sur un bandeau à la couleur du domaine ; ordre : à attribuer, dossiers, puis description. « À attribuer » s'ouvre d'office quand le domaine n'a encore aucun dossier.
+- Arbre : un **domaine se distingue mieux d'un dossier** : ligne du domaine sur un fond léger à sa couleur ; ses dossiers en texte normal, avec une icône de dossier et un filet à sa couleur.
+- Arbre : il reste à l'écran et défile seul ; un clic dans l'arbre affiche la vue **en haut de la page**, et le focus passe au contenu.
+- Interlocuteurs d'un dossier : les **adresses d'établissement** (ce.UAI@…) ne sont plus mêlées aux personnes : une ligne « Établissement : … » au-dessus, avec un lien vers sa fiche.
+- Modèle Labomaths : « Référents » est une Liste de personnes (plusieurs référents par labo).
+- « Repartir de zéro » (Options → Données) : le texte précise ce que recouvrent les « conversations » effacées : le classement de vos mails (quel fil est dans quel dossier, avec son état) ; les mails eux-mêmes ne sont pas touchés.
+
+### Données
+- Champ Personne converti en Liste de personnes (à votre demande seulement) : chaque valeur (une adresse) devient une liste d'une personne, sans rôle. Rien d'autre ne change de format.
+
 ## [1.6.0-rc.3] — 2026-12-12 (manifest 1.5.99.3)
 
 ### En bref

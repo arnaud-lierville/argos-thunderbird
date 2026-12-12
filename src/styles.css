@@ -45,6 +45,9 @@ button { font: inherit; cursor: pointer; }
 .primaire { height: var(--h-bouton); padding: 0 16px; border: 0; border-radius: var(--rayon); background: var(--accent); color: var(--sur-accent); font-weight: 600; }
 .cadre { display: flex; flex: 1; }
 .arbre { width: 280px; flex: none; background: var(--panneau); border-right: 1px solid var(--ligne); padding: 12px 10px; display: flex; flex-direction: column; gap: 2px; }
+/* L'arbre reste à l'écran et défile seul : un clic en bas de l'arbre ne laisse pas la page défilée. */
+.arbre { position: sticky; top: 0; align-self: flex-start; height: 100vh; overflow-y: auto; box-sizing: border-box; }
+.contenu h1:focus { outline: none; }
 .noeud { text-align: left; border: 0; background: none; padding: 7px 10px; border-radius: var(--rayon); }
 .noeud:hover { background: var(--fond); }
 .noeud.actif { background: var(--accent-fond); color: var(--accent); font-weight: 600; }
@@ -251,8 +254,6 @@ span.avec-chevron > input { flex: 1; min-width: 0; width: 100%; padding-right: 2
 
 /* Création de dossier dans l'arbre et sur la page du domaine */
 .noeud.ajout-dossier { color: var(--accent); font-size: 13px; }
-.titre-section { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin: 24px 0 8px; }
-.titre-section h2 { margin: 0; }
 
 /* Page Options */
 /* Vue Options (onglet « Mes dossiers ») : le sommaire prend la place de l'arbre, groupes colorés, cartes sur deux colonnes */
@@ -931,6 +932,19 @@ div.accueil-modele { cursor: default; }
 .noeud.dossier .nom-noeud { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .noeud.dossier .noeud-etat { flex: none; }
 .nombre-dossiers { flex: none; color: var(--gris); font-size: 12px; font-weight: 400; }
+/* Domaine ≠ dossier dans l'arbre : ligne du domaine en gras sur un fond léger à sa couleur ;
+   ses dossiers en texte normal, avec une icône de dossier et un filet à sa couleur sous sa marque. */
+.ligne-domaine > .noeud.domaine:not(.recents-arbre):not(.actif) { background-color: color-mix(in srgb, var(--couleur-domaine) 9%, transparent); }
+.ligne-domaine > .noeud.domaine:not(.recents-arbre):not(.actif):hover { background-color: color-mix(in srgb, var(--couleur-domaine) 17%, transparent); }
+.arbre .noeud.dossier.sous-domaine, .arbre .noeud.renvoi-domaine {
+  background-image: linear-gradient(color-mix(in srgb, var(--couleur-domaine) 50%, transparent), color-mix(in srgb, var(--couleur-domaine) 50%, transparent));
+  background-repeat: no-repeat; background-position: 28px 0; background-size: 2px 100%;
+  padding-left: 36px;
+}
+.noeud.dossier .icone-dossier { flex: none; align-self: center; margin-right: 6px; color: var(--gris); }
+.noeud.dossier.actif .icone-dossier { color: inherit; }
+/* Conversations à attribuer d'un domaine (dans l'arbre, sur sa ligne). */
+.a-attribuer-arbre { flex: none; margin-left: auto; padding: 0 6px; border: 1px dashed var(--bord); border-radius: var(--rayon-pilule); color: var(--gris); font-size: 11px; font-weight: 600; }
 
 /* Vue « Depuis vos dossiers Thunderbird » (1.6) : à gauche Thunderbird (neutre), à droite Argos (accent) */
 .tb-tete h1 { margin-bottom: 4px; }
@@ -1161,3 +1175,16 @@ div.accueil-modele { cursor: default; }
 .chiffres-aujourdhui .chiffre.lien:hover { text-decoration: underline; color: var(--accent); }
 .tuile-fiche.vide { opacity: 0.6; }
 .agenda-aujourdhui.dans-section > h2 { display: none; }
+
+/* Page d'un domaine : en-tête sur un bandeau à sa couleur (la fiche d'un dossier garde un en-tête neutre). */
+.entete.entete-domaine { margin: -8px 0 8px; padding: 12px 16px; border-left: 4px solid var(--couleur-domaine); border-radius: var(--rayon); background: color-mix(in srgb, var(--couleur-domaine) 8%, transparent); }
+/* Fiche d'un dossier : fil d'Ariane « Domaine › Dossier » (le domaine ramène à sa page). */
+.ariane { display: flex; align-items: center; flex-wrap: wrap; gap: 4px; font-size: 13px; font-weight: 600; }
+.ariane .lien-domaine { display: inline-flex; align-items: center; gap: 5px; padding: 0; border: 0; background: none; color: var(--couleur-domaine); font: inherit; cursor: pointer; }
+.ariane .lien-domaine:hover, .ariane .lien-domaine:focus-visible { text-decoration: underline; }
+.ariane .separateur { color: var(--gris); font-weight: 400; }
+.ariane .courant { color: var(--gris); font-weight: 400; }
+.etab-interlocuteur { display: flex; align-items: center; flex-wrap: wrap; gap: 4px; margin: 0 0 8px; }
+.etab-interlocuteur > svg { color: var(--gris); }
+.choix-periode { display: inline-flex; align-items: center; gap: 4px; }
+.debut-a-classer input[type="number"] { width: 4.5em; }
