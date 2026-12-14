@@ -1,6 +1,6 @@
 {
   "name": "argos-thunderbird",
-  "version": "1.6.0-rc.5",
+  "version": "1.6.0-rc.6",
   "private": true,
   "license": "EUPL-1.2",
   "description": "Argos — extension Thunderbird de suivi de dossiers à partir des mails",
@@ -10,7 +10,7 @@
     "watch": "vite build --watch",
     "typecheck": "tsc --noEmit",
     "build:publication": "ARGOS_PUBLICATION=1 npm run build",
-    "xpi": "npm run build:publication && rm -f argos.xpi && cd dist && zip -qr ../argos.xpi .",
+    "xpi": "npm run build:publication && rm -f argos.xpi && (cd dist && zip -qr ../argos.xpi .) ; npm run build",
     "publier": "node scripts/publier.mjs",
     "captures": "node scripts/captures.mjs",
     "site": "node scripts/site.mjs"
