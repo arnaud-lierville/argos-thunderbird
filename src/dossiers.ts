@@ -3,6 +3,7 @@
 
 import {
   envoyer,
+  PERSONNE_TRANSVERSALE_DOSSIERS,
   type Avis,
   type DomaineSaisi,
   type DomainesEtDossiers,
@@ -38,7 +39,7 @@ import {
   type ActionAnnulable,
   type AgendaAffiche,
 } from "./messages";
-import { toast } from "./toast";
+import { toast, toastApres } from "./toast";
 import { afficherStatistiques } from "./vue-statistiques";
 import { afficherDossiersTb } from "./vue-dossiers-thunderbird";
 import { verifierModeBase } from "./mode-base-page";
@@ -47,14 +48,14 @@ import { assistantPour, ouvrirRapport, remplirRapports } from "./vue-assistant";
 import { definirActionsTaches, listeTachesAujourdhui, remplirTachesFiche } from "./vue-taches";
 import { etapeProfilAccueil, enregistrerProfilAccueil, type BrouillonProfil } from "./vue-profil";
 import { definirContexteDeplacements, encartDeplacements, ouvrirDeplacement, remplirDeplacementsFiche, resumeDeplacements, syntheseDeplacements } from "./vue-deplacements";
-import { lieuEtablissement, type LigneDeplacement } from "./deplacements";
+import { JOURS_RAPPEL_OM, lieuEtablissement, type LigneDeplacement } from "./deplacements";
 import { afficherVueAgenda, blocAgendaAujourdhui, definirActionsRendezVous, encartRendezVousSupprimes, remplirRendezVousFiche } from "./vue-agenda";
 import journalArgos from "../CHANGELOG.md?raw";
 import { notesDepuis, versionLisible } from "./nouveautes";
 import { exporter, importerFichier, nomHorodate, telecharger } from "./sauvegarde";
 import { estIcone, icone, type NomIcone } from "./icones";
 import { ICONES_DOMAINES, iconeDomaine, marqueDomaine } from "./icones-domaines";
-import { alerte, confirmer, installerInfobulles } from "./ui";
+import { alerte, confirmer, installerDialoguesDeplacables, installerInfobulles } from "./ui";
 import { appliquerApparence, installerApparence } from "./apparence";
 import { MODELES_DOMAINE, PALETTE, type ModeleDomaine } from "./modeles";
 import { afficherDomaineRapide } from "./domaine-rapide";
@@ -176,7 +177,7 @@ function el<K extends keyof HTMLElementTagNameMap>(tag: K, cls = "", txt = ""): 
 const ECHEANCE_PROCHE_JOURS = 3;
 
 /** Vue Aujourd'hui : dates « échéance » des dossiers, de la plus proche à la plus lointaine. */
-function listeEcheances(lignes: LigneEcheance[]): HTMLElement {
+function listeEcheances(lignes: LigneEcheance[], apres: () => void): HTMLElement {
   if (!lignes.length) return el("p", "vide", "Aucune échéance proche.");
   const ul = el("ul", "echeances");
   for (const l of lignes) {
@@ -197,6 +198,21 @@ function listeEcheances(lignes: LigneEcheance[]): HTMLElement {
       nom,
       el("span", "aide", `${l.domaine.nom} · ${l.champ}`),
     );
+    // Dépassée : elle reste jusqu'à « Vu » (ou la clôture du dossier).
+    if (l.jours < 0) {
+      const vu = el("button", "secondaire petit echeance-vu", "Vu");
+      vu.type = "button";
+      vu.title = "Ne plus rappeler cette échéance (elle revient si la date du champ change)";
+      const marquer = (v: boolean) => envoyer({ type: "echeanceVue", dossierId: l.dossier.id, champId: l.champId, date: l.date, vu: v });
+      vu.addEventListener("click", () => {
+        vu.disabled = true;
+        void marquer(true).then(() => {
+          toast({ message: `Échéance « ${l.champ} » de ${l.dossier.nom} : vue.`, icone: "coche", annulerLocal: () => marquer(false).then(apres) });
+          apres();
+        }, erreur);
+      });
+      li.append(vu);
+    }
     ul.append(li);
   }
   return ul;
@@ -555,9 +571,14 @@ async function detacherChoisis(ailleurs: boolean): Promise<void> {
   });
 }
 
-/** Après un détachement ou une annulation : arbre, compteurs et vue redessinés (même si un mail est déplié). */
+/**
+ * Après un détachement, un import ou une annulation : dossiers relus (un import en crée, son
+ * annulation en retire ; sinon une destination neuve s'affiche « dossier supprimé »), puis arbre,
+ * compteurs et vue redessinés (même si un mail est déplié).
+ */
 async function toutRedessiner(): Promise<void> {
-  await chargerAClasser();
+  const [d] = await Promise.all([envoyer<DomainesEtDossiers>({ type: "listerDomainesEtDossiers" }), chargerAClasser()]);
+  donnees = d;
   afficherArbre();
   majInfoAClasser();
   await afficherContenu();
@@ -1842,12 +1863,32 @@ interface OptionsSectionsVue {
 }
 
 /** Une section d'une vue en tuiles ou en liste (même rôle que `sectionRepliable` dans la fiche). */
-function sectionVue(cle: string, titre: string, contenu: HTMLElement, o: OptionsSectionsVue): HTMLDetailsElement {
+/** Règle d'une section (Aujourd'hui, À classer) : rappelée en tête, avec « Changer » si elle dépend d'un réglage. */
+interface AideSection {
+  texte: string;
+  /** Carte d'Options du réglage (id de son titre). */
+  carte?: string;
+}
+
+function ligneAide(a: AideSection): HTMLElement {
+  const p = el("p", "aide repli-aide", a.texte);
+  const carte = a.carte;
+  if (carte) {
+    const b = el("button", "lien", "Changer");
+    b.type = "button";
+    b.addEventListener("click", () => ouvrirOptionsSur(carte));
+    p.append(" · ", b);
+  }
+  return p;
+}
+
+function sectionVue(cle: string, titre: string, contenu: HTMLElement, o: OptionsSectionsVue, aide?: AideSection): HTMLDetailsElement {
   const details = el("details", "section-fiche section-aujourdhui");
   details.dataset.section = cle;
   const resume = el("summary");
   resume.append(el("h2", "", titre));
   const corps = el("div", "section-corps");
+  if (aide) corps.append(ligneAide(aide));
   corps.append(contenu);
   details.append(resume, corps);
   details.open = o.tuiles ? localStorage.getItem(o.cleTuile) === cle : (lireSectionsVue(o.cleSections)[cle] ?? !o.repliees.has(cle));
@@ -1871,7 +1912,22 @@ function afficherAujourdhui(vue: VueAujourdhui, aTraiter: LigneConversation[], r
   // Première fois en tuiles : « À traiter » ouvert.
   if (tuiles && localStorage.getItem(CLE_TUILE_AUJOURDHUI) === null) localStorage.setItem(CLE_TUILE_AUJOURDHUI, "aTraiter");
   const optionsSections: OptionsSectionsVue = { tuiles, cleTuile: CLE_TUILE_AUJOURDHUI, cleSections: CLE_SECTIONS_AUJOURDHUI, repliees: REPLIEES_AUJOURDHUI };
-  const section = (cle: string, titre: string, contenu: HTMLElement) => sectionVue(cle, titre, contenu, optionsSections);
+  const section = (cle: string, titre: string, contenu: HTMLElement) => sectionVue(cle, titre, contenu, optionsSections, AIDES[cle]);
+  const jours = (n: number) => `${n} jour${n > 1 ? "s" : ""}`;
+  const AIDES: Record<string, AideSection> = {
+    agenda: { texte: "Événements d'aujourd'hui et de demain des agendas Google affichés (filtre de la vue Agenda).", carte: "t-agendas" },
+    taches: { texte: "Tâches pas encore faites dont l'échéance est passée, aujourd'hui ou demain, dans les dossiers ni clos ni archivés. Les tâches sans échéance restent dans la fiche de leur dossier." },
+    deplacements: { texte: `Ordres de mission à demander (départ dans ${JOURS_RAPPEL_OM} jours ou moins) et frais à saisir une fois le déplacement passé.` },
+    aTraiter: { texte: "Conversations à l'état À traiter, dans des dossiers ni clos ni archivés. Un mail reçu dans une conversation suivie la remet ici, quel que soit son état." },
+    echeances: {
+      texte: `Dates des champs marqués « échéance », dans les dossiers ni clos ni archivés, à partir de ${jours(vue.delaiEcheanceJours)} avant la date. Une échéance dépassée reste jusqu'à « Vu » ou la clôture du dossier, ${jours(Math.max(30, vue.delaiEcheanceJours))} au plus.`,
+      carte: "t-echeance",
+    },
+    relances: {
+      texte: `Conversations En attente sans réponse depuis plus de ${jours(vue.delaiJours)}, comptés depuis votre dernier envoi (une relance remet le compteur à zéro) ou depuis que vous les avez mises En attente. Un mail reçu les repasse À traiter.`,
+      carte: "t-relance",
+    },
+  };
 
   const sections: HTMLDetailsElement[] = [];
   const defs: TuileFiche[] = [];
@@ -1889,7 +1945,7 @@ function afficherAujourdhui(vue: VueAujourdhui, aTraiter: LigneConversation[], r
     sections.push(section("agenda", "Agenda — aujourd'hui et demain", corps));
     const compter = (jour: number) => bloc.querySelectorAll(`.agenda-jour:nth-of-type(${jour + 1}) ul.evenements > li`).length;
     defs.push({
-      cle: "agenda", titre: "Agenda", icone: "calendrier",
+      cle: "agenda", titre: "Agenda", icone: "calendrier", aide: AIDES.agenda.texte,
       resume: () => (bloc.querySelector(".agenda-jours") ? `${compter(0)} aujourd'hui · ${compter(1)} demain` : "Lecture des agendas…"),
       vide: () => !!bloc.querySelector(".agenda-jours") && !bloc.querySelector("ul.evenements > li"),
     });
@@ -1899,11 +1955,15 @@ function afficherAujourdhui(vue: VueAujourdhui, aTraiter: LigneConversation[], r
   // Tâches du jour ou en retard.
   const taches = vue.taches ?? [];
   const enRetard = taches.filter((t) => (t.tache.echeance ?? "") < aujourdhuiAAAAMMJJ()).length;
-  sections.push(section("taches", `Tâches — aujourd'hui ou en retard (${taches.length})`,
-    taches.length ? listeTachesAujourdhui(taches, () => void relireDomaines().then(afficherContenu).catch(erreur)) : el("p", "vide", "Aucune tâche pour aujourd'hui.")));
+  const pourDemain = taches.filter((t) => (t.tache.echeance ?? "") > aujourdhuiAAAAMMJJ()).length;
+  sections.push(section("taches", `Tâches — en retard, aujourd'hui et demain (${taches.length})`,
+    taches.length ? listeTachesAujourdhui(taches, () => void relireDomaines().then(afficherContenu).catch(erreur)) : el("p", "vide", "Aucune tâche pour aujourd'hui ni demain.")));
   defs.push({
-    cle: "taches", titre: "Tâches", icone: "coche",
-    resume: () => (taches.length ? `${taches.length}${enRetard ? ` · dont ${enRetard} en retard` : " aujourd'hui"}` : "Rien pour aujourd'hui"),
+    cle: "taches", titre: "Tâches", icone: "coche", aide: AIDES.taches.texte,
+    resume: () =>
+      taches.length
+        ? [enRetard ? `${enRetard} en retard` : "", taches.length - enRetard - pourDemain ? `${taches.length - enRetard - pourDemain} aujourd'hui` : "", pourDemain ? `${pourDemain} demain` : ""].filter(Boolean).join(" · ")
+        : "Rien aujourd'hui ni demain",
     alerte: () => enRetard > 0,
     vide: () => !taches.length,
   });
@@ -1916,7 +1976,7 @@ function afficherAujourdhui(vue: VueAujourdhui, aTraiter: LigneConversation[], r
     const sec = section("deplacements", "Déplacements", corps);
     sections.push(sec);
     defs.push({
-      cle: "deplacements", titre: "Déplacements", icone: "voiture",
+      cle: "deplacements", titre: "Déplacements", icone: "voiture", aide: AIDES.deplacements.texte,
       resume: () => (!lu ? "Lecture…" : om || frais ? [om ? `${pluriel(om, "OM")} à demander` : "", frais ? `${frais} frais à saisir` : ""].filter(Boolean).join(" · ") : "Rien à faire"),
       alerte: () => om + frais > 0,
       vide: () => lu && !om && !frais,
@@ -1939,16 +1999,16 @@ function afficherAujourdhui(vue: VueAujourdhui, aTraiter: LigneConversation[], r
   sections.push(section("aTraiter", `À traiter (${aTraiter.length})`,
     listeConversations(aTraiter, { dossier: true, vide: filtreCompte() ? "Rien à traiter sur ce compte." : "Rien à traiter." })));
   defs.push({
-    cle: "aTraiter", titre: "À traiter", icone: "boite",
+    cle: "aTraiter", titre: "À traiter", icone: "boite", aide: AIDES.aTraiter.texte,
     resume: () => (aTraiter.length ? `${aTraiter.length} · la plus ancienne depuis ${pluriel(joursDepuis(plusAncien), "jour")}` : "Rien à traiter"),
     alerte: () => aTraiter.length > 0,
     vide: () => !aTraiter.length,
   });
   const depassees = vue.echeances.filter((e) => e.jours < 0).length;
   const prochaine = vue.echeances.find((e) => e.jours >= 0);
-  sections.push(section("echeances", `Échéances — dans les ${vue.delaiEcheanceJours} jours ou dépassées (${vue.echeances.length})`, listeEcheances(vue.echeances)));
+  sections.push(section("echeances", `Échéances — dans les ${vue.delaiEcheanceJours} jours ou dépassées (${vue.echeances.length})`, listeEcheances(vue.echeances, redessiner)));
   defs.push({
-    cle: "echeances", titre: "Échéances", icone: "horloge",
+    cle: "echeances", titre: "Échéances", icone: "horloge", aide: AIDES.echeances.texte,
     resume: () => (vue.echeances.length ? [depassees ? `${pluriel(depassees, "dépassée")}` : "", prochaine ? `prochaine ${jourCourt(prochaine.date)}` : ""].filter(Boolean).join(" · ") : `Aucune dans les ${vue.delaiEcheanceJours} jours`),
     alerte: () => depassees > 0,
     vide: () => !vue.echeances.length,
@@ -1957,7 +2017,7 @@ function afficherAujourdhui(vue: VueAujourdhui, aTraiter: LigneConversation[], r
   sections.push(section("relances", `Relances — en attente depuis plus de ${vue.delaiJours} jours (${relances.length})`,
     listeConversations(relances, { dossier: true, relance: true, vide: "Aucune relance." })));
   defs.push({
-    cle: "relances", titre: "Relances", icone: "bulle",
+    cle: "relances", titre: "Relances", icone: "bulle", aide: AIDES.relances.texte,
     resume: () => (relances.length ? `${relances.length} · jusqu'à ${pluriel(joursDepuis(plusVieille), "jour")} sans réponse` : "Aucune relance"),
     alerte: () => relances.length > 0,
     vide: () => !relances.length,
@@ -1994,7 +2054,8 @@ function afficherAujourdhui(vue: VueAujourdhui, aTraiter: LigneConversation[], r
     chiffre(aTraiter.length, "à traiter", () => ouvrirSection("aTraiter")),
     chiffre(vue.chiffres.enAttente, "en attente"),
     chiffre(relances.length, relances.length > 1 ? "relances" : "relance", () => ouvrirSection("relances")),
-    chiffre(taches.length, taches.length > 1 ? "tâches" : "tâche", () => ouvrirSection("taches")),
+    // « Maintenant » : le jour et le retard (pas demain).
+    chiffre(taches.length - pourDemain, taches.length - pourDemain > 1 ? "tâches" : "tâche", () => ouvrirSection("taches")),
   ]);
   const semaine = ligne("Cette semaine", [
     chiffre(sem.classees, sem.classees > 1 ? "classées" : "classée", () => choisir(STATISTIQUES)),
@@ -2822,6 +2883,8 @@ interface TuileFiche {
   alerte?: () => boolean;
   /** Rien dedans : tuile grisée (gardée à sa place). */
   vide?: () => boolean;
+  /** Règle de la section, en infobulle de la tuile. */
+  aide?: string;
 }
 
 /**
@@ -2848,6 +2911,7 @@ function grilleTuiles(
     tete.append(icone(t.icone, 16), el("span", "", t.titre));
     const resume = el("span", "tuile-resume");
     b.append(tete, resume);
+    if (t.aide) b.title = t.aide;
     b.addEventListener("click", () => choisirTuile(localStorage.getItem(cleTuile) === t.cle ? null : t.cle));
     boutons.set(t.cle, { b, resume, t });
     grille.append(b);
@@ -4538,6 +4602,8 @@ function majInfoAClasser(): void {
 
 /** État proposé : « En attente » si j'ai écrit le dernier mail du fil, sinon « À traiter ». */
 function etatParDefaut(g: GroupeAClasser): EtatRattachement {
+  // Une diffusion (liste, envoi automatique ou en masse) se lit : « Pour info ».
+  if (g.diffusion) return "pour_info";
   return g.mails[g.mails.length - 1].deMoi ? "en_attente" : "a_traiter";
 }
 
@@ -4612,6 +4678,20 @@ function annoncerDeplacement(l: LigneConversation, dossierId: string, res: Actio
   });
 }
 
+/** Classements faits par une règle ou un dossier Thunderbird associé : un toast, sans « Annuler ». */
+async function annoncerClassementsAuto(parDossier: { dossierId: string; conversations: number }[]): Promise<void> {
+  if (!parDossier.length) return;
+  // Un dossier inconnu de l'onglet (créé ailleurs) : relu pour le nommer.
+  if (parDossier.some((x) => !donnees.dossiers.some((d) => d.id === x.dossierId))) await relireDomaines();
+  const total = parDossier.reduce((n, x) => n + x.conversations, 0);
+  const convs = (n: number) => (n === 1 ? "1 conversation" : `${n} conversations`);
+  const message =
+    parDossier.length === 1
+      ? `${convs(total)} ${total === 1 ? "classée" : "classées"} automatiquement dans ${nomDossier(parDossier[0].dossierId)}.`
+      : `${convs(total)} classées automatiquement : ` + parDossier.map((x) => `${x.conversations} dans ${nomDossier(x.dossierId)}`).join(", ") + ".";
+  toastApres({ message, icone: "dossier", ...(parDossier.length === 1 ? { action: actionOuvrir(parDossier[0].dossierId) } : {}) });
+}
+
 /** « Ouvrir » d'un toast de classement : on reste où l'on est, le dossier (ou son domaine) est à un clic. */
 function actionOuvrir(dossierId: string): { libelle: string; faire: () => void } | undefined {
   const dom = domaineDuGeneral(dossierId);
@@ -4638,8 +4718,9 @@ function ouvrirClasserFils(fils: GroupeAClasser[]): void {
     fils.length === 1
       ? `« ${fils[0].sujet || "(sans objet)"} » : le fil entier sera rattaché.`
       : `${fils.length} fils sélectionnés : chacun sera rattaché en entier.`;
-  // Plusieurs fils : « En attente » seulement si j'ai écrit le dernier mail de chacun.
-  const etat = fils.every((g) => etatParDefaut(g) === "en_attente") ? "en_attente" : "a_traiter";
+  // Plusieurs fils : « En attente » (ou « Pour info ») seulement si chacun y irait ; sinon « À traiter ».
+  const premier = etatParDefaut(fils[0]);
+  const etat = fils.every((g) => etatParDefaut(g) === premier) ? premier : "a_traiter";
   ouvrirClasser(fils.flatMap(idsDuFil), description, etat, (b, dossierId) => {
     annoncerClassement(b, dossierId);
     if (b.conversations) proposerRegle(fils, dossierId, aClasserEtat ?? etat);
@@ -4722,6 +4803,11 @@ function ligneAClasser(g: GroupeAClasser): HTMLElement {
   if (g.raisonDiffusion) {
     const marque = el("span", "marque", g.raisonDiffusion);
     marque.title = "Raison du classement parmi les diffusions et envois automatiques";
+    haut.append(marque);
+  }
+  if (g.suggestions[0]?.ambigue) {
+    const marque = el("span", "marque", "2 dossiers possibles");
+    marque.title = "Les deux premiers dossiers proposés sont aussi plausibles l'un que l'autre : à choisir à la main";
     haut.append(marque);
   }
   if (g.mails.length > 1) haut.append(el("span", "conv-nb", `${g.mails.length} mails`));
@@ -5225,8 +5311,9 @@ function afficherAClasser(): void {
     el(
       "p",
       "aide",
-      "Mails reçus ou envoyés sur la période ci-dessous qui ne sont dans aucun dossier. " +
-        "Classer rattache le fil entier ; Écarter le retire de cette liste. Les mails ne sont jamais modifiés.",
+      "Mails de la boîte de réception et des Envoyés, sur la période ci-dessous, qui ne sont dans aucun dossier. " +
+        "Classer rattache le fil entier ; Écarter le retire de cette liste. Les mails ne sont jamais modifiés. " +
+        "Un mail rangé par un filtre dans un autre dossier Thunderbird n'apparaît pas ici : associez ce dossier à un dossier d'Argos (« Reprendre des dossiers Thunderbird… »).",
     ),
     ligneDebutAClasser(vue),
     ...[encartDossiersTb(vue)].filter((x): x is HTMLElement => !!x),
@@ -5260,10 +5347,9 @@ function afficherAClasser(): void {
   if (!fils.length) elements.push(el("p", "vide", "Rien à classer : tous les mails récents sont dans un dossier ou écartés."));
 
   /** Corps d'une section : barre, liste (ou message si vide), aide éventuelle. */
-  const corps = (cle: string, l: GroupeAClasser[], vide: string, opts: { aide?: string; avant?: HTMLElement[]; barre?: boolean; tete?: HTMLElement | null } = {}) => {
+  const corps = (cle: string, l: GroupeAClasser[], vide: string, opts: { avant?: HTMLElement[]; barre?: boolean; tete?: HTMLElement | null } = {}) => {
     const div = el("div");
     if (opts.tete) div.append(opts.tete);
-    if (opts.aide) div.append(el("p", "aide repli-aide", opts.aide));
     if (!l.length) {
       div.append(el("p", "vide", vide));
       return div;
@@ -5299,12 +5385,33 @@ function afficherAClasser(): void {
 
   const sections: HTMLDetailsElement[] = [];
   const defs: TuileFiche[] = [];
+  /** Règle de chaque section, rappelée en tête et en infobulle de la tuile. */
+  const AIDES: Record<string, AideSection> = {
+    prets: {
+      texte:
+        "Fils dont le premier dossier proposé est sûr (établissement reconnu, interlocuteur habituel d'un dossier, règle) sans autre dossier aussi plausible. " +
+        "« Tout classer » met chacun dans ce dossier : En attente si vous avez écrit le dernier mail, sinon À traiter.",
+    },
+    aDecider: {
+      texte:
+        "Fils sans proposition sûre : aucun dossier proposé, seulement des propositions probables, ou deux dossiers aussi plausibles. " +
+        `Une personne présente dans ${PERSONNE_TRANSVERSALE_DOSSIERS} dossiers ou plus (secrétariat, inspection…) ne suffit pas à rendre un dossier sûr. À classer ou à écarter à la main.`,
+    },
+    detaches: { texte: "Mails détachés de leur conversation : ils restent ici, quelle que soit leur date, jusqu'à ce qu'ils soient classés ou écartés." },
+    diffusions: {
+      texte:
+        "Fils auxquels vous n'avez pas répondu et dont tous les mails sont des listes de diffusion, des envois en masse, " +
+        `des adresses automatiques (no-reply…) ou adressés à plus de ${vue.seuilDiffusion} destinataires. Ils se classent (en Pour info) ou s'écartent comme les autres.`,
+      carte: "t-annuaire",
+    },
+    ecartes: { texte: "Fils que vous avez écartés. Ils reviennent dans « À classer » si un nouveau mail y arrive ; sinon ils sont oubliés au bout de 90 jours." },
+  };
   const ajouter = (cle: string, titre: string, l: GroupeAClasser[], contenu: HTMLElement, def: Omit<TuileFiche, "cle" | "titre" | "vide">) => {
-    const sec = sectionVue(cle, `${titre} (${l.length})`, contenu, optionsSections);
+    const sec = sectionVue(cle, `${titre} (${l.length})`, contenu, optionsSections, AIDES[cle]);
     // En liste, une section vide facultative n'est pas montrée (en tuiles, sa tuile reste, grisée).
     if (!tuiles && !l.length && !["prets", "aDecider"].includes(cle)) sec.hidden = true;
     sections.push(sec);
-    defs.push({ cle, titre, vide: () => !l.length, ...def });
+    defs.push({ cle, titre, vide: () => !l.length, aide: AIDES[cle]?.texte, ...def });
   };
 
   ajouter("prets", "Prêts à classer", prets, corps("prets", prets, "Aucun fil avec une suggestion sûre.", { avant: [tout] }), {
@@ -5318,20 +5425,13 @@ function afficherAClasser(): void {
     alerte: () => nlDecider > 0,
   });
   ajouter("detaches", "Détachés", detaches,
-    corps("detaches", detaches, "Aucun mail détaché à reclasser.", {
-      aide: "Mails détachés de leur conversation : ils restent ici, quelle que soit leur date, jusqu'à ce qu'ils soient classés ou écartés.",
-    }), {
+    corps("detaches", detaches, "Aucun mail détaché à reclasser."), {
       icone: "ciseaux",
       resume: () => (detaches.length ? `${pluriel(detaches.length, "fil")} à reclasser` : "Aucun"),
       alerte: () => detaches.length > 0,
     });
   ajouter("diffusions", "Diffusions", diffusions,
-    corps("diffusions", diffusions, "Aucune diffusion ni envoi automatique.", {
-      aide:
-        "Fils auxquels vous n'avez pas répondu et dont tous les mails sont des listes de diffusion, des envois en masse, " +
-        `des adresses automatiques (no-reply…) ou adressés à plus de ${vue.seuilDiffusion} destinataires ` +
-        "(seuil réglable dans Options, section Annuaire). Ils se classent ou s'écartent comme les autres.",
-    }), {
+    corps("diffusions", diffusions, "Aucune diffusion ni envoi automatique."), {
       icone: "personnes",
       resume: () => (diffusions.length ? `${pluriel(diffusions.length, "fil")}` : "Aucune"),
     });
@@ -6903,10 +7003,12 @@ messenger.runtime.onMessage.addListener((m: Avis) => {
   if (m?.type === "avis:reglesModifiees") rafraichirBientot(300);
   if (m?.type === "avis:regleDemandee") void ouvrirRegleDemandee().catch(erreur);
   if (m?.type === "avis:tachesModifiees") void relireDomaines().then(afficherContenu).catch(erreur);
+  if (m?.type === "avis:classementsAuto") void premierChargement.then(() => annoncerClassementsAuto(m.parDossier)).catch(erreur);
   return undefined;
 });
 
 installerInfobulles();
+installerDialoguesDeplacables();
 installerApparence();
 definirActionsTaches({
   ouvrirDossier: (id) => choisir(id),

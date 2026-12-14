@@ -80,6 +80,11 @@ export interface Dossier {
   etatAvantArchive?: Exclude<EtatDossier, "archive">;
   /** Champs du domaine cachés dans ce dossier (identifiants) ; leurs valeurs sont gardées. */
   champsMasques?: string[];
+  /**
+   * Échéances dépassées marquées « Vu » dans Aujourd'hui : identifiant du champ → date vue
+   * (AAAA-MM-JJ). Une autre date dans le champ remonte à nouveau.
+   */
+  echeancesVues?: Record<string, string>;
   /** Adresses retirées de la liste des protagonistes de ce dossier (minuscules). */
   adressesRetirees?: string[];
   /** Rendez-vous des agendas Google rattachés à ce dossier (lecture seule : rien n'est écrit chez Google). */
@@ -403,6 +408,8 @@ export interface ChangementSuivi {
   etatDepuis: string;
   /** `etatDepuis` posé par ce changement : s'il a changé depuis, l'état a été choisi à la main. */
   depuis: string;
+  /** Envoi dans une conversation déjà En attente (relance) : l'attente repart, l'état ne change pas. */
+  relance?: true;
 }
 
 /** Délai, en jours, au-delà duquel une conversation « En attente » remonte dans Aujourd'hui. */

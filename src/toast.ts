@@ -114,3 +114,15 @@ export function toast(o: OptionsToast): void {
   z.replaceChildren(t);
   partir();
 }
+
+/**
+ * Annonce qui ne suit pas un geste de l'utilisateur (classement automatique) : elle attend que le
+ * toast affiché soit parti, pour ne pas lui retirer son « Annuler » (30 s au plus).
+ */
+export function toastApres(o: OptionsToast, attente = 0): void {
+  if (zone?.isConnected && zone.childElementCount && attente < 30000) {
+    window.setTimeout(() => toastApres(o, attente + 1000), 1000);
+    return;
+  }
+  toast(o);
+}

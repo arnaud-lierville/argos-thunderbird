@@ -83,6 +83,19 @@ if (plusHaute && comparer(version, plusHaute) < 0) {
   process.exit(1);
 }
 
+// dist/ ne doit jamais rester en version de publication (même id que la version installée :
+// chargé en module temporaire puis retiré, il effacerait sa base). À la sortie, quelle qu'elle
+// soit (fin normale, erreur, process.exit), dist/ est reconstruit en version de développement.
+// Le .xpi est déjà fait : son empreinte ne change pas.
+process.on("exit", () => {
+  console.log("\nReconstruction de dist/ en version de développement (argos-dev@arnaud.local)…");
+  try {
+    execSync("npm run build", { stdio: ["ignore", "ignore", "inherit"] });
+    console.log("dist/ : version de développement.");
+  } catch {
+    console.error("Attention : dist/ n'a pas été reconstruit. Lancer npm run build avant de charger dist/ dans Thunderbird.");
+  }
+});
 execSync("npm run build:publication", { stdio: "inherit" });
 // Garde-fou : jamais un .xpi avec l'identifiant de développement (autre module, autre base).
 const construit = JSON.parse(readFileSync("dist/manifest.json", "utf8"));

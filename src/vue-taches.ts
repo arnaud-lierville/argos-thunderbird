@@ -209,7 +209,7 @@ export function remplirTachesFiche(
 
 /** Liste « Tâches » d'Aujourd'hui : échéance aujourd'hui ou passée, à cocher sur place. */
 export function listeTachesAujourdhui(taches: TacheAffichee[], apres: () => void): HTMLElement {
-  if (!taches.length) return el("p", "vide", "Aucune tâche pour aujourd'hui.");
+  if (!taches.length) return el("p", "vide", "Aucune tâche pour aujourd'hui ni demain.");
   const ul = el("ul", "taches taches-aujourdhui");
   for (const t of taches) {
     const li = el("li", "tache");

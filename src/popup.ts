@@ -3,7 +3,7 @@
 // (popup.html?selection=1) : elle rattache alors tous les mails sélectionnés.
 
 import { messageErreur } from "./retours";
-import { envoyer, type AideRattachement, type Avis, type DomainesEtDossiers } from "./messages";
+import { envoyer, type AideRattachement, type Avis, type BilanClassement, type DomainesEtDossiers, type ResultatAnnulation } from "./messages";
 import { ETATS_RATTACHEMENT, type EtatRattachement } from "./types";
 import { installerInfobulles } from "./ui";
 import { installerApparence } from "./apparence";
@@ -68,9 +68,13 @@ async function rattacher(dossierId: string): Promise<void> {
   if (messageId === undefined) return;
   const id = messageId;
   const proposees = aide.suggestions.map((s) => `${s.source.cle}>${s.dossierId}`);
-  await envoyer({ type: "rattacher", messageId: id, dossierId, etat, proposees });
+  const b = await envoyer<BilanClassement>({ type: "rattacher", messageId: id, dossierId, etat, proposees });
   if (tabId !== undefined) {
-    const avis: Avis = { type: "avis:rafraichirBandeau" };
+    // Le bandeau annonce le classement (« Ouvrir », « Annuler ») : pas de toast dans le document du mail.
+    const avis: Avis = {
+      type: "avis:rafraichirBandeau",
+      classe: { message: `Classé dans ${await nomCible(dossierId)}.`, dossierId, ...(b.annulation ? { annulation: b.annulation } : {}) },
+    };
     // Le bandeau peut ne pas être là (mail ouvert avant le chargement de l'extension) : sans gravité.
     await messenger.tabs.sendMessage(tabId, avis).catch(() => {});
   }
@@ -93,6 +97,15 @@ async function rattacher(dossierId: string): Promise<void> {
     setTimeout(() => !survol && window.close(), 1500);
   });
   setTimeout(() => !survol && window.close(), 3000);
+}
+
+/** « Domaine › Dossier », ou « Domaine (à attribuer plus tard) » pour le Général ; relu si le dossier vient d'être créé. */
+async function nomCible(dossierId: string): Promise<string> {
+  if (!donnees.dossiers.some((d) => d.id === dossierId)) donnees = await envoyer<DomainesEtDossiers>({ type: "listerDomainesEtDossiers" });
+  const d = donnees.dossiers.find((x) => x.id === dossierId);
+  const dom = donnees.domaines.find((x) => x.id === d?.domaineId);
+  if (!d || !dom) return "le dossier";
+  return dom.dossierGeneralId === d.id ? `${dom.nom} (à attribuer plus tard)` : `${dom.nom} › ${d.nom}`;
 }
 
 function calculerChoix(): void {
@@ -327,17 +340,59 @@ q.addEventListener("keydown", (ev) => {
 async function rattacherSelection(dossierId: string): Promise<void> {
   q.disabled = true;
   message.textContent = "Rattachement en cours…";
-  const res = await envoyer<{ conversations: number; erreurs: number }>({
+  const res = await envoyer<BilanClassement>({
     type: "rattacherPlusieurs",
     messageIds: selectionIds,
     dossierId,
     etat,
   });
   const n = res.conversations;
-  message.textContent =
-    (n === 1 ? "1 conversation rattachée." : `${n} conversations rattachées.`) +
+  const texte =
+    (n === 1 ? "1 conversation classée" : `${n} conversations classées`) +
+    ` dans ${await nomCible(dossierId)}.` +
     (res.erreurs ? ` ${res.erreurs} mail(s) en erreur : voir la console.` : "");
-  if (!res.erreurs) setTimeout(() => window.close(), 900);
+  zoneChoix.hidden = true;
+  const ouvrir = boutonLien("Ouvrir", "Ouvrir ce dossier dans l'onglet Argos", () =>
+    envoyer({ type: "ouvrirFiche", dossierId }).then(() => window.close()),
+  );
+  const boutons: HTMLButtonElement[] = n ? [ouvrir] : [];
+  const jeton = res.annulation;
+  if (jeton) {
+    const annuler = boutonLien("Annuler", "Défaire ce classement", async () => {
+      annuler.disabled = true;
+      const r = await envoyer<ResultatAnnulation>({ type: "annuler", jeton });
+      message.textContent = r.message;
+      fermerBientot(r.ok ? 1500 : 5000);
+    });
+    boutons.push(annuler);
+  }
+  message.replaceChildren(texte, ...boutons.flatMap((b) => [" ", b]));
+  // Quelques secondes pour « Ouvrir » ou « Annuler » ; pas tant que la souris est sur la fenêtre.
+  fermerBientot(res.erreurs ? 10000 : 5000);
+}
+
+function boutonLien(texte: string, titre: string, action: () => Promise<unknown>): HTMLButtonElement {
+  const b = document.createElement("button");
+  b.type = "button";
+  b.className = "lien";
+  b.textContent = texte;
+  b.title = titre;
+  b.addEventListener("click", () => void action().catch((e) => message.replaceChildren(messageErreur("Une erreur s'est produite.", e, ""))));
+  return b;
+}
+
+let survolFenetre = false;
+let minuteurFermeture: number | undefined;
+document.body.addEventListener("mouseenter", () => (survolFenetre = true));
+document.body.addEventListener("mouseleave", () => {
+  survolFenetre = false;
+  if (minuteurFermeture !== undefined) fermerBientot(1500);
+});
+
+/** Ferme la fenêtre après ce délai, sauf si la souris est dessus (elle se fermera en la quittant). */
+function fermerBientot(ms: number): void {
+  window.clearTimeout(minuteurFermeture);
+  minuteurFermeture = window.setTimeout(() => !survolFenetre && window.close(), ms);
 }
 
 async function init(): Promise<void> {

@@ -73,6 +73,7 @@ import type {
   SuggestionAffichee,
   AideRattachement,
 } from "./messages";
+import { PERSONNE_TRANSVERSALE_DOSSIERS } from "./messages";
 import { CLE_SCHEMA, SCHEMA_DONNEES, comparerVersions, migrerDonnees } from "./migrations";
 import { assurerDossierGeneral, preparerDonnees } from "./seed";
 import { ICONES_DOMAINES } from "./icones-domaines";
@@ -444,8 +445,8 @@ async function vueAujourdhui(): Promise<VueAujourdhui> {
   return {
     reglesEnPause,
     aTraiter: await lignes(ouverts.filter((r) => r.etat === "a_traiter")),
-    // etatDepuis est remis à zéro quand une réponse arrive (elle repasse « À traiter »),
-    // donc « en attente depuis plus de N jours » = « sans réponse depuis N jours ».
+    // etatDepuis est remis à zéro quand une réponse arrive (elle repasse « À traiter ») et à chaque
+    // envoi (relance), donc « en attente depuis plus de N jours » = « sans réponse ni relance depuis N jours ».
     relances: await lignes(ouverts.filter((r) => r.etat === "en_attente" && r.etatDepuis < limite)),
     delaiJours,
     echeances: await echeances(reglages.delaiEcheanceJours),
@@ -453,7 +454,8 @@ async function vueAujourdhui(): Promise<VueAujourdhui> {
     rappelSauvegarde: (await rappelSauvegarde(reglages, tous.length)) ?? undefined,
     classeesParRegle: await classeesAujourdhui(),
     rendezVousSupprimes: await rendezVousSupprimes().catch(() => []),
-    taches: (await tachesDesDossiers()).filter((t) => !t.tache.faiteLe && t.tache.echeance && t.tache.echeance <= jourLocalIso()),
+    // Jusqu'à demain compris (comme l'agenda) ; « Maintenant » ne compte que le jour et le retard.
+    taches: (await tachesDesDossiers()).filter((t) => !t.tache.faiteLe && t.tache.echeance && t.tache.echeance <= jourLocalIso(new Date(Date.now() + JOUR_MS))),
     chiffres: await chiffresAujourdhui(ouverts, tous, tousDossiers),
   };
 }
@@ -493,6 +495,9 @@ async function rappelSauvegarde(reglages: Reglages, rattachements: number): Prom
  * Dates des champs « échéance » des dossiers non clos, de `delai` jours avant à `delai` jours
  * après (dépassées) : une date n'a pas d'état « fait », elle sort donc d'elle-même de la vue.
  */
+/** Une échéance dépassée reste dans Aujourd'hui au plus ce nombre de jours (ou le délai réglé, s'il est plus long). */
+const ECHEANCE_DEPASSEE_MAX_JOURS = 30;
+
 async function echeances(delai: number): Promise<LigneEcheance[]> {
   const domaines = new Map((await getAll("domaines")).map((d) => [d.id, d]));
   const maintenant = new Date();
@@ -508,7 +513,10 @@ async function echeances(delai: number): Promise<LigneEcheance[]> {
       const m = date.match(/^(\d{4})-(\d{2})-(\d{2})$/);
       if (!m) continue;
       const jours = Math.round((Date.UTC(+m[1], +m[2] - 1, +m[3]) - aujourdhui) / JOUR_MS);
-      if (Math.abs(jours) <= delai) res.push({ dossier, domaine, champ: c.label, date, jours });
+      // À venir : dans le délai. Dépassée : jusqu'à « Vu » (ou la clôture du dossier), au plus
+      // ECHEANCE_DEPASSEE_MAX_JOURS (les très anciennes ne reviennent pas toutes d'un coup).
+      if (jours > delai || jours < -Math.max(delai, ECHEANCE_DEPASSEE_MAX_JOURS) || (jours < 0 && dossier.echeancesVues?.[c.id] === date)) continue;
+      res.push({ dossier, domaine, champ: c.label, champId: c.id, date, jours });
     }
   }
   return res.sort((a, b) => a.date.localeCompare(b.date) || a.dossier.nom.localeCompare(b.dossier.nom, "fr"));
@@ -1003,9 +1011,14 @@ async function suivreMail(messageId: number, envoyeParMoi: boolean): Promise<boo
     let nouvel = r.etat;
     if (!envoyeParMoi) nouvel = "a_traiter";
     else if (r.etat === "a_traiter" || r.etat === "pour_info") nouvel = "en_attente";
-    if (nouvel === r.etat) continue;
+    // Un envoi dans une conversation déjà En attente (une relance) : l'attente repart de cet envoi.
+    const relance = envoyeParMoi && r.etat === "en_attente";
+    if (nouvel === r.etat && !relance) continue;
     // Retenu pour « Détacher ce mail… », qui rend l'état d'avant.
-    r.suiviAuto = [...(r.suiviAuto ?? []), { messageId: header.headerMessageId, etat: r.etat, etatDepuis: r.etatDepuis, depuis }].slice(-10);
+    r.suiviAuto = [
+      ...(r.suiviAuto ?? []),
+      { messageId: header.headerMessageId, etat: r.etat, etatDepuis: r.etatDepuis, depuis, ...(relance ? { relance: true as const } : {}) },
+    ].slice(-10);
     r.etat = nouvel;
     r.etatDepuis = depuis;
     await put("rattachements", r);
@@ -1058,6 +1071,25 @@ messenger.messages.onUpdated.addListener((_m: unknown, change: { read?: boolean 
   clearTimeout(minuteurLu);
   minuteurLu = setTimeout(annoncerMailsArrives, 2000);
 });
+
+/**
+ * Classements automatiques (règle « classer », dossier Thunderbird associé), annoncés à l'onglet
+ * (toast) s'il est ouvert : regroupés sur un court délai, un seul toast par arrivée de mails.
+ * Pas pendant un import depuis les dossiers Thunderbird (il a son propre bilan).
+ */
+const classementsAuto = new Map<string, Set<string>>(); // dossier → conversations
+let minuteurClassementsAuto: ReturnType<typeof setTimeout> | undefined;
+
+function annoncerClassementAuto(dossierId: string, conversationId: string): void {
+  if (importTbEnCours) return;
+  classementsAuto.set(dossierId, (classementsAuto.get(dossierId) ?? new Set()).add(conversationId));
+  clearTimeout(minuteurClassementsAuto);
+  minuteurClassementsAuto = setTimeout(() => {
+    const parDossier = [...classementsAuto].map(([id, convs]) => ({ dossierId: id, conversations: convs.size }));
+    classementsAuto.clear();
+    void messenger.runtime.sendMessage({ type: "avis:classementsAuto", parDossier } satisfies Avis).catch(() => {});
+  }, 1500);
+}
 
 /** Prévient l'onglet « Mes dossiers » (s'il est ouvert) que des mails sont arrivés ou partis. */
 function annoncerMailsArrives(): void {
@@ -1553,6 +1585,7 @@ async function appliquerRegles(m: EnteteMail, regles?: Regle[]): Promise<boolean
     if (!d) return false;
     const ratt = await rattacherMail(m.id, d, r.etat);
     await noterClassements(new Map([[ratt.conversationId, [m]]]), d.id, { par: `regle:${r.id}` });
+    annoncerClassementAuto(d.id, ratt.conversationId);
     const journal = (((await reglage(CLE_JOURNAL_REGLES)) ?? []) as { conversationId: string; dossierId: string; regleId: string; le: string }[])
       .filter((x) => x.le > new Date(Date.now() - 7 * JOUR_MS).toISOString() && x.conversationId !== ratt.conversationId);
     journal.push({ conversationId: ratt.conversationId, dossierId: d.id, regleId: r.id, le: new Date().toISOString() });
@@ -2096,6 +2129,19 @@ function nomDeContact(email: string, ctx: ContexteSuggestions): string {
 /** Au-delà (en points), une suggestion d'après une personne est « sûre ». */
 const SCORE_SUR = 12;
 
+/**
+ * Deux dossiers aussi plausibles l'un que l'autre (le second sûr, ou au moins la moitié des points
+ * du premier) : aucun n'est sûr, le fil va dans « À décider ». Une règle « proposer » en tête
+ * l'emporte toujours (choix de l'utilisateur).
+ */
+function marquerAmbiguite(suggestions: SuggestionClassement[]): SuggestionClassement[] {
+  const [a, b] = suggestions;
+  if (!a || !b || a.force !== "sure" || a.source.cle.startsWith("regle:")) return suggestions;
+  const ambigu = b.force === "sure" || (a.score !== undefined && b.score !== undefined && b.score * 2 >= a.score);
+  if (!ambigu) return suggestions;
+  return suggestions.map((s) => ({ ...s, force: "probable" as const, ambigue: true as const }));
+}
+
 function suggerer(
   correspondants: Map<string, number>,
   ctx: ContexteSuggestions,
@@ -2103,14 +2149,16 @@ function suggerer(
   ecartees: Set<string> = new Set(),
   integrees: Record<RegleIntegree, boolean> = { uai: true, role: true, personne: true, compte: true, diffusion: true },
 ): SuggestionClassement[] {
-  type Score = { score: number; meilleur: number; raison: string; sure: boolean; source: { cle: string; nom: string } };
+  // `fiable` : points des sources qui peuvent rendre la suggestion sûre (pas les personnes transversales).
+  type Score = { score: number; fiable: number; meilleur: number; raison: string; sure: boolean; source: { cle: string; nom: string } };
   const scores = new Map<string, Score>();
-  const ajouter = (dossierId: string, points: number, raison: string, source: Score["source"], sure = false) => {
+  const ajouter = (dossierId: string, points: number, raison: string, source: Score["source"], sure = false, transversale = false) => {
     // Source écartée pour ce dossier (« Ne plus proposer ce dossier d'après … »).
     if (ecartees.has(`${source.cle}>${dossierId}`)) return;
-    const s = scores.get(dossierId) ?? { score: 0, meilleur: 0, raison, sure: false, source };
+    const s = scores.get(dossierId) ?? { score: 0, fiable: 0, meilleur: 0, raison, sure: false, source };
     s.score += points;
-    s.sure ||= sure;
+    if (!transversale) s.fiable += points;
+    s.sure ||= sure && !transversale;
     if (points > s.meilleur) {
       s.meilleur = points;
       s.raison = raison;
@@ -2131,23 +2179,30 @@ function suggerer(
       const raison = `${nomDeContact(email, ctx)} : ${[role.fonction, lieu].filter(Boolean).join(", ")}`;
       for (const id of ctx.parUai.get(role.uai) ?? []) ajouter(id, 20 * poids, raison, { cle: `uai:${role.uai}`, nom: lieu }, true);
     }
+    // Personne présente dans beaucoup de dossiers : des points, jamais une suggestion sûre à elle seule.
+    const sesDossiers = new Set([...(ctx.parEmail.get(email)?.keys() ?? []), ...(ctx.parChamp.get(email) ?? []).map((x) => x.dossierId)]);
+    const transversale = sesDossiers.size >= PERSONNE_TRANSVERSALE_DOSSIERS;
+    const dansN = transversale ? `, présente dans ${sesDossiers.size} dossiers` : "";
     // Personne inscrite dans un champ du dossier (coordonnateur d'un labo…) :
     // sûre si elle écrit ou si je lui écris, probable si elle est seulement en copie.
     for (const { dossierId, role } of integrees.personne ? (ctx.parChamp.get(email) ?? []) : []) {
       const nom = nomDeContact(email, ctx);
-      ajouter(dossierId, poids >= 2 ? 30 : 6, `${nom} : ${role.toLowerCase()} du dossier`, { cle: `champ:${email}`, nom }, poids >= 2);
+      ajouter(dossierId, poids >= 2 ? 30 : 6, `${nom} : ${role.toLowerCase()} du dossier${dansN}`, { cle: `champ:${email}`, nom }, poids >= 2, transversale);
     }
     for (const [id, mails] of integrees.personne ? (ctx.parEmail.get(email) ?? []) : []) {
       // Signal faible : un seul mail du dossier, et seulement en copie ici.
       if (mails < 2 && poids < 2) continue;
       const nom = nomDeContact(email, ctx);
-      ajouter(id, Math.min(mails, 10) * poids, `${nom} y figure (${mails} mail${mails > 1 ? "s" : ""})`, { cle: `personne:${email}`, nom });
+      ajouter(id, Math.min(mails, 10) * poids, `${nom} y figure (${mails} mail${mails > 1 ? "s" : ""}${dansN})`, { cle: `personne:${email}`, nom }, false, transversale);
     }
   }
   // Compte habituel : les dossiers des domaines habituels de ce compte passent devant.
   const habituels = integrees.compte ? [...ctx.domaines.values()].filter((d) => d.compteHabituel && comptes.has(d.compteHabituel)) : [];
   for (const [dossierId, s] of scores) {
-    if (habituels.some((d) => d.id === ctx.domaineDeDossier.get(dossierId))) s.score *= 2;
+    if (habituels.some((d) => d.id === ctx.domaineDeDossier.get(dossierId))) {
+      s.score *= 2;
+      s.fiable *= 2;
+    }
   }
   const res = [...scores.entries()]
     .sort((a, b) => b[1].score - a[1].score)
@@ -2155,8 +2210,9 @@ function suggerer(
     .map(([dossierId, s]): SuggestionClassement => ({
       dossierId,
       raison: s.raison,
-      force: s.sure || s.score >= SCORE_SUR ? "sure" : "probable",
+      force: s.sure || s.fiable >= SCORE_SUR ? "sure" : "probable",
       source: s.source,
+      score: s.score,
     }));
   // Rien de mieux : le domaine habituel du compte, « à attribuer plus tard », seulement pour un
   // compte réservé à ce domaine : compte habituel d'un seul domaine (sinon chaque mail les proposerait
@@ -2331,12 +2387,14 @@ async function calculerAClasser(): Promise<VueAClasser> {
       ...(diffusion ? { raisonDiffusion: raisons[0] } : {}),
       ecarte: mails.every((m) => m.headerMessageId in ecartes),
       ...(mails.some((m) => m.headerMessageId in detachesAClasser) ? { detache: true } : {}),
-      suggestions: avecRegles(
-        suggerer(correspondants, ctx, new Set(mails.flatMap((m) => (m.compte ? [m.compte] : []))), ecarteesSources, integrees),
-        membres.map((c) => c.m),
-        regles,
-        cles,
-      ).filter((s) => !ecarteesFils.has(`${mails[0].headerMessageId}>${s.dossierId}`)),
+      suggestions: marquerAmbiguite(
+        avecRegles(
+          suggerer(correspondants, ctx, new Set(mails.flatMap((m) => (m.compte ? [m.compte] : []))), ecarteesSources, integrees),
+          membres.map((c) => c.m),
+          regles,
+          cles,
+        ).filter((s) => !ecarteesFils.has(`${mails[0].headerMessageId}>${s.dossierId}`)),
+      ),
     });
   }
   // Les fils détachés d'abord (envoyés ici exprès, souvent plus anciens que la période), puis par date.
@@ -2386,7 +2444,7 @@ async function suggestionsDuMail(messageId: number): Promise<SuggestionAffichee[
   }
   const compte = cles.get(m.folder?.accountId ?? "");
   const brutes = diffusion ? [] : suggerer(correspondants, ctx, new Set(compte ? [compte] : []), ecarteesSources, integrees);
-  const suggestions = avecRegles(brutes, [m], await reglesValides(), cles).filter((x) => !ecarteeIci(x.dossierId));
+  const suggestions = marquerAmbiguite(avecRegles(brutes, [m], await reglesValides(), cles).filter((x) => !ecarteeIci(x.dossierId)));
   return afficherSuggestions(suggestions);
 }
 
@@ -2430,7 +2488,7 @@ async function classer(headerMessageIds: string[], dossierId: string, etat: Ratt
  * dans son dossier proposé), avec un seul « Annuler » pour l'ensemble.
  */
 async function classerLots(lots: LotClassement[]): Promise<BilanClassement> {
-  const prepares: { lot: LotClassement; d: Dossier; trouves: EnteteMail[] }[] = [];
+  const prepares: LotPrepare[] = [];
   let erreurs = 0;
   for (const lot of lots) {
     const d = await get("dossiers", lot.dossierId);
@@ -2446,6 +2504,22 @@ async function classerLots(lots: LotClassement[]): Promise<BilanClassement> {
     erreurs += lot.headerMessageIds.length - trouves.length;
     prepares.push({ lot, d, trouves });
   }
+  return classerPrepares(prepares, erreurs);
+}
+
+/** Un lot dont les mails sont trouvés (du plus ancien au plus récent) et le dossier lu. */
+interface LotPrepare {
+  lot: LotClassement;
+  d: Dossier;
+  trouves: EnteteMail[];
+}
+
+/**
+ * Classe des lots prêts, avec un seul « Annuler » : « Classer… » et « Tout classer » de l'onglet,
+ * popup de rattachement, clic droit sur une sélection.
+ */
+async function classerPrepares(prepares: LotPrepare[], erreursAvant: number): Promise<BilanClassement> {
+  let erreurs = erreursAvant;
   // Pour « Annuler » : les conversations existantes de ces mails, et la liste des détachés à classer.
   const debut = new Date().toISOString();
   const existantes = new Set<string>();
@@ -2474,7 +2548,7 @@ async function classerLots(lots: LotClassement[]): Promise<BilanClassement> {
     if (conversations.size) dossiers.add(d.id);
   }
   // Un mail classé n'a plus à être retenu comme écarté.
-  const ids = lots.flatMap((l) => l.headerMessageIds);
+  const ids = prepares.flatMap((p) => p.lot.headerMessageIds);
   const ecartes = await lireEcartes();
   if (ids.some((id) => id in ecartes)) await ecarter(ids, false);
   if (!toutes.size) return { conversations: 0, erreurs, dossiers: 0 };
@@ -2875,7 +2949,10 @@ async function suivreDossierTb(m: EnteteMail & { folder?: { accountId?: string; 
   const a = await correspondanceActive(m.folder);
   if (!a) return false;
   const { conversationId, nouveau } = await rattacherParTb(m, a.d, await adressesUtilisateur());
-  if (nouveau) await noterClassements(new Map([[conversationId, [m]]]), a.d.id, { par: `dossier-tb:${cleDossierTb(a.c.compte, a.c.chemin)}` });
+  if (nouveau) {
+    await noterClassements(new Map([[conversationId, [m]]]), a.d.id, { par: `dossier-tb:${cleDossierTb(a.c.compte, a.c.chemin)}` });
+    annoncerClassementAuto(a.d.id, conversationId);
+  }
   return nouveau;
 }
 
@@ -2916,6 +2993,7 @@ async function rattraperDossiersTb(): Promise<number> {
         if (nouveau) {
           n++;
           await noterClassements(new Map([[conversationId, [m]]]), d.id, { par: `dossier-tb:${f.cle}` });
+          annoncerClassementAuto(d.id, conversationId);
         }
         connus.add(m.headerMessageId);
       } catch (e) {
@@ -3082,33 +3160,34 @@ async function traiter(req: Requete, sender: { tab?: { id: number } }): Promise<
     case "rattachementDuMail":
       return infoRattachement(req.messageId);
 
-    case "rattacher": {
-      const d = await get("dossiers", req.dossierId);
-      if (!d) throw new Error("Dossier introuvable");
-      const r = await rattacherMail(req.messageId, d, req.etat);
-      const m: EnteteMail = await messenger.messages.get(req.messageId);
-      await noterClassements(new Map([[r.conversationId, [m]]]), d.id, { proposees: req.proposees });
-      return r;
-    }
-
+    // Popup (mail affiché) et clic droit (sélection) : comme « Classer… », avec un « Annuler ».
+    case "rattacher":
     case "rattacherPlusieurs": {
       const d = await get("dossiers", req.dossierId);
       if (!d) throw new Error("Dossier introuvable");
-      // Les mails d'une même conversation se regroupent : chaque mail complète la conversation
-      // déjà créée par un autre mail du fil (même Message-ID ou référence commune).
-      const conversations = new Map<string, EnteteMail[]>();
+      const messageIds = req.type === "rattacher" ? [req.messageId] : req.messageIds;
+      const trouves: EnteteMail[] = [];
       let erreurs = 0;
-      for (const messageId of req.messageIds) {
+      for (const messageId of messageIds) {
         try {
-          const id = (await rattacherMail(messageId, d, req.etat)).conversationId;
-          conversations.set(id, [...(conversations.get(id) ?? []), await messenger.messages.get(messageId)]);
+          trouves.push(await messenger.messages.get(messageId));
         } catch (e) {
           erreurs++;
-          console.error("Argos : rattachement d'un mail de la sélection", messageId, e);
+          console.error("Argos : mail introuvable", messageId, e);
         }
       }
-      await noterClassements(conversations, d.id);
-      return { conversations: conversations.size, erreurs };
+      // Du plus ancien au plus récent : les mails d'un même fil se regroupent dans sa conversation.
+      trouves.sort((a, b) => new Date(a.date).getTime() - new Date(b.date).getTime());
+      const lot: LotClassement = {
+        headerMessageIds: trouves.map((m) => m.headerMessageId),
+        dossierId: d.id,
+        etat: req.etat,
+        ...(req.type === "rattacher" && req.proposees ? { proposees: req.proposees } : {}),
+      };
+      const bilan = await classerPrepares([{ lot, d, trouves }], erreurs);
+      annoncerMailsArrives();
+      if (req.type === "rattacherPlusieurs") rafraichirBandeaux();
+      return bilan;
     }
 
     case "verifierDomaine": {
@@ -3735,6 +3814,19 @@ async function traiter(req: Requete, sender: { tab?: { id: number } }): Promise<
 
     case "supprimerTache":
       return supprimerTache(req.dossierId, req.tacheId);
+
+    case "echeanceVue": {
+      const d = await get("dossiers", req.dossierId);
+      if (!d) throw new Error("Dossier introuvable");
+      const vues = { ...(d.echeancesVues ?? {}) };
+      if (req.vu) vues[req.champId] = req.date;
+      else if (vues[req.champId] === req.date) delete vues[req.champId];
+      if (Object.keys(vues).length) d.echeancesVues = vues;
+      else delete d.echeancesVues;
+      d.modifieLe = new Date().toISOString();
+      await put("dossiers", d);
+      return null;
+    }
 
     case "deplacementsDuDossier":
       return lignesDeplacements((l) => l.dossierId === req.dossierId || l.aussi.some((x) => x.id === req.dossierId));
@@ -5318,7 +5410,7 @@ async function statistiques(): Promise<Statistiques> {
   const delais: number[] = [];
   for (const r of rattachements) {
     for (const c of r.suiviAuto ?? []) {
-      if (c.etat !== "en_attente") continue;
+      if (c.etat !== "en_attente" || c.relance) continue;
       const jours = (new Date(c.depuis).getTime() - new Date(c.etatDepuis).getTime()) / JOUR_MS;
       if (jours >= 0 && jours < 365) delais.push(jours);
     }
