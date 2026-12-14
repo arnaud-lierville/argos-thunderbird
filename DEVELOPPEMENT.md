@@ -5,7 +5,7 @@ Prérequis : Node.js 20 ou plus, Thunderbird 128 ou plus. Le contexte complet (c
 ```
 npm install
 npm run build      # → dist/ : version de développement, module à part (à charger dans Thunderbird)
-npm run build:publication  # → dist/ avec le manifest de publication (npm run xpi, npm run publier)
+npm run build:publication  # → dist/ avec le manifest de publication (npm run xpi et npm run publier, qui remettent ensuite dist/ en développement)
 npm run watch      # reconstruit à chaque modification (pas le bandeau : relancer npm run build)
 npm run typecheck
 ```

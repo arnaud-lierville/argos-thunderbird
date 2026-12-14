@@ -8,6 +8,37 @@ Rubriques : **Ajouté**, **Modifié**, **Corrigé**, **Retiré**, **Données** (
 
 ## [Non publié]
 
+## [1.6.0-rc.6] — 2026-12-14 (manifest 1.5.99.6)
+
+### En bref
+- [fleche] **Fenêtres déplaçables** : saisissez une fenêtre par son titre pour voir ce qu'il y a dessous.
+- [dossier] **Classements annoncés** : depuis un mail, le clic droit ou une règle automatique, avec « Ouvrir » et « Annuler ».
+- [info] **Règles affichées** : chaque section d'Aujourd'hui et d'À classer dit ce qu'elle contient.
+- [bulle] **Relances plus justes** : relancer par mail remet le compteur à zéro.
+- [horloge] **Échéances dépassées gardées** jusqu'à « Vu » (30 jours au plus), et tâches de demain dans Aujourd'hui.
+- [drapeau] **Suggestions plus prudentes** : deux dossiers possibles ou un interlocuteur présent partout, c'est à vous de choisir.
+
+### Ajouté
+- **Fenêtres déplaçables** : toutes les fenêtres de l'onglet (Classer…, Nouveau dossier, domaine, règle, déplacement, détail d'un rendez-vous, confirmations…) se déplacent en les saisissant par leur titre, pour voir ce qu'il y a dessous. Elles restent dans l'écran ; un double-clic sur le titre, ou une nouvelle ouverture, les remet au centre.
+- **Règles des sections rappelées** : dans Aujourd'hui (Agenda, Tâches, Déplacements, À traiter, Échéances, Relances) et À classer (Prêts à classer, À décider, Détachés, Diffusions, Écartés), une ligne en tête de chaque section dit ce qui s'y trouve, avec la valeur du réglage et un lien « Changer » vers Options quand il y en a un. La même phrase s'affiche au survol de la tuile.
+- **Classements annoncés** :
+  - depuis la fenêtre de rattachement d'un mail : le bandeau du mail annonce « Classé dans … » avec **Ouvrir** et **Annuler** ;
+  - par le clic droit sur plusieurs mails : la petite fenêtre reste quelques secondes avec **Ouvrir** et **Annuler** ;
+  - classements automatiques (règle « classer », dossier Thunderbird associé) : un message dans l'onglet Argos s'il est ouvert, regroupé (« 3 conversations classées automatiquement : 2 dans …, 1 dans … »), sans remplacer un message qui propose « Annuler ».
+
+### Modifié
+- **Aujourd'hui, Relances** : relancer par mail une conversation déjà En attente remet le compteur à zéro. Avant, elle restait dans les relances alors qu'on venait de relancer.
+- **Aujourd'hui, Échéances** : une échéance dépassée ne disparaît plus au bout du délai. Elle reste jusqu'à un clic sur **Vu**, annulable, ou jusqu'à la clôture du dossier, pendant 30 jours au plus. Si la date du champ change, elle revient.
+- **À classer, suggestions plus prudentes** : un fil va dans « Prêts à classer » seulement si aucun autre dossier n'est aussi plausible. Sinon il passe dans « À décider », marqué « 2 dossiers possibles ». Une personne présente dans 4 dossiers ou plus (secrétariat, inspection…) ne suffit plus, à elle seule, à rendre un dossier sûr. Le bandeau et la fenêtre de rattachement suivent les mêmes règles.
+- **À classer, diffusions** : une diffusion classée passe « Pour info » par défaut (au lieu d'« À traiter »).
+- **Aujourd'hui, Tâches** : les tâches de demain s'affichent aussi, comme dans l'agenda. Le chiffre « Maintenant » compte seulement celles du jour et celles en retard.
+
+### Données
+- Dossier : nouveau champ facultatif `echeancesVues` (échéances marquées « Vu »), inclus dans les sauvegardes. Pas de migration.
+
+### Corrigé
+- **Dossiers Thunderbird** : après un rattachement qui crée des dossiers, leur nom s'affiche (au lieu de « dossier supprimé ») sans recharger l'onglet ; l'arbre les montre aussitôt. Même chose après « Annuler ».
+
 ## [1.6.0-rc.5] — 2026-12-12 (manifest 1.5.99.5)
 
 ### En bref

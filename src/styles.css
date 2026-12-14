@@ -128,6 +128,7 @@ span.avec-chevron > input { flex: 1; min-width: 0; width: 100%; padding-right: 2
 .echeance-date { min-width: 92px; font-weight: 600; }
 .echeance-quand { min-width: 96px; color: var(--gris); }
 .echeance-quand.fort { color: var(--danger); font-weight: 600; }
+.echeances .echeance-vu { margin-left: auto; }
 .champ input, .champ select, .saisie input, .saisie select, .notes {
   font: inherit; padding: 6px 8px; border: 1px solid var(--bord); border-radius: var(--rayon); background: var(--surface); color: var(--texte);
 }
@@ -139,6 +140,8 @@ span.avec-chevron > input { flex: 1; min-width: 0; width: 100%; padding-right: 2
 /* Formulaire « Nouveau dossier » */
 .dialogue { width: min(480px, calc(100vw - 32px)); border: 1px solid var(--ligne); border-radius: var(--rayon-grand); padding: 20px; }
 .dialogue::backdrop { background: rgb(0 0 0 / .3); }
+/* Fenêtres déplaçables par leur titre (installerDialoguesDeplacables, ui.ts). */
+dialog:modal h2 { cursor: move; touch-action: none; }
 .dialogue form { display: flex; flex-direction: column; gap: 12px; }
 .dialogue h2 { margin: 0; font-size: 18px; }
 .saisies { display: flex; flex-direction: column; gap: 12px; }

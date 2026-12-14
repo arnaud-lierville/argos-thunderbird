@@ -176,3 +176,58 @@ export function installerInfobulles(): void {
   });
   window.addEventListener("scroll", cacher, true);
 }
+
+/**
+ * Fenêtres (`<dialog>` modales) déplaçables : on les saisit par leur titre (`h2`) ou par leur bord.
+ * Elles restent dans l'écran ; un double-clic sur le titre, ou une nouvelle ouverture, les recentre.
+ * Posé une fois pour toute la page (y compris les fenêtres créées plus tard).
+ */
+export function installerDialoguesDeplacables(): void {
+  const recentrer = (dlg: HTMLDialogElement) => {
+    if (dlg.dataset.deplace === undefined) return;
+    for (const p of ["margin", "left", "top", "right", "bottom"]) dlg.style.removeProperty(p);
+    delete dlg.dataset.deplace;
+  };
+  /** La fenêtre modale dont on saisit le titre ou le bord, sinon rien (champs, boutons, liens exclus). */
+  const poignee = (cible: EventTarget | null): HTMLDialogElement | null => {
+    if (!(cible instanceof Element)) return null;
+    const dlg = cible.closest("dialog");
+    if (!dlg?.open || !dlg.matches(":modal")) return null;
+    if (cible === dlg) return dlg;
+    const titre = cible.closest("h2");
+    if (!titre || !dlg.contains(titre) || cible.closest("button, a, input, select, textarea, label")) return null;
+    return dlg;
+  };
+
+  document.addEventListener("pointerdown", (ev) => {
+    if (ev.button !== 0) return;
+    const dlg = poignee(ev.target);
+    if (!dlg) return;
+    const r = dlg.getBoundingClientRect();
+    const dx = ev.clientX - r.left;
+    const dy = ev.clientY - r.top;
+    ev.preventDefault(); // pas de sélection de texte pendant le glissement
+    dlg.setPointerCapture(ev.pointerId);
+    const bouger = (e: PointerEvent) => {
+      const gauche = Math.min(Math.max(0, e.clientX - dx), Math.max(0, window.innerWidth - r.width));
+      const haut = Math.min(Math.max(0, e.clientY - dy), Math.max(0, window.innerHeight - r.height));
+      dlg.dataset.deplace = "";
+      // right / bottom à auto : sinon la fenêtre (position fixe) s'étire jusqu'au bord.
+      Object.assign(dlg.style, { margin: "0", left: `${gauche}px`, top: `${haut}px`, right: "auto", bottom: "auto" });
+    };
+    const lacher = () => {
+      dlg.removeEventListener("pointermove", bouger);
+      dlg.removeEventListener("pointerup", lacher);
+      dlg.removeEventListener("pointercancel", lacher);
+    };
+    dlg.addEventListener("pointermove", bouger);
+    dlg.addEventListener("pointerup", lacher);
+    dlg.addEventListener("pointercancel", lacher);
+  });
+  document.addEventListener("dblclick", (ev) => {
+    const dlg = poignee(ev.target);
+    if (dlg) recentrer(dlg);
+  });
+  // « close » ne remonte pas : écouté en phase de capture. Rouverte, la fenêtre est au centre.
+  document.addEventListener("close", (ev) => ev.target instanceof HTMLDialogElement && recentrer(ev.target), true);
+}

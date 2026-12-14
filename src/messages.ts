@@ -132,6 +132,8 @@ export type Requete =
   /** `echeance: ""` retire l'échéance. */
   | { type: "modifierTache"; dossierId: string; tacheId: string; texte?: string; echeance?: string; faite?: boolean }
   | { type: "supprimerTache"; dossierId: string; tacheId: string }
+  /** Aujourd'hui : échéance dépassée vue (`vu: false` la fait remonter, pour « Annuler »). */
+  | { type: "echeanceVue"; dossierId: string; champId: string; date: string; vu: boolean }
   /** Déplacements (Dossier.deplacements) : ceux d'un dossier (créés là ou qui le visitent), ou de tous / d'un domaine. */
   | { type: "deplacementsDuDossier"; dossierId: string }
   | { type: "listerDeplacements"; domaineId?: string }
@@ -484,7 +486,7 @@ export interface VueAujourdhui {
   /** « En attente » sans réponse depuis plus de `delaiJours`. */
   relances: LigneConversation[];
   delaiJours: number;
-  /** Dates « échéance » des dossiers non clos, de `delaiEcheanceJours` avant à autant après. */
+  /** Dates « échéance » des dossiers ni clos ni archivés, de `delaiEcheanceJours` avant jusqu'à « Vu » une fois dépassées (30 jours au plus). */
   echeances: LigneEcheance[];
   delaiEcheanceJours: number;
   /** Aucune sauvegarde exportée depuis le délai réglé (et il y a des données à perdre). */
@@ -612,6 +614,12 @@ export interface MailAClasser {
 }
 
 /** Dossier proposé pour un fil de « À classer », avec la raison en clair. */
+/**
+ * Personne présente dans au moins ce nombre de dossiers ouverts (secrétariat, IA-IPR…) : elle
+ * apporte des points, mais ne rend pas à elle seule une suggestion sûre (14/12/2026).
+ */
+export const PERSONNE_TRANSVERSALE_DOSSIERS = 4;
+
 export interface SuggestionClassement {
   dossierId: string;
   raison: string;
@@ -622,6 +630,10 @@ export interface SuggestionClassement {
    * « compte:clé ». `nom` : à afficher (« Vincent Pantaloni »).
    */
   source: { cle: string; nom: string };
+  /** Points du calcul (absent pour une règle « proposer ») : sert à repérer un choix ambigu. */
+  score?: number;
+  /** Deux dossiers aussi plausibles l'un que l'autre : aucun n'est sûr (« 2 dossiers possibles »). */
+  ambigue?: true;
 }
 
 /** Une suggestion écartée (« Pas pour ce fil » : `fil` ; sinon : `source` → `dossierId`). */
@@ -767,6 +779,7 @@ export interface LigneEcheance {
   dossier: Dossier;
   domaine: Domaine;
   champ: string;
+  champId: string;
   /** AAAA-MM-JJ */
   date: string;
   /** Jours restants (0 = aujourd'hui, négatif = dépassée). */
@@ -780,7 +793,10 @@ export interface LigneEcheance {
  */
 export type Avis =
   | { type: "avis:ficheDemandee" }
-  | { type: "avis:rafraichirBandeau" }
+  /** `classe` : la popup vient d'y classer le mail ; le bandeau l'annonce (« Ouvrir », « Annuler »). */
+  | { type: "avis:rafraichirBandeau"; classe?: { message: string; dossierId: string; annulation?: string } }
+  /** À l'onglet : classements automatiques (règles, dossiers Thunderbird associés) à annoncer. */
+  | { type: "avis:classementsAuto"; parDossier: { dossierId: string; conversations: number }[] }
   /** À l'onglet « Mes dossiers » : des mails viennent d'arriver ou d'être envoyés (suivi fait). */
   | { type: "avis:mailsArrives" }
   /** À l'onglet : une règle (ou une règle intégrée, une suggestion écartée) a changé ; recalculer « À classer ». */

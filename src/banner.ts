@@ -260,15 +260,17 @@ function proposerTache(bandeau: HTMLElement, actions: HTMLElement, info: InfoRat
  * Ce qui vient d'être fait, dans le bandeau (pas de toast possible dans le document du mail),
  * pendant 8 secondes (plus si la souris est dessus), avec « Annuler ».
  */
-function annoncer(message: string, jeton?: string): void {
+function annoncer(message: string, jeton?: string, opts: { aideAnnuler?: string; dossierId?: string } = {}): void {
   const bandeau = document.getElementById(ID);
   if (!bandeau) return;
   const bloc = document.createElement("div");
   bloc.setAttribute("role", "status");
   bloc.style.cssText = `flex-basis:100%;display:flex;align-items:center;gap:8px;flex-wrap:wrap;color:${P.gris}`;
   bloc.append(texte(message));
+  const dossierId = opts.dossierId;
+  if (dossierId) bloc.append(bouton("Ouvrir", "Ouvrir ce dossier dans l'onglet Argos", () => envoyer({ type: "ouvrirFiche", dossierId })));
   if (jeton) {
-    const annuler = bouton("Annuler", "Défaire ce détachement", async () => {
+    const annuler = bouton("Annuler", opts.aideAnnuler ?? "Défaire ce détachement", async () => {
       annuler.disabled = true;
       const res = await envoyer<ResultatAnnulation>({ type: "annuler", jeton });
       await afficher();
@@ -432,7 +434,12 @@ function texte(contenu: string, style = ""): HTMLSpanElement {
 
 // La popup prévient le bandeau après un rattachement (tabs.sendMessage).
 messenger.runtime.onMessage.addListener((m: Avis) => {
-  if (m?.type === "avis:rafraichirBandeau") void afficher().catch((e) => console.error("Argos : bandeau", e));
+  if (m?.type === "avis:rafraichirBandeau") {
+    const classe = m.classe;
+    void afficher()
+      .then(() => classe && annoncer(classe.message, classe.annulation, { aideAnnuler: "Défaire ce classement", dossierId: classe.dossierId }))
+      .catch((e) => console.error("Argos : bandeau", e));
+  }
   return undefined;
 });
 
