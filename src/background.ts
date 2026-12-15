@@ -129,6 +129,15 @@ import {
   type NoeudTb,
   type ProgressionTb,
 } from "./dossiers-thunderbird";
+import {
+  ICONE_MESSAGERIE_DEFAUT,
+  ICONES_MESSAGERIES,
+  PREFIXE_ESPACE_MESSAGERIE,
+  cheminIconeBarre,
+  nomEspaceMessagerie,
+  verifierAdresseMessagerie,
+  type Messagerie,
+} from "./messageries";
 import { ORIGINE_ALBERT, type EnvoiAssistant, type EnvoiPrepare, type EtatAssistant, type ModeleAssistant, type ReponseAssistant } from "./assistant-commun";
 
 // Nom d'espace : lettres, chiffres et « _ » uniquement (sinon spaces.create échoue).
@@ -166,6 +175,7 @@ async function oublierGrist(): Promise<void> {
 async function demarrer(): Promise<void> {
   await donneesPretes;
   await creerEspace();
+  await synchroniserEspacesMessageries();
   await enregistrerBandeau();
   // Établissements : premier téléchargement, puis une fois par mois (sans bloquer le démarrage).
   void etablissementsAJour().catch((e) => console.warn("Argos : établissements non mis à jour", e));
@@ -185,6 +195,79 @@ async function creerEspace(): Promise<void> {
     console.error("Argos : impossible de créer l'espace « Dossiers »", e);
   }
 }
+
+// ---------------------------------------------------------------------------
+// Messageries web (Zulip…) : un onglet de Thunderbird sur le site, ouvert depuis l'arbre ou par un
+// bouton de la barre des espaces. Argos n'envoie rien : l'onglet charge le site comme un navigateur
+// (liens vers un autre site : navigateur habituel). Réglage local, hors sauvegardes.
+// ---------------------------------------------------------------------------
+
+const CLE_MESSAGERIES = "messageries";
+
+async function lireMessageries(): Promise<Messagerie[]> {
+  const v = await reglage(CLE_MESSAGERIES);
+  return Array.isArray(v) ? (v as Messagerie[]) : [];
+}
+
+async function enregistrerMessageries(liste: Messagerie[]): Promise<Messagerie[]> {
+  const propres: Messagerie[] = [];
+  for (const m of liste) {
+    const nom = m.nom.trim();
+    if (!nom) throw new Error("Chaque messagerie a besoin d'un nom.");
+    const a = verifierAdresseMessagerie(m.url);
+    if ("erreur" in a) throw new Error(`${nom} : ${a.erreur}`);
+    propres.push({ id: m.id || newId(), nom, url: a.url, icone: m.icone in ICONES_MESSAGERIES ? m.icone : ICONE_MESSAGERIE_DEFAUT, barre: !!m.barre });
+  }
+  await put("reglages", { cle: CLE_MESSAGERIES, valeur: propres });
+  await synchroniserEspacesMessageries();
+  return propres;
+}
+
+/** Boutons de la barre des espaces : un par messagerie qui le demande ; les autres sont retirés (avec leur onglet). */
+async function synchroniserEspacesMessageries(): Promise<void> {
+  try {
+    const voulues = new Map((await lireMessageries()).filter((m) => m.barre).map((m) => [nomEspaceMessagerie(m.id), m]));
+    const existants: { id: number; name: string }[] = await messenger.spaces.query({ isSelfOwned: true });
+    for (const e of existants) {
+      if (e.name.startsWith(PREFIXE_ESPACE_MESSAGERIE) && !voulues.has(e.name)) await messenger.spaces.remove(e.id);
+    }
+    for (const [nom, m] of voulues) {
+      const bouton = {
+        title: m.nom,
+        defaultIcons: cheminIconeBarre(m.icone, "fonce"),
+        themeIcons: [16, 32].map((size) => ({ size, dark: cheminIconeBarre(m.icone, "fonce"), light: cheminIconeBarre(m.icone, "clair") })),
+      };
+      const e = existants.find((x) => x.name === nom);
+      if (e) await messenger.spaces.update(e.id, m.url, bouton);
+      else await messenger.spaces.create(nom, m.url, bouton);
+    }
+  } catch (e) {
+    console.error("Argos : boutons des messageries web", e);
+  }
+}
+
+/** Onglets ouverts depuis l'arbre (messageries sans bouton), pour y revenir au lieu d'en ouvrir un autre. */
+const ongletsMessageries = new Map<string, number>();
+
+async function ouvrirMessagerie(id: string): Promise<void> {
+  const m = (await lireMessageries()).find((x) => x.id === id);
+  if (!m) throw new Error("Messagerie introuvable");
+  if (m.barre) {
+    const [e] = await messenger.spaces.query({ name: nomEspaceMessagerie(m.id), isSelfOwned: true });
+    if (e) return void (await messenger.spaces.open(e.id));
+  }
+  const tabId = ongletsMessageries.get(m.id);
+  if (tabId !== undefined) {
+    const ok = await messenger.tabs.update(tabId, { active: true }).then(() => true, () => false);
+    if (ok) return;
+  }
+  const tab = await messenger.tabs.create({ url: m.url });
+  ongletsMessageries.set(m.id, tab.id);
+}
+
+messenger.tabs.onRemoved.addListener((tabId: number) => {
+  for (const [id, t] of ongletsMessageries) if (t === tabId) ongletsMessageries.delete(id);
+});
 
 /** L'espace « Dossiers » de l'extension, s'il existe. */
 async function notreEspace(): Promise<{ id: number } | undefined> {
@@ -3815,6 +3898,15 @@ async function traiter(req: Requete, sender: { tab?: { id: number } }): Promise<
     case "supprimerTache":
       return supprimerTache(req.dossierId, req.tacheId);
 
+    case "messageries":
+      return lireMessageries();
+
+    case "enregistrerMessageries":
+      return enregistrerMessageries(req.liste);
+
+    case "ouvrirMessagerie":
+      return ouvrirMessagerie(req.id);
+
     case "echeanceVue": {
       const d = await get("dossiers", req.dossierId);
       if (!d) throw new Error("Dossier introuvable");
@@ -4277,7 +4369,7 @@ async function ficheContact(email: string): Promise<FicheContact> {
 const CLE_AGENDAS = "agendas";
 const CLE_CACHE_AGENDAS = "agendaCache";
 /** Réglages propres à cet ordinateur : hors des sauvegardes, gardés lors d'un import ou d'une restauration. */
-const REGLAGES_LOCAUX = [CLE_AGENDAS, CLE_CACHE_AGENDAS, "assistant", "assistantJournal", "deplacementDomicile", "itinerairesIgn", "sauvegardeAvantMaj"];
+const REGLAGES_LOCAUX = [CLE_AGENDAS, CLE_CACHE_AGENDAS, "assistant", "assistantJournal", "deplacementDomicile", "itinerairesIgn", "sauvegardeAvantMaj", CLE_MESSAGERIES];
 /** Relecture au plus toutes les 30 minutes (à la demande d'une vue), ou sur « Actualiser ». */
 const FRAICHEUR_AGENDA_MS = 30 * 60 * 1000;
 /** Période gardée : de 60 jours avant aujourd'hui à 180 jours après. */

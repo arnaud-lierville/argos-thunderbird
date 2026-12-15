@@ -1,6 +1,7 @@
 import { defineConfig } from "vite";
 import { resolve } from "node:path";
 import { readFileSync, writeFileSync } from "node:fs";
+import { ICONES_MESSAGERIES, TEINTES_BARRE, cheminIconeBarre, svgMessagerie } from "./src/messageries";
 
 /**
  * Version de développement (npm run build, npm run watch) : un **autre module** pour Thunderbird
@@ -40,6 +41,18 @@ export default defineConfig({
       generateBundle() {
         for (const [source, nom] of [["LICENSE", "LICENSE.txt"], ["LICENCES-TIERS.md", "LICENCES-TIERS.md"]]) {
           this.emitFile({ type: "asset", fileName: nom, source: readFileSync(resolve(__dirname, source), "utf8") });
+        }
+      },
+    },
+    {
+      // Icônes des messageries web pour la barre des espaces : Thunderbird n'y accepte que des
+      // fichiers de l'extension (pas d'image fabriquée à la volée), une teinte par thème.
+      name: "icones-messageries",
+      generateBundle() {
+        for (const cle of Object.keys(ICONES_MESSAGERIES)) {
+          for (const [teinte, couleur] of Object.entries(TEINTES_BARRE)) {
+            this.emitFile({ type: "asset", fileName: cheminIconeBarre(cle, teinte as keyof typeof TEINTES_BARRE), source: svgMessagerie(cle, couleur) });
+          }
         }
       },
     },
