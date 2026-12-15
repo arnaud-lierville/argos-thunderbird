@@ -31,7 +31,7 @@
       <p class="mode-temporaire" hidden>Affiché en mode expert pour cette carte.</p>
       <ul class="onglets-options">
         <li data-groupe="demarrage"><button type="button" class="onglet-options" aria-controls="g-demarrage">Démarrage</button>
-          <ul><li><a href="#t-premiers-pas">Premiers pas</a></li><li><a href="#t-profil">Mon profil</a></li><li><a href="#t-apparence">Apparence</a></li><li><a href="#t-retours">Un problème, une idée ?</a></li></ul></li>
+          <ul><li><a href="#t-premiers-pas">Premiers pas</a></li><li><a href="#t-profil">Mon profil</a></li><li><a href="#t-apparence">Apparence</a></li><li><a href="#t-messageries">Messageries web</a></li><li><a href="#t-retours">Un problème, une idée ?</a></li></ul></li>
         <li data-groupe="classement"><button type="button" class="onglet-options" aria-controls="g-classement">Classement</button>
           <ul><li><a href="#t-comptes">Comptes</a></li><li><a href="#t-a-classer">À classer</a></li><li><a href="#t-dossiers-tb">Dossiers Thunderbird</a></li><li><a href="#t-regles">Règles</a></li></ul></li>
         <li data-groupe="rappels"><button type="button" class="onglet-options" aria-controls="g-rappels">Rappels et agendas</button>
@@ -63,6 +63,11 @@
           <p>Le style des pages d'Argos et du bandeau des mails. Le changement s'applique tout de suite, partout.</p>
           <fieldset id="apparences" class="apparences" aria-labelledby="t-apparence"></fieldset>
           <span id="statut-apparence" class="statut" aria-live="polite"></span>
+        </section>
+        <section class="carte-options large" aria-labelledby="t-messageries" data-icone="bulle">
+          <h3 id="t-messageries">Messageries web</h3>
+          <p>Consulter une messagerie web (Zulip…) dans un onglet de Thunderbird, ouvert depuis l'arbre d'Argos ou par un bouton de la barre des espaces. Argos n'envoie rien : l'onglet charge le site comme un navigateur, et un lien vers un autre site s'ouvre dans votre navigateur habituel. Réglage gardé sur cet ordinateur (hors sauvegardes). WhatsApp Web refuse Thunderbird.</p>
+          <div id="zone-messageries"></div>
         </section>
         <section class="carte-options large" aria-labelledby="t-retours" data-icone="bulle">
           <h3 id="t-retours">Un problème, une idée ?</h3>

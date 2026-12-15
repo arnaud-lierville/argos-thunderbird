@@ -40,6 +40,8 @@ import {
   type AgendaAffiche,
 } from "./messages";
 import { toast, toastApres } from "./toast";
+import { iconeMessagerie } from "./vue-messageries";
+import type { Messagerie } from "./messageries";
 import { afficherStatistiques } from "./vue-statistiques";
 import { afficherDossiersTb } from "./vue-dossiers-thunderbird";
 import { verifierModeBase } from "./mode-base-page";
@@ -133,6 +135,8 @@ const DEPLACEMENTS = "deplacements";
 /** « Récents » replié dans l'arbre ("1") ; ouvert par défaut. */
 const CLE_RECENTS_REPLIES = "argos.recentsReplies";
 let agendas: AgendaAffiche[] = [];
+/** Messageries web (Zulip…) : une entrée de l'arbre chacune. */
+let messageries: Messagerie[] = [];
 let etablissements: Etablissement[] = [];
 let etablissementsMajLe: string | null = null;
 let etabParUai = new Map<string, Etablissement>();
@@ -1322,6 +1326,14 @@ function afficherArbre(): void {
     dep.addEventListener("click", () => choisir(DEPLACEMENTS));
     items.push(dep);
   }
+  // Messageries web : un clic ouvre (ou retrouve) leur onglet ; on reste sur la vue en cours.
+  for (const m of messageries) {
+    const b = el("button", "noeud vue", m.nom);
+    b.prepend(iconeMessagerie(m.icone, 16));
+    b.title = `Ouvrir ${m.nom} dans un onglet de Thunderbird`;
+    b.addEventListener("click", () => void envoyer({ type: "ouvrirMessagerie", id: m.id }).catch(erreur));
+    items.push(b);
+  }
 
   const dansAnnuaire = selection === ANNUAIRE || selection.startsWith(CONTACT);
   const dansEtabs = selection === ETABLISSEMENTS || selection.startsWith(ETAB);
@@ -1530,6 +1542,7 @@ async function dessinerContenu(): Promise<void> {
       premiersPas: () => revoirPremiersPas(),
       nouveautes: () => choisir(NOUVEAUTES),
       agendasChanges: (liste) => (agendas = liste),
+      messageriesChangees: (liste) => (messageries = liste),
       statistiques: () => choisir(STATISTIQUES),
       dossiersTb: () => choisir(DOSSIERS_TB),
       donneesChangees: async () => {
@@ -4099,6 +4112,7 @@ async function charger(): Promise<void> {
   definirEtablissements(liste);
   majListePersonnes();
   agendas = (await envoyer<AgendaAffiche[] | null>({ type: "listerAgendas" }).catch(() => null)) ?? [];
+  messageries = (await envoyer<Messagerie[] | null>({ type: "messageries" }).catch(() => null)) ?? [];
   // Installation neuve (aucun domaine) : l'accueil à la place de la vue Aujourd'hui.
   if (!donnees.domaines.length && selection === "aujourdhui") selection = ACCUEIL;
   afficherArbre();

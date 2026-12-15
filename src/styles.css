@@ -307,6 +307,15 @@ dialog:modal h2 { cursor: move; touch-action: none; }
 }
 .renvoi-options { padding: 24px; }
 .ligne-reglage { display: flex; align-items: center; gap: 8px; }
+/* Options : messageries web */
+.messageries-liste { display: flex; flex-direction: column; gap: 10px; margin-bottom: 10px; }
+.messagerie-ligne { display: flex; flex-direction: column; gap: 6px; padding: 10px; border: 1px solid var(--ligne); border-radius: var(--rayon); }
+.messagerie-haut, .messagerie-bas { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.messagerie-haut input { font: inherit; padding: 6px 8px; border: 1px solid var(--bord); border-radius: var(--rayon); background: var(--surface); color: var(--texte); }
+.messagerie-haut input[type="text"] { width: 14ch; }
+.messagerie-haut input[type="url"] { flex: 1; min-width: 20ch; }
+.messagerie-ligne .erreur-champ { flex-basis: 100%; color: var(--danger); font-size: 12px; }
+.messagerie-ligne .erreur-champ:empty { display: none; }
 .ligne-reglage input { width: 80px; font: inherit; padding: 6px 8px; border: 1px solid var(--bord); border-radius: var(--rayon); }
 .boutons { display: flex; gap: 8px; flex-wrap: wrap; }
 

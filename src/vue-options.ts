@@ -10,6 +10,8 @@ import { installerOptionsAssistant } from "./vue-assistant";
 import { installerOptionsDossiersTb } from "./vue-dossiers-thunderbird";
 import { installerOptionsProfil } from "./vue-profil";
 import { installerOptionsIgn } from "./vue-deplacements";
+import { installerOptionsMessageries } from "./vue-messageries";
+import type { Messagerie } from "./messageries";
 import { toast } from "./toast";
 import { envoyer, type CompteArgos, type BilanImport, type InfosMiseAJour, type Reglages, type VerificationMiseAJour } from "./messages";
 import { exporter, importerFichier, nomHorodate, telecharger, ouvrirDossierSauvegardes } from "./sauvegarde";
@@ -55,6 +57,8 @@ export interface ActionsOptions {
   donneesChangees(): Promise<void>;
   /** Un compte a changé (suivi, nom, couleur). */
   comptesChanges(comptes: CompteArgos[]): void;
+  /** Messageries web enregistrées (entrées de l'arbre). */
+  messageriesChangees(liste: Messagerie[]): void;
 }
 
 /** Dernier onglet ouvert (localStorage) et copie locale du mode, pour l'afficher sans attendre l'arrière-plan. */
@@ -234,6 +238,7 @@ export function afficherOptions(zoneSommaire: HTMLElement, zoneContenu: HTMLElem
   installerOptionsDossiersTb(actions.dossiersTb);
   installerOptionsProfil();
   installerOptionsIgn();
+  installerOptionsMessageries(actions.messageriesChangees);
   installerOptionsStockage({ statistiques: actions.statistiques, confirmer: (m, t) => confirmer(m, { titre: t, ok: "Continuer" }) });
   document.getElementById("site-argos")?.addEventListener("click", () => {
     const url = messenger.runtime.getManifest().homepage_url as string | undefined;

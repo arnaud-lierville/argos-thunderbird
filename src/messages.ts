@@ -132,6 +132,10 @@ export type Requete =
   /** `echeance: ""` retire l'échéance. */
   | { type: "modifierTache"; dossierId: string; tacheId: string; texte?: string; echeance?: string; faite?: boolean }
   | { type: "supprimerTache"; dossierId: string; tacheId: string }
+  /** Messageries web (Zulip…) : réglage local, onglet ou bouton de la barre des espaces. */
+  | { type: "messageries" }
+  | { type: "enregistrerMessageries"; liste: import("./messageries").Messagerie[] }
+  | { type: "ouvrirMessagerie"; id: string }
   /** Aujourd'hui : échéance dépassée vue (`vu: false` la fait remonter, pour « Annuler »). */
   | { type: "echeanceVue"; dossierId: string; champId: string; date: string; vu: boolean }
   /** Déplacements (Dossier.deplacements) : ceux d'un dossier (créés là ou qui le visitent), ou de tous / d'un domaine. */

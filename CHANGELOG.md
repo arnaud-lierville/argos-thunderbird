@@ -8,6 +8,19 @@ Rubriques : **Ajouté**, **Modifié**, **Corrigé**, **Retiré**, **Données** (
 
 ## [Non publié]
 
+## [1.6.0-rc.7] — 2026-12-15 (manifest 1.5.99.7)
+
+### En bref
+- [bulle] **Messageries web** : consultez Zulip (ou une autre messagerie web) dans un onglet de Thunderbird.
+- [plus] **Ouverture en un clic** : depuis l'arbre d'Argos, ou par un bouton dans la barre des espaces, à gauche.
+- [palette] **Une icône au choix** par messagerie, claire ou foncée selon le thème.
+
+### Ajouté
+- **Messageries web** (Options → Démarrage) : consulter une messagerie web, par exemple Zulip, dans un onglet de Thunderbird. Elle s'ouvre depuis l'arbre d'Argos ou par un bouton dans la barre des espaces, à gauche de la fenêtre. Chaque messagerie a un nom, une adresse https et une icône à choisir. Le réglage reste sur cet ordinateur (hors sauvegardes). WhatsApp Web refuse Thunderbird.
+
+### Confidentialité
+- Messageries web : seulement celles que vous ajoutez. Leur onglet charge le site comme un navigateur, et la session est gardée dans le profil Thunderbird. Argos ne leur envoie rien et ne lit pas l'onglet. Aucune autorisation supplémentaire.
+
 ## [1.6.0-rc.6] — 2026-12-14 (manifest 1.5.99.6)
 
 ### En bref
