@@ -139,7 +139,10 @@ export function barreFiltres(f: FiltresListe, o: OptionsBarre): HTMLElement {
     f.tri = tri.value as FiltresListe["tri"];
     o.changer();
   });
-  haut.append(saisie, tri);
+  // Chevron Lucide dessiné par le conteneur (comme les autres listes d'Argos), pas celui du système.
+  const enveloppe = el("span", "avec-chevron filtres-tri-enveloppe");
+  enveloppe.append(tri);
+  haut.append(saisie, enveloppe);
   if (filtresActifs(f)) {
     const compte = el("span", "filtres-compte", `${o.affiches} sur ${o.total}`);
     compte.setAttribute("role", "status");

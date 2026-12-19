@@ -188,7 +188,9 @@ dialog:modal h2 { cursor: move; touch-action: none; }
 .barre-filtres { display: flex; flex-direction: column; gap: 6px; margin: 8px 0 10px; }
 .filtres-haut { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; }
 .filtres-texte { flex: 1 1 260px; max-width: 420px; }
-.filtres-tri { flex: none; }
+.filtres-tri-enveloppe { flex: none; }
+.filtres-tri { appearance: none; -moz-appearance: none; font: inherit; padding: 5px 28px 5px 8px; border: 1px solid var(--bord); border-radius: var(--rayon); background: var(--surface); color: var(--texte); cursor: pointer; }
+.filtres-texte { font: inherit; padding: 5px 8px; border: 1px solid var(--bord); border-radius: var(--rayon); background: var(--surface); color: var(--texte); }
 .filtres-compte { color: var(--gris); font-size: 12px; font-weight: 600; }
 .filtres-bas { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 14px; }
 .filtres-puces { display: flex; flex-wrap: wrap; gap: 4px; }
