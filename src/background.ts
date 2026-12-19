@@ -39,6 +39,11 @@ import type {
   Reglages,
   ResumeDossier,
   Sauvegarde,
+  InfoSauvegardeMail,
+  PreparationSauvegardeMail,
+  EtatSauvegardesMail,
+  ReglagesOrdinateur,
+  BilanReglagesOrdinateur,
   InfoRattachement,
   LigneConversation,
   Requete,
@@ -74,6 +79,7 @@ import type {
   AideRattachement,
 } from "./messages";
 import { PERSONNE_TRANSVERSALE_DOSSIERS } from "./messages";
+import { chiffrerSauvegarde } from "./chiffrement";
 import { CLE_SCHEMA, SCHEMA_DONNEES, comparerVersions, migrerDonnees } from "./migrations";
 import { assurerDossierGeneral, preparerDonnees } from "./seed";
 import { ICONES_DOMAINES } from "./icones-domaines";
@@ -180,6 +186,8 @@ async function demarrer(): Promise<void> {
   // Établissements : premier téléchargement, puis une fois par mois (sans bloquer le démarrage).
   void etablissementsAJour().catch((e) => console.warn("Argos : établissements non mis à jour", e));
   await nettoyerContactsEtablissements();
+  // Sauvegardes arrivées par mail pendant que Thunderbird était fermé.
+  void chercherSauvegardesMail(30).catch((e) => console.warn("Argos : recherche des sauvegardes reçues", e));
 }
 
 /** Bouton « Dossiers » dans la barre d'espaces, qui ouvre l'onglet « Mes dossiers ». */
@@ -535,6 +543,7 @@ async function vueAujourdhui(): Promise<VueAujourdhui> {
     echeances: await echeances(reglages.delaiEcheanceJours),
     delaiEcheanceJours: reglages.delaiEcheanceJours,
     rappelSauvegarde: (await rappelSauvegarde(reglages, tous.length)) ?? undefined,
+    sauvegardeRecue: await sauvegardeAProposer().catch(() => undefined),
     classeesParRegle: await classeesAujourdhui(),
     rendezVousSupprimes: await rendezVousSupprimes().catch(() => []),
     // Jusqu'à demain compris (comme l'agenda) ; « Maintenant » ne compte que le jour et le retard.
@@ -1133,7 +1142,13 @@ async function pourChaqueMessage<T>(liste: unknown, action: (m: T) => Promise<vo
 messenger.messages.onNewMailReceived.addListener(async (_folder: unknown, liste: unknown) => {
   await donneesPretes;
   const moi = await adressesUtilisateur();
+  const sauvegardes: EnteteMail[] = [];
   await pourChaqueMessage<EnteteMail>(liste, async (m) => {
+    // Sauvegarde envoyée par mail : ni suivie, ni classée (proposée dans Aujourd'hui si elle vient d'ailleurs).
+    if (estMailSauvegarde(m)) {
+      sauvegardes.push(m);
+      return;
+    }
     // Un mail de soi-même arrivé en réception (copie, liste de diffusion) compte comme un envoi.
     if (await suivreMail(m.id, moi.has(adresseDe(m.author)))) {
       // Arrivé dans un dossier Thunderbird associé : aussi dans son dossier d'Argos.
@@ -1144,6 +1159,7 @@ messenger.messages.onNewMailReceived.addListener(async (_folder: unknown, liste:
     // Pas d'une conversation suivie : une règle « classer » peut le rattacher.
     await appliquerRegles(m);
   });
+  if (sauvegardes.length) await sauvegardesArrivees(sauvegardes).catch((e) => console.error("Argos : sauvegarde reçue", e));
   annoncerMailsArrives();
 });
 
@@ -1193,8 +1209,8 @@ async function verifierEnvoyes(folderId: string): Promise<void> {
   envoyesDepuis.set(folderId, debut - 2 * 60 * 1000);
   const liste = await messenger.messages.query({ folderId, fromDate: new Date(depuis) });
   let nouveaux = 0;
-  await pourChaqueMessage<{ id: number; headerMessageId: string }>(liste, async (m) => {
-    if (envoyesTraites.has(m.headerMessageId)) return;
+  await pourChaqueMessage<{ id: number; headerMessageId: string; subject?: string }>(liste, async (m) => {
+    if (envoyesTraites.has(m.headerMessageId) || estMailSauvegarde(m)) return;
     envoyesTraites.add(m.headerMessageId);
     nouveaux++;
     // Un envoi hors des conversations suivies : une règle « classer » peut le rattacher.
@@ -2113,7 +2129,8 @@ async function mailsRecents(depuis: Date): Promise<EnteteRecent[]> {
   // Un même mail peut être dans deux dossiers (envoi à soi-même) : une seule fois.
   const res = new Map<string, EnteteRecent>();
   await pourChaqueMessage<EnteteRecent>(liste, async (m) => {
-    if (!m.junk && m.headerMessageId && !res.has(m.headerMessageId)) res.set(m.headerMessageId, m);
+    // Les mails de sauvegarde d'Argos ne sont ni à classer ni à importer.
+    if (!m.junk && m.headerMessageId && !res.has(m.headerMessageId) && !estMailSauvegarde(m)) res.set(m.headerMessageId, m);
   });
   return [...res.values()];
 }
@@ -2497,6 +2514,7 @@ async function calculerAClasser(): Promise<VueAClasser> {
  */
 async function suggestionsDuMail(messageId: number): Promise<SuggestionAffichee[]> {
   const m: EnteteMail = await messenger.messages.get(messageId);
+  if (estMailSauvegarde(m)) return [];
   const { seuilDiffusion, reglesIntegrees: integrees } = await lireReglages();
   const moi = await adressesUtilisateur();
   const e = await entetesDe(m); // remplit aussi entetesLus (List-Id, pour les règles)
@@ -2736,7 +2754,8 @@ function progressionTb(p: ProgressionTb): void {
 async function mailsDuDossierTb(folderId: string, depuis?: Date): Promise<EnteteRecent[]> {
   const res = new Map<string, EnteteRecent>();
   await pourChaqueMessage<EnteteRecent>(await messenger.messages.query({ folderId, ...(depuis ? { fromDate: depuis } : {}) }), async (m) => {
-    if (!m.junk && m.headerMessageId && !res.has(m.headerMessageId)) res.set(m.headerMessageId, m);
+    // Les mails de sauvegarde d'Argos ne sont ni à classer ni à importer.
+    if (!m.junk && m.headerMessageId && !res.has(m.headerMessageId) && !estMailSauvegarde(m)) res.set(m.headerMessageId, m);
   });
   return [...res.values()].sort((a, b) => new Date(a.date).getTime() - new Date(b.date).getTime());
 }
@@ -3367,6 +3386,34 @@ async function traiter(req: Requete, sender: { tab?: { id: number } }): Promise<
       await put("reglages", { cle: "derniereSauvegarde", valeur: sauvegarde.exporteLe });
       return sauvegarde;
     }
+
+    case "preparerSauvegardeMail":
+      return preparerSauvegardeMail();
+
+    case "sauvegardesMail":
+      return etatSauvegardesMail(!!req.chercher);
+
+    case "lireSauvegardeMail":
+      return lireSauvegardeMail(req.headerMessageId);
+
+    case "marquerSauvegardeMail":
+      return marquerSauvegardeMail(req.headerMessageId, req.statut);
+
+    case "phraseSauvegarde": {
+      const v = await reglage(CLE_PHRASE);
+      return typeof v === "string" && v ? v : null;
+    }
+
+    case "retenirPhrase":
+      if (req.phrase) await put("reglages", { cle: CLE_PHRASE, valeur: req.phrase });
+      else await remove("reglages", CLE_PHRASE);
+      return null;
+
+    case "reglagesOrdinateur":
+      return reglagesOrdinateur();
+
+    case "importerReglagesOrdinateur":
+      return importerReglagesOrdinateur(req.reglages);
 
     case "sauvegardeAvantMaj":
       // Absent = actif (il faut aussi la permission « downloads », vérifiée par la page).
@@ -4369,7 +4416,15 @@ async function ficheContact(email: string): Promise<FicheContact> {
 const CLE_AGENDAS = "agendas";
 const CLE_CACHE_AGENDAS = "agendaCache";
 /** Réglages propres à cet ordinateur : hors des sauvegardes, gardés lors d'un import ou d'une restauration. */
-const REGLAGES_LOCAUX = [CLE_AGENDAS, CLE_CACHE_AGENDAS, "assistant", "assistantJournal", "deplacementDomicile", "itinerairesIgn", "sauvegardeAvantMaj", CLE_MESSAGERIES];
+const REGLAGES_LOCAUX = [CLE_AGENDAS, CLE_CACHE_AGENDAS, "assistant", "assistantJournal", "deplacementDomicile", "itinerairesIgn", "sauvegardeAvantMaj", CLE_MESSAGERIES,
+  // Sauvegarde par mail (CLE_MACHINE, CLE_SAUVEGARDES_MAIL, définies plus bas) : propres à cet ordinateur.
+  "machineArgos", "sauvegardesMail", "phraseSauvegarde"];
+/**
+ * Fichier « réglages de cet ordinateur » (chiffré) : ce qui se reconfigure à la main après une perte de
+ * la base. Pas le cache ni le journal (ils se refont), ni l'identifiant de l'ordinateur (copié ailleurs,
+ * deux ordinateurs se croiraient le même), ni la phrase de passe (la clé avec ce qu'elle protège).
+ */
+const REGLAGES_ORDINATEUR = [CLE_AGENDAS, "assistant", "deplacementDomicile", "itinerairesIgn", "sauvegardeAvantMaj", CLE_MESSAGERIES];
 /** Relecture au plus toutes les 30 minutes (à la demande d'une vue), ou sur « Actualiser ». */
 const FRAICHEUR_AGENDA_MS = 30 * 60 * 1000;
 /** Période gardée : de 60 jours avant aujourd'hui à 180 jours après. */
@@ -5901,7 +5956,214 @@ async function telechargerSauvegardeAvantMaj(nouvelle: string): Promise<boolean>
   setTimeout(() => URL.revokeObjectURL(url), 60_000);
   await put("reglages", { cle: "derniereSauvegarde", valeur: sauvegarde.exporteLe });
   console.info(`Argos : sauvegarde téléchargée avant la mise à jour vers ${nouvelle}`);
+  await telechargerReglagesAvantMaj(nouvelle, horodatage).catch((e) => console.error("Argos : réglages de l'ordinateur avant mise à jour", e));
   return true;
+}
+
+// ---------------------------------------------------------------------------
+// Sauvegarde par mail (décidé le 19/12/2026) : la page prépare un mail au compte par défaut, avec
+// l'export chiffré en pièce jointe (chiffrement.ts) et l'en-tête X-Argos-Sync ; c'est l'utilisateur
+// qui envoie. Sur un autre ordinateur, le mail est repéré à l'arrivée (et au démarrage, 30 jours) :
+// Aujourd'hui propose de restaurer (remplacement complet, comme un import). Ces mails ne sont jamais
+// suivis, classés ni proposés. Réglages locaux (hors sauvegardes) : l'ordinateur, les sauvegardes reçues.
+// ---------------------------------------------------------------------------
+
+/** Identifiant et nom de cet ordinateur (créés au premier besoin ; jamais dans une sauvegarde). */
+const CLE_MACHINE = "machineArgos";
+/** Sauvegardes repérées dans les mails, par Message-ID. */
+const CLE_SAUVEGARDES_MAIL = "sauvegardesMail";
+/** Objet des mails de sauvegarde : seul repère sans relire les en-têtes complets. */
+const OBJET_SAUVEGARDE = "[Argos] Sauvegarde";
+const ENTETE_SAUVEGARDE = "x-argos-sync";
+
+function estMailSauvegarde(m: { subject?: string }): boolean {
+  return !!m.subject?.startsWith(OBJET_SAUVEGARDE);
+}
+
+async function machineArgos(): Promise<{ id: string; nom: string }> {
+  const v = (await reglage(CLE_MACHINE)) as { id?: string; nom?: string } | undefined;
+  if (v?.id && v.nom) return { id: v.id, nom: v.nom };
+  const os = ((await messenger.runtime.getPlatformInfo().catch(() => ({}))) as { os?: string }).os ?? "";
+  const machine = { id: crypto.randomUUID(), nom: ({ mac: "Mac", win: "Windows", linux: "Linux" } as Record<string, string>)[os] ?? "Ordinateur" };
+  await put("reglages", { cle: CLE_MACHINE, valeur: machine });
+  return machine;
+}
+
+async function lireSauvegardesMail(): Promise<Record<string, InfoSauvegardeMail>> {
+  const v = await reglage(CLE_SAUVEGARDES_MAIL);
+  return v && typeof v === "object" ? (v as Record<string, InfoSauvegardeMail>) : {};
+}
+
+/** « v=1; machine=…; nom=…; le=…; schema=…; empreinte=… » → ses champs. */
+function lireEnteteSauvegarde(valeur: string): Record<string, string> {
+  const res: Record<string, string> = {};
+  for (const morceau of valeur.split(";")) {
+    const i = morceau.indexOf("=");
+    if (i > 0) res[morceau.slice(0, i).trim()] = decodeURIComponent(morceau.slice(i + 1).trim());
+  }
+  return res;
+}
+
+/**
+ * Un mail de sauvegarde : retenu s'il vient d'un autre ordinateur (en-tête lisible). Renvoie true si
+ * c'est une nouvelle sauvegarde à proposer.
+ */
+async function noterSauvegardeMail(m: EnteteMail, machine: { id: string }, connues: Record<string, InfoSauvegardeMail>): Promise<boolean> {
+  if (connues[m.headerMessageId]) return false;
+  const full = await messenger.messages.getFull(m.id);
+  const brut = (full.headers?.[ENTETE_SAUVEGARDE] ?? [])[0];
+  if (!brut) return false;
+  const e = lireEnteteSauvegarde(brut);
+  if (e.v !== "1" || !e.machine || !e.le || e.machine === machine.id) return false;
+  connues[m.headerMessageId] = {
+    headerMessageId: m.headerMessageId,
+    exporteLe: e.le,
+    schema: Number(e.schema) || 0,
+    machine: { id: e.machine, nom: e.nom || "Autre ordinateur" },
+    recueLe: new Date(m.date).toISOString(),
+  };
+  return true;
+}
+
+/** Mails de sauvegarde arrivés (onNewMailReceived). */
+async function sauvegardesArrivees(mails: EnteteMail[]): Promise<void> {
+  const machine = await machineArgos();
+  const connues = await lireSauvegardesMail();
+  let nouvelles = 0;
+  for (const m of mails) {
+    try {
+      if (await noterSauvegardeMail(m, machine, connues)) nouvelles++;
+    } catch (e) {
+      console.warn("Argos : mail de sauvegarde illisible", m.headerMessageId, e);
+    }
+  }
+  if (nouvelles) await put("reglages", { cle: CLE_SAUVEGARDES_MAIL, valeur: connues });
+}
+
+/** Cherche les mails de sauvegarde (tous les comptes) depuis `jours` jours. */
+async function chercherSauvegardesMail(jours: number): Promise<void> {
+  const liste = await messenger.messages.query({ subject: OBJET_SAUVEGARDE, fromDate: new Date(Date.now() - jours * JOUR_MS) });
+  const mails: EnteteMail[] = [];
+  await pourChaqueMessage<EnteteMail>(liste, async (m) => {
+    if (estMailSauvegarde(m) && !m.folder?.specialUse?.some((u) => u === "trash" || u === "junk")) mails.push(m);
+  });
+  await sauvegardesArrivees(mails);
+}
+
+async function etatSauvegardesMail(chercher: boolean): Promise<EtatSauvegardesMail> {
+  if (chercher) await chercherSauvegardesMail(90);
+  const recues = Object.values(await lireSauvegardesMail()).sort((a, b) => b.exporteLe.localeCompare(a.exporteLe));
+  return { machine: await machineArgos(), recues };
+}
+
+/** Aujourd'hui : la plus récente, si rien de plus récent n'a déjà été restauré ou ignoré ici. */
+async function sauvegardeAProposer(): Promise<InfoSauvegardeMail | undefined> {
+  const recues = Object.values(await lireSauvegardesMail()).sort((a, b) => b.exporteLe.localeCompare(a.exporteLe));
+  const premiere = recues[0];
+  return premiere && !premiere.statut ? premiere : undefined;
+}
+
+async function preparerSauvegardeMail(): Promise<PreparationSauvegardeMail> {
+  let destinataire: PreparationSauvegardeMail["destinataire"] = null;
+  const compte = await messenger.accounts.getDefault().catch(() => null);
+  if (compte) {
+    const identite = await messenger.identities.getDefault(compte.id).catch(() => null);
+    if (identite?.email) destinataire = { identityId: identite.id, email: identite.email };
+  }
+  const sauvegarde = await construireSauvegarde();
+  // Comme « Exporter » : le rappel de sauvegarde repart de maintenant.
+  await put("reglages", { cle: "derniereSauvegarde", valeur: sauvegarde.exporteLe });
+  return { sauvegarde, machine: await machineArgos(), destinataire };
+}
+
+/** Texte du fichier joint « .argos » d'un mail de sauvegarde. */
+async function lireSauvegardeMail(headerMessageId: string): Promise<string> {
+  const liste = await messenger.messages.query({ headerMessageId });
+  const m = enTableau<EnteteMail>(liste)[0];
+  if (!m) throw new Error("Le mail de cette sauvegarde est introuvable (supprimé, ou dans un compte retiré).");
+  const pieces: { name: string; partName: string }[] = await messenger.messages.listAttachments(m.id);
+  const piece = pieces.find((p) => p.name.endsWith(".argos"));
+  if (!piece) throw new Error("Ce mail n'a plus sa pièce jointe « .argos ».");
+  const fichier: File = await messenger.messages.getAttachmentFile(m.id, piece.partName);
+  return fichier.text();
+}
+
+async function marquerSauvegardeMail(headerMessageId: string, statut: "restauree" | "ignoree"): Promise<void> {
+  const connues = await lireSauvegardesMail();
+  const cible = connues[headerMessageId];
+  if (!cible) return;
+  // Celles d'avant comptent comme vues : l'encart ne propose jamais une sauvegarde plus ancienne.
+  for (const s of Object.values(connues)) if (!s.statut && s.exporteLe <= cible.exporteLe) s.statut = "ignoree";
+  cible.statut = statut;
+  await put("reglages", { cle: CLE_SAUVEGARDES_MAIL, valeur: connues });
+}
+
+/** Phrase de passe des sauvegardes chiffrées, retenue sur cet ordinateur à la demande (case non cochée par défaut). */
+const CLE_PHRASE = "phraseSauvegarde";
+
+/** Réglages de cet ordinateur, à chiffrer par la page (ou avant une mise à jour). */
+async function reglagesOrdinateur(): Promise<ReglagesOrdinateur> {
+  const reglages = (await Promise.all(REGLAGES_ORDINATEUR.map((cle) => get("reglages", cle)))).filter((r) => r !== undefined);
+  return { format: "argos-reglages-ordinateur", version: 1, exporteLe: new Date().toISOString(), reglages, machine: await machineArgos() };
+}
+
+/**
+ * Remplace les réglages de cet ordinateur par ceux d'un fichier (déchiffré par la page). Seules les clés
+ * prévues sont lues ; une clé absente du fichier est retirée. Les autorisations facultatives ne se
+ * transfèrent pas : la page les redemande (clic) d'après `aAutoriser`.
+ */
+async function importerReglagesOrdinateur(contenu: unknown): Promise<BilanReglagesOrdinateur> {
+  const c = contenu as Partial<ReglagesOrdinateur> | null;
+  if (c?.format !== "argos-reglages-ordinateur" || c.version !== 1 || !Array.isArray(c.reglages)) {
+    throw new Error("Ce fichier ne contient pas les réglages d'un ordinateur Argos.");
+  }
+  const lus = new Map<string, unknown>();
+  for (const r of c.reglages as { cle?: unknown; valeur?: unknown }[]) {
+    if (typeof r?.cle === "string" && REGLAGES_ORDINATEUR.includes(r.cle)) lus.set(r.cle, r.valeur);
+  }
+  await prendreInstantane("avant l'import des réglages de l'ordinateur");
+  for (const cle of REGLAGES_ORDINATEUR) {
+    if (lus.has(cle)) await put("reglages", { cle, valeur: lus.get(cle) });
+    else await remove("reglages", cle);
+  }
+  // Agendas : la copie locale ne correspond plus.
+  await remove("reglages", CLE_CACHE_AGENDAS);
+  await synchroniserEspacesMessageries().catch((e) => console.warn("Argos : messageries web", e));
+  const aAutoriser: BilanReglagesOrdinateur["aAutoriser"] = [];
+  const manque = async (origine: string) => !(await messenger.permissions.contains({ origins: [origine] }).catch(() => false));
+  const agendas = lus.get(CLE_AGENDAS);
+  if (Array.isArray(agendas) && agendas.length && (await manque(ORIGINE_GOOGLE_AGENDA))) aAutoriser.push("agendas");
+  if ((lus.get("assistant") as { actif?: boolean } | undefined)?.actif && (await manque(ORIGINE_ALBERT))) aAutoriser.push("albert");
+  if (lus.get("itinerairesIgn") === true && (await manque(ORIGINE_IGN))) aAutoriser.push("ign");
+  if (lus.get("sauvegardeAvantMaj") !== false && !(await messenger.permissions.contains({ permissions: ["downloads"] }).catch(() => false))) {
+    aAutoriser.push("telechargements");
+  }
+  return { remplaces: [...lus.keys()], aAutoriser };
+}
+
+/**
+ * Avec la sauvegarde d'avant une mise à jour : les réglages de cet ordinateur, chiffrés. Sans clic,
+ * donc seulement si une phrase de passe est retenue (sinon Options le signale).
+ */
+async function telechargerReglagesAvantMaj(nouvelle: string, horodatage: string): Promise<void> {
+  const phrase = await reglage(CLE_PHRASE);
+  if (typeof phrase !== "string" || !phrase) {
+    console.warn("Argos : réglages de l'ordinateur non téléchargés avant la mise à jour (aucune phrase de passe retenue)");
+    return;
+  }
+  const r = await reglagesOrdinateur();
+  const texte = await chiffrerSauvegarde(r, phrase, r.machine, "reglages-ordinateur");
+  const url = URL.createObjectURL(new Blob([texte], { type: "application/json" }));
+  try {
+    await messenger.downloads.download({
+      url,
+      filename: `argos-reglages-ordinateur-avant-mise-a-jour-${nouvelle}-${horodatage}.json`,
+      conflictAction: "uniquify",
+      saveAs: false,
+    });
+  } finally {
+    setTimeout(() => URL.revokeObjectURL(url), 60_000);
+  }
 }
 
 /** Juste après l'installation d'une nouvelle version. */

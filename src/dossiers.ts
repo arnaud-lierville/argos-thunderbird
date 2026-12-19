@@ -20,6 +20,7 @@ import {
   type ModifsDossier,
   type ResumeDossier,
   type VueAujourdhui,
+  type EtatSauvegardesMail,
   type LigneEcheance,
   type Reglages,
   type BilanClassement,
@@ -55,6 +56,7 @@ import { afficherVueAgenda, blocAgendaAujourdhui, definirActionsRendezVous, enca
 import journalArgos from "../CHANGELOG.md?raw";
 import { notesDepuis, versionLisible } from "./nouveautes";
 import { exporter, importerFichier, nomHorodate, telecharger } from "./sauvegarde";
+import { encartSauvegardeRecue, restaurerSauvegardeMail } from "./sauvegarde-mail";
 import { estIcone, icone, type NomIcone } from "./icones";
 import { ICONES_DOMAINES, iconeDomaine, marqueDomaine } from "./icones-domaines";
 import { alerte, confirmer, installerDialoguesDeplacables, installerInfobulles } from "./ui";
@@ -2083,6 +2085,7 @@ function afficherAujourdhui(vue: VueAujourdhui, aTraiter: LigneConversation[], r
     entete,
     maintenant,
     semaine,
+    ...(vue.sauvegardeRecue ? [encartSauvegardeRecue(vue.sauvegardeRecue, () => location.reload())] : []),
     ...(vue.rappelSauvegarde ? [rappelSauvegarde(vue.rappelSauvegarde.derniere)] : []),
     infoAClasser(),
     ...vue.reglesEnPause.map(encartPause),
@@ -6462,7 +6465,7 @@ function accueilBienvenue(): HTMLElement[] {
   titreSecurite.id = "accueil-donnees";
   const points = el("ul");
   for (const [fort, suite] of [
-    ["Tout reste sur cet ordinateur,", " dans Thunderbird. Rien n'est envoyé ailleurs (sauf, si vous les activez un jour, ce que vous demandez à l'assistant Albert ou aux itinéraires de l'IGN)."],
+    ["Tout reste sur cet ordinateur,", " dans Thunderbird. Rien n'est envoyé ailleurs (sauf, si vous les activez un jour, ce que vous demandez à l'assistant Albert ou aux itinéraires de l'IGN, et la sauvegarde chiffrée que vous vous envoyez par mail)."],
     ["Vos mails ne sont jamais modifiés :", " Argos les lit, il ne peut ni les déplacer, ni les supprimer, ni en envoyer."],
     ["Seules données téléchargées :", " l'annuaire public des établissements, le fond de carte, les mises à jour d'Argos et, si vous en ajoutez, vos agendas Google (lecture seule)."],
     ["Pensez à exporter une sauvegarde", " de temps en temps (Options)."],
@@ -6481,7 +6484,7 @@ function accueilBienvenue(): HTMLElement[] {
   if (ACCUEIL_ESSAI) importer.title = "Désactivé en mode essai : rien n'est enregistré";
   const fichier = el("input");
   fichier.type = "file";
-  fichier.accept = ".json,application/json";
+  fichier.accept = ".json,.argos,application/json";
   fichier.hidden = true;
   importer.addEventListener("click", () => {
     fichier.value = "";
@@ -6492,7 +6495,24 @@ function accueilBienvenue(): HTMLElement[] {
     // Importée : la page repart de zéro (apparence, domaines, Aujourd'hui), sans les premiers pas.
     if (f && (await importerFichier(f).catch((e) => (erreur(e), false)))) location.reload();
   });
-  reprise.append(el("strong", "", "Vous avez déjà utilisé Argos ? "), importer, document.createTextNode(" (fichier exporté depuis Options → Sauvegarde) : vos dossiers reviennent et les premiers pas sont passés."), fichier);
+  // Sauvegarde envoyée par mail depuis l'autre ordinateur : la plus récente, cherchée au clic.
+  const parMail = el("button", "lien", "restaurer une sauvegarde reçue par mail…");
+  parMail.type = "button";
+  parMail.disabled = ACCUEIL_ESSAI;
+  parMail.addEventListener("click", async () => {
+    try {
+      const etat = await envoyer<EtatSauvegardesMail>({ type: "sauvegardesMail", chercher: true });
+      const derniere = etat.recues[0];
+      if (!derniere) {
+        await alerte("Aucun mail « [Argos] Sauvegarde » d'un autre ordinateur dans les 90 derniers jours. Sur l'autre ordinateur : Options → Sauvegarde → « M'envoyer la sauvegarde par mail… », puis relevez vos mails ici.", "Aucune sauvegarde reçue");
+        return;
+      }
+      if (await restaurerSauvegardeMail(derniere)) location.reload();
+    } catch (e) {
+      erreur(e);
+    }
+  });
+  reprise.append(el("strong", "", "Vous avez déjà utilisé Argos ? "), importer, document.createTextNode(" (fichier exporté depuis Options → Sauvegarde) ou "), parMail, document.createTextNode(" : vos dossiers reviennent et les premiers pas sont passés."), fichier);
   return [el("h1", "", "Argos suit vos dossiers à partir de vos mails"), reprise, liste, securite];
 }
 

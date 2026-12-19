@@ -6,6 +6,7 @@
 import { installerOptionsAgendas } from "./vue-agenda";
 import { installerOptionsStockage } from "./vue-statistiques";
 import { installerOptionsRetours } from "./retours";
+import { installerOptionsSauvegardeMail } from "./sauvegarde-mail";
 import { installerOptionsAssistant } from "./vue-assistant";
 import { installerOptionsDossiersTb } from "./vue-dossiers-thunderbird";
 import { installerOptionsProfil } from "./vue-profil";
@@ -235,6 +236,8 @@ export function afficherOptions(zoneSommaire: HTMLElement, zoneContenu: HTMLElem
   installerOptionsAgendas(actions.agendasChanges);
   installerOptionsRetours((message) => toast({ message }));
   installerOptionsAssistant();
+  // Restaurée : la page repart de zéro (apparence, domaines, réglages), comme après l'import de l'accueil.
+  installerOptionsSauvegardeMail(() => location.reload());
   installerOptionsDossiersTb(actions.dossiersTb);
   installerOptionsProfil();
   installerOptionsIgn();

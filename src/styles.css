@@ -1200,3 +1200,13 @@ div.accueil-modele { cursor: default; }
 .etab-interlocuteur > svg { color: var(--gris); }
 .choix-periode { display: inline-flex; align-items: center; gap: 4px; }
 .debut-a-classer input[type="number"] { width: 4.5em; }
+
+/* Sauvegarde par mail (Options → Sauvegarde) */
+.sauvegardes-mail { list-style: none; margin: 0 0 8px; padding: 0; display: flex; flex-direction: column; gap: 6px; }
+.sauvegardes-mail li { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.sauvegardes-mail li > span:first-child { flex: 1; min-width: 0; }
+.sauvegardes-mail .pastille-statut { font-size: 12px; color: var(--gris); }
+.phrase-sauvegarde input { width: 100%; }
+.ligne-phrase { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin: 8px 0; }
+.ligne-phrase .phrase-visible { flex-basis: 100%; padding: 4px 8px; background: var(--surface-2); border-radius: var(--rayon); user-select: all; }
+.autorisations-a-donner { display: flex; flex-direction: column; gap: 8px; }
