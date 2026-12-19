@@ -204,15 +204,23 @@
             <button id="exporter" type="button" class="secondaire">Exporter les données…</button>
             <button id="importer" type="button" class="secondaire">Importer une sauvegarde…</button>
             <button id="ouvrir-dossier-sauvegardes" type="button" class="secondaire" title="Montre la dernière sauvegarde dans le Finder ou l'Explorateur. Au premier clic, Thunderbird demande l'autorisation « Téléchargements ».">Ouvrir le dossier des sauvegardes</button>
-            <input id="fichier-import" type="file" accept=".json,application/json" hidden>
+            <input id="fichier-import" type="file" accept=".json,.argos,application/json" hidden>
           </div>
           <span id="statut-dossier-sauvegardes" class="statut" aria-live="polite"></span>
           <p class="aide-options">Désinstaller Argos efface ses données, copies automatiques comprises : seul ce fichier permet de les retrouver.</p>
+          <div id="zone-phrase-sauvegarde"></div>
+          <h4>Par mail, pour un autre ordinateur</h4>
+          <p class="aide-options">Argos prépare un mail à votre compte par défaut de Thunderbird, avec toutes les données chiffrées par une phrase de passe (tapée à chaque fois, jamais gardée) ; vous l'envoyez vous-même. Sur l'autre ordinateur, Argos repère le mail à son arrivée et propose de restaurer : la restauration remplace toutes ses données.</p>
+          <div class="boutons"><button id="envoyer-sauvegarde-mail" type="button" class="secondaire">M'envoyer la sauvegarde par mail…</button></div>
+          <div id="zone-sauvegarde-mail" class="zone-sauvegarde-mail"></div>
+          <h4>Réglages de cet ordinateur</h4>
+          <p class="aide-options">Ce que la sauvegarde ne contient pas : agendas (avec leurs adresses secrètes), clé et réglages d'Albert, lieu de résidence personnelle, itinéraires IGN, messageries web. Fichier chiffré par la phrase de passe ; « Importer une sauvegarde… » le relit, puis propose de redonner les autorisations.</p>
+          <div class="boutons"><button id="exporter-reglages-ordinateur" type="button" class="secondaire">Exporter les réglages de cet ordinateur…</button></div>
           <div class="ligne-reglage">
             <label class="case"><input id="sauvegarde-avant-maj" type="checkbox"> Avant chaque mise à jour d'Argos, télécharger une sauvegarde dans le dossier des téléchargements</label>
             <span id="statut-sauvegarde-avant-maj" class="statut" aria-live="polite"></span>
           </div>
-          <p class="aide-options">Sans rien demander, dès qu'une nouvelle version est annoncée (fichier « argos-avant-mise-a-jour-… »). En cochant, Thunderbird demande l'autorisation « Téléchargements ».</p>
+          <p class="aide-options">Sans rien demander, dès qu'une nouvelle version est annoncée (fichier « argos-avant-mise-a-jour-… »). Si une phrase de passe est retenue, les réglages de cet ordinateur sont aussi téléchargés, chiffrés. En cochant, Thunderbird demande l'autorisation « Téléchargements ».</p>
           <div class="ligne-reglage">
             <label for="rappel-sauvegarde">Rappel dans Aujourd'hui après</label>
             <input id="rappel-sauvegarde" type="number" min="0" max="90" step="1" inputmode="numeric">

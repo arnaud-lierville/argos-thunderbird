@@ -151,6 +151,19 @@ export type Requete =
   | { type: "modifierLieuxDeplacement"; domicile: LieuxDeplacement["domicile"] | null }
   | { type: "sauvegardeAvantMaj" }
   | { type: "reglerSauvegardeAvantMaj"; actif: boolean }
+  /** Sauvegarde par mail : export + ordinateur + compte par défaut (destinataire et identité). */
+  | { type: "preparerSauvegardeMail" }
+  /** Sauvegardes reçues par mail d'un autre ordinateur ; `chercher` : relit les mails (90 jours). */
+  | { type: "sauvegardesMail"; chercher?: boolean }
+  /** Texte du fichier joint (enveloppe chiffrée). */
+  | { type: "lireSauvegardeMail"; headerMessageId: string }
+  | { type: "marquerSauvegardeMail"; headerMessageId: string; statut: "restauree" | "ignoree" }
+  /** Phrase de passe retenue sur cet ordinateur (null : aucune). `retenirPhrase` null l'oublie. */
+  | { type: "phraseSauvegarde" }
+  | { type: "retenirPhrase"; phrase: string | null }
+  /** Réglages de cet ordinateur (agendas, Albert, résidence…), à chiffrer ; import après déchiffrement. */
+  | { type: "reglagesOrdinateur" }
+  | { type: "importerReglagesOrdinateur"; reglages: unknown }
   | { type: "etatIgn" }
   | { type: "reglerIgn"; actif: boolean }
   | { type: "itineraireIgn"; points: { lat: number; lon: number }[] }
@@ -429,6 +442,47 @@ export interface Sauvegarde {
   };
 }
 
+/** Sauvegarde reçue par mail (en-tête X-Argos-Sync), d'un autre ordinateur. */
+export interface InfoSauvegardeMail {
+  headerMessageId: string;
+  exporteLe: string;
+  schema: number;
+  machine: { id: string; nom: string };
+  /** Date du mail. */
+  recueLe: string;
+  /** Restaurée ici, ou « Ignorer » (l'encart d'Aujourd'hui ne la montre plus). */
+  statut?: "restauree" | "ignoree";
+}
+
+/** Fichier « réglages de cet ordinateur » (avant chiffrement). */
+export interface ReglagesOrdinateur {
+  format: "argos-reglages-ordinateur";
+  version: 1;
+  exporteLe: string;
+  reglages: { cle: string; valeur: unknown }[];
+  machine: { id: string; nom: string };
+}
+
+export interface BilanReglagesOrdinateur {
+  /** Clés écrites. */
+  remplaces: string[];
+  /** Autorisations facultatives à redemander (au clic) pour que ces réglages servent. */
+  aAutoriser: ("agendas" | "albert" | "ign" | "telechargements")[];
+}
+
+export interface PreparationSauvegardeMail {
+  sauvegarde: Sauvegarde;
+  machine: { id: string; nom: string };
+  /** Compte par défaut de Thunderbird : null s'il n'y en a pas (ou sans adresse). */
+  destinataire: { identityId: string; email: string } | null;
+}
+
+export interface EtatSauvegardesMail {
+  machine: { id: string; nom: string };
+  /** Des autres ordinateurs, la plus récente d'abord. */
+  recues: InfoSauvegardeMail[];
+}
+
 /** Une copie automatique des données (sans les données elles-mêmes). */
 export interface ResumeInstantane {
   id: string;
@@ -495,6 +549,8 @@ export interface VueAujourdhui {
   delaiEcheanceJours: number;
   /** Aucune sauvegarde exportée depuis le délai réglé (et il y a des données à perdre). */
   rappelSauvegarde?: { derniere: string };
+  /** Sauvegarde reçue par mail d'un autre ordinateur, plus récente que tout ce qui a été restauré ou ignoré ici. */
+  sauvegardeRecue?: InfoSauvegardeMail;
   /** Conversations classées automatiquement par une règle aujourd'hui. */
   classeesParRegle: { conversationId: string; sujet: string; dossierId: string; regle: string }[];
   /** Règles mises en pause par Argos après des corrections (encart pas encore fermé). */

@@ -3,6 +3,8 @@
 
 import { envoyer, type BilanImport } from "./messages";
 import { alerte, confirmer } from "./ui";
+import { lireEnveloppe } from "./chiffrement";
+import { importerEnveloppe } from "./sauvegarde-mail";
 
 /** « argos-sauvegarde » → « argos-sauvegarde-2026-11-29-1432 » (horodatage local). */
 export function nomHorodate(prefixe: string): string {
@@ -84,12 +86,36 @@ export async function ouvrirDossierSauvegardes(): Promise<string> {
  */
 export async function importerFichier(fichier: File): Promise<boolean> {
   let contenu: unknown;
+  const texte = await fichier.text();
   try {
-    contenu = JSON.parse(await fichier.text());
+    contenu = JSON.parse(texte);
   } catch {
     await alerte("Ce fichier n'est pas un JSON lisible.", "Import impossible");
     return false;
   }
+  // Fichier chiffré : sauvegarde reçue par mail (pièce jointe enregistrée) ou réglages d'un ordinateur.
+  if ((contenu as { format?: string } | null)?.format === "argos-chiffre") {
+    const enveloppe = lireEnveloppe(texte);
+    if (!enveloppe) {
+      await alerte("Ce fichier chiffré vient d'une version plus récente d'Argos : mettez Argos à jour.", "Import impossible");
+      return false;
+    }
+    try {
+      return await importerEnveloppe(enveloppe);
+    } catch (e) {
+      console.error(e);
+      await alerte(e instanceof Error ? e.message : String(e), "Import impossible");
+      return false;
+    }
+  }
+  return importerContenu(contenu);
+}
+
+/**
+ * Importe une sauvegarde déjà lue (fichier, ou mail déchiffré), après confirmation. `origine` complète
+ * la question (« reçue de Windows »).
+ */
+export async function importerContenu(contenu: unknown, origine = ""): Promise<boolean> {
   const s = contenu as { format?: string; exporteLe?: string; donnees?: Record<string, unknown[]> };
   if (s?.format !== "argos") {
     await alerte("Ce fichier n'est pas une sauvegarde Argos.", "Import impossible");
@@ -99,7 +125,7 @@ export async function importerFichier(fichier: File): Promise<boolean> {
   const date = s.exporteLe ? new Date(s.exporteLe).toLocaleString("fr-FR") : "date inconnue";
   const ok = await confirmer(
     [
-      `Importer la sauvegarde du ${date} ?`,
+      `Importer la sauvegarde du ${date}${origine ? ` ${origine}` : ""} ?`,
       `Elle contient ${n("domaines")} domaine(s), ${n("dossiers")} dossier(s), ${n("conversations")} conversation(s).`,
       "Toutes les données Argos actuelles seront REMPLACÉES. Une sauvegarde des données actuelles va d'abord être téléchargée.",
       "Les mails ne sont pas modifiés.",

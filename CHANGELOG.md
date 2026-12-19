@@ -8,6 +8,25 @@ Rubriques : **Ajouté**, **Modifié**, **Corrigé**, **Retiré**, **Données** (
 
 ## [Non publié]
 
+### En bref
+- [boite] **Sauvegarde par mail** : envoyez-vous vos données Argos, chiffrées, pour les retrouver sur un autre ordinateur.
+- [telecharger] **Restauration proposée** : l'autre ordinateur repère le mail à son arrivée et propose de restaurer, dans Aujourd'hui.
+- [info] **Phrase de passe** : tapée à chaque fois, ou retenue sur cet ordinateur si vous le choisissez.
+- [reglages] **Réglages de cet ordinateur** : agendas, Albert, résidence, IGN, messageries dans un fichier chiffré, pour les retrouver après une réinstallation.
+
+### Ajouté
+- **Sauvegarde par mail** (Options → Sauvegarde → « M'envoyer la sauvegarde par mail… ») : Argos prépare un mail adressé à votre compte par défaut de Thunderbird, avec toutes vos données Argos en pièce jointe (fichier `.argos`), compressées puis chiffrées par une phrase de passe. Vous vérifiez et envoyez vous-même. Perdue, la phrase rend la sauvegarde illisible.
+- **Phrase de passe retenue** (case « Retenir la phrase de passe sur cet ordinateur », non cochée par défaut) : l'envoi se fait alors en un clic, et la restauration l'essaie d'abord. Options → Sauvegarde l'affiche (pour la noter ailleurs), la change ou l'oublie.
+- **Réglages de cet ordinateur** (Options → Sauvegarde → « Exporter les réglages de cet ordinateur… ») : agendas (avec leurs adresses), clé et réglages d'Albert, lieu de résidence personnelle, itinéraires IGN, sauvegarde avant mise à jour, messageries web, dans un fichier chiffré par la phrase de passe. « Importer une sauvegarde… » le relit (vos dossiers ne sont pas touchés), puis propose de redonner les autorisations correspondantes (agendas Google, Albert, IGN, téléchargements). Si une phrase est retenue, ce fichier est aussi téléchargé avant chaque mise à jour, avec la sauvegarde.
+- « Importer une sauvegarde… » accepte aussi la pièce jointe `.argos` d'un mail de sauvegarde enregistrée sur le disque.
+- **Sauvegarde reçue** : sur un autre ordinateur, Argos repère ce mail à son arrivée (et au démarrage, pour les 30 derniers jours) et le propose dans Aujourd'hui (« Restaurer… » ou « Ignorer »). Options → Sauvegarde liste les sauvegardes reçues, avec « Chercher dans les mails » (90 jours). La restauration remplace toutes les données Argos de cet ordinateur, comme un import : une sauvegarde est téléchargée et une copie automatique est faite d'abord. L'accueil d'une installation neuve propose aussi « restaurer une sauvegarde reçue par mail… ».
+- Les mails de sauvegarde ne sont jamais suivis, classés ni proposés (À classer, règles, suggestions, dossiers Thunderbird associés).
+
+### Confidentialité
+- Sauvegarde par mail : seulement à votre demande. Toutes les données Argos (comme l'export, donc sans les réglages propres à l'ordinateur : adresses d'agendas, clé d'Albert, résidence personnelle) partent dans un mail que vous envoyez vous-même à votre compte par défaut, et restent dans cette boîte mail tant que vous ne le supprimez pas. Elles sont chiffrées (AES-GCM 256, clé tirée de la phrase de passe par PBKDF2) : sans la phrase, le fichier est illisible, y compris pour le fournisseur de la messagerie. Seuls l'objet et un en-tête technique (`X-Argos-Sync` : date, nom et identifiant aléatoire de l'ordinateur, format, empreinte) sont en clair.
+- Phrase de passe retenue (si vous cochez la case) : gardée en clair dans le profil Thunderbird de cet ordinateur, hors des sauvegardes et des réglages exportés. Quelqu'un qui a accès à votre session peut la lire (il peut déjà lire vos données Argos) ; votre fournisseur de messagerie, non.
+- Réglages de cet ordinateur : fichier chiffré, enregistré sur votre ordinateur (aucune connexion). Il contient les adresses secrètes des agendas, la clé d'Albert et votre lieu de résidence personnelle ; ni la phrase de passe ni l'identifiant de l'ordinateur. Aucune autorisation supplémentaire : la fenêtre de rédaction de Thunderbird s'ouvre sans l'autorisation « compose », et la lecture du mail reçu utilise l'autorisation de lecture déjà accordée.
+
 ## [1.6.0-rc.7] — 2026-12-15 (manifest 1.5.99.7)
 
 ### En bref
