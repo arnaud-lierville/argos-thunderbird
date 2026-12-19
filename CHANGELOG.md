@@ -8,6 +8,24 @@ Rubriques : **Ajouté**, **Modifié**, **Corrigé**, **Retiré**, **Données** (
 
 ## [Non publié]
 
+## [1.6.0-rc.12] — 2026-12-19 (manifest 1.5.99.12)
+
+### En bref
+- [coche] **Échéance « Faite »** : validez une visite ou un rendez-vous à tout moment ; Argos propose ensuite la date suivante ou de clore le dossier.
+- [statistiques] **Statistiques à la carte** : 4 semaines, 12 semaines ou depuis la rentrée, pour tous les domaines ou un seul.
+- [voiture] **Kilomètres dans les statistiques** : déplacements et km parcourus sur la période.
+- [horloge] **Tuiles plus justes** : un dossier n'est plus en alerte le jour même de son échéance, ni après « Faite ».
+
+### Ajouté
+- **Statistiques : période, domaine, déplacements, échéances** : période au choix (4 semaines, 12 semaines, depuis la rentrée par mois) et domaine en puces, retenus ; toute la vue les suit (états d'aujourd'hui, activité, classement et délais sur la période). Nouvelles tuiles et graphiques : kilomètres parcourus (et nombre de déplacements), échéances faites (avec celles à venir et dépassées). La section « Par domaine » est repliée par défaut.
+- **Échéance « Faite »** : une échéance (date du rendez-vous PPCR, prochaine visite…) se valide à tout moment, avant, le jour même ou après, dans Aujourd'hui ou sous le champ dans la fiche (« Faite le … », « Annuler »). Elle n'est plus rappelée ; une nouvelle date dans le champ l'est de nouveau. Ensuite, selon le champ (réglage « Une fois faite » du domaine), Argos demande la date suivante (visites, séances) ou propose de clore le dossier (rendez-vous unique) ; jamais imposé. Les modèles sont réglés d'office.
+
+### Retiré
+- **« Vu »** sur les échéances dépassées, remplacé par « Faite ». Les échéances déjà marquées « Vu » comptent comme faites.
+
+### Corrigé
+- **Tuile d'un dossier et échéances** : elle ne passe plus en alerte le jour même (seulement à partir du lendemain, comme « dépassée » dans Aujourd'hui), plus après « Vu » ni au-delà de 30 jours, et plus pour un dossier clos. Les tâches en retard l'alertent toujours.
+
 ## [1.6.0-rc.11] — 2026-12-19 (manifest 1.5.99.11)
 
 ### En bref

@@ -43,6 +43,7 @@ import {
   type AgendaAffiche,
 } from "./messages";
 import { toast, toastApres } from "./toast";
+import { echeanceFaite } from "./echeances";
 import { iconeMessagerie } from "./vue-messageries";
 import type { Messagerie } from "./messageries";
 import { afficherStatistiques } from "./vue-statistiques";
@@ -207,24 +208,139 @@ function listeEcheances(lignes: LigneEcheance[], apres: () => void): HTMLElement
       nom,
       el("span", "aide", `${l.domaine.nom} · ${l.champ}`),
     );
-    // Dépassée : elle reste jusqu'à « Vu » (ou la clôture du dossier).
-    if (l.jours < 0) {
-      const vu = el("button", "secondaire petit echeance-vu", "Vu");
-      vu.type = "button";
-      vu.title = "Ne plus rappeler cette échéance (elle revient si la date du champ change)";
-      const marquer = (v: boolean) => envoyer({ type: "echeanceVue", dossierId: l.dossier.id, champId: l.champId, date: l.date, vu: v });
-      vu.addEventListener("click", () => {
-        vu.disabled = true;
-        void marquer(true).then(() => {
-          toast({ message: `Échéance « ${l.champ} » de ${l.dossier.nom} : vue.`, icone: "coche", annulerLocal: () => marquer(false).then(apres) });
-          apres();
-        }, erreur);
+    // « Faite » à tout moment (avant, le jour même, après) : elle reste jusque-là (ou la clôture du dossier).
+    const champ = l.domaine.champs.find((x) => x.id === l.champId);
+    if (champ) {
+      const faite = boutonFaite(champ);
+      faite.classList.add("echeance-vu");
+      faite.addEventListener("click", () => {
+        faite.disabled = true;
+        void validerEcheance(l.dossier, champ, l.date, apres).catch((e) => {
+          faite.disabled = false;
+          erreur(e);
+        });
       });
-      li.append(vu);
+      li.append(faite);
     }
     ul.append(li);
   }
   return ul;
+}
+
+/** Bouton « ✓ Faite » d'une échéance ; l'infobulle annonce la suite réglée dans le domaine. */
+function boutonFaite(c: ChampPropre): HTMLButtonElement {
+  const b = avecIcone(el("button", "secondaire petit bouton-faite", "Faite"), "coche", 14);
+  b.type = "button";
+  b.title =
+    c.apresEcheance === "suivante"
+      ? `Marquer « ${c.label} » faite, puis saisir la date suivante`
+      : c.apresEcheance === "clore"
+        ? `Marquer « ${c.label} » faite ; Argos proposera de clore le dossier`
+        : `Marquer « ${c.label} » faite : elle ne sera plus rappelée (une autre date le sera)`;
+  return b;
+}
+
+/** Copie locale du dossier à jour (arbre, fiche) après une réponse de l'arrière-plan. */
+function remplacerDossierLocal(d: Dossier): void {
+  donnees.dossiers = donnees.dossiers.map((x) => (x.id === d.id ? d : x));
+}
+
+/**
+ * Marque faite l'échéance d'un champ pour cette date (toast « Annuler »), puis propose la suite réglée
+ * dans le domaine : saisir la date suivante, ou clore le dossier (bouton du toast). Jamais imposée.
+ */
+async function validerEcheance(d: Dossier, c: ChampPropre, date: string, apres: () => void): Promise<void> {
+  const marquer = async (faite: boolean) => remplacerDossierLocal(await envoyer<Dossier>({ type: "echeanceFaite", dossierId: d.id, champId: c.id, date, faite }));
+  await marquer(true);
+  const clore = c.apresEcheance === "clore" && d.etat !== "clos" && d.etat !== ARCHIVE;
+  toast({
+    message: `« ${c.label} » de ${d.nom} : faite.`,
+    icone: "coche",
+    annulerLocal: () => marquer(false).then(apres),
+    ...(clore
+      ? {
+          action: {
+            libelle: "Clore le dossier",
+            faire: () =>
+              enregistrer(d.id, { etat: "clos" }).then(() => {
+                afficherArbre();
+                apres();
+              }),
+          },
+        }
+      : {}),
+  });
+  apres();
+  if (c.apresEcheance === "suivante") await demanderDateSuivante(d, c, date, apres);
+}
+
+/** Échéance qui revient (visite, séance…) : « Date suivante ? » ; « Plus tard » ou Échap ne change rien. */
+async function demanderDateSuivante(d: Dossier, c: ChampPropre, date: string, apres: () => void): Promise<void> {
+  const zone = el("label", "champ date-suivante");
+  const saisie = el("input");
+  saisie.type = "date";
+  saisie.min = date;
+  zone.append(el("span", "libelle", c.label), saisie);
+  // Entrée dans la saisie : « Enregistrer » (le premier bouton du formulaire est « Plus tard »).
+  saisie.addEventListener("keydown", (ev) => {
+    if (ev.key !== "Enter") return;
+    ev.preventDefault();
+    saisie.form?.requestSubmit(saisie.form.querySelector<HTMLButtonElement>('button[value="ok"]'));
+  });
+  queueMicrotask(() => saisie.focus());
+  const ok = await confirmer(`« ${c.label} » du ${jourCourt(date)} est faite. Quelle est la date suivante ?`, {
+    titre: d.nom,
+    ok: "Enregistrer",
+    annuler: "Plus tard",
+    contenu: zone,
+  });
+  const v = saisie.value;
+  if (!ok || !/^\d{4}-\d{2}-\d{2}$/.test(v) || v === date) return;
+  await enregistrer(d.id, { valeurs: { [c.id]: v } });
+  toast({ message: `« ${c.label} » de ${d.nom} : ${jourCourt(v)}.`, icone: "calendrier" });
+  apres();
+}
+
+/** Fiche : sous un champ échéance, « ✓ Faite » ou « Faite le … · Annuler », selon la date saisie. */
+function noteEcheance(d: Dossier, c: ChampPropre, saisie: SaisieChamp, apres: () => void): HTMLElement {
+  const note = el("span", "note-echeance");
+  const maj = () => {
+    note.replaceChildren();
+    const date = saisie.lire();
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) return;
+    const courant = donnees.dossiers.find((x) => x.id === d.id) ?? d;
+    const faite = echeanceFaite(courant, c.id, date);
+    if (faite === null) {
+      const b = boutonFaite(c);
+      b.addEventListener("click", () => {
+        b.disabled = true;
+        // La date tapée peut ne pas être encore enregistrée : elle l'est d'abord.
+        void enregistrerEnAttenteDe(`${d.id}:${c.id}`)
+          .then(() => validerEcheance(courant, c, date, apres))
+          .catch((e) => {
+            b.disabled = false;
+            erreur(e);
+          });
+      });
+      note.append(b);
+      return;
+    }
+    const texte = el("span", "faite");
+    texte.append(icone("coche", 13), faite ? ` Faite le ${jourCourt(faite)}` : " Faite");
+    const defaire = el("button", "lien", "Annuler");
+    defaire.type = "button";
+    defaire.title = "Remettre cette échéance à faire";
+    defaire.addEventListener("click", () => {
+      void envoyer<Dossier>({ type: "echeanceFaite", dossierId: d.id, champId: c.id, date, faite: false }).then((r) => {
+        remplacerDossierLocal(r);
+        maj();
+      }, erreur);
+    });
+    note.append(texte, defaire);
+  };
+  saisie.surChangement(maj);
+  maj();
+  return note;
 }
 
 const JOUR_MS = 24 * 60 * 60 * 1000;
@@ -948,6 +1064,14 @@ async function viderEnAttente(): Promise<void> {
   const liste = [...enAttente.values()];
   for (const m of liste) clearTimeout(m.minuteur);
   await Promise.all(liste.map((m) => m.envoyer()));
+}
+
+/** Envoie tout de suite la saisie en cours d'une clé, s'il y en a une. */
+async function enregistrerEnAttenteDe(cle: string): Promise<void> {
+  const m = enAttente.get(cle);
+  if (!m) return;
+  clearTimeout(m.minuteur);
+  await m.envoyer();
 }
 
 /** Saisie d'un champ propre : ce qui s'affiche, la valeur à enregistrer, quand l'enregistrer. */
@@ -1980,7 +2104,7 @@ function afficherAujourdhui(vue: VueAujourdhui, aTraiter: LigneConversation[], r
     deplacements: { texte: `Ordres de mission à demander (départ dans ${JOURS_RAPPEL_OM} jours ou moins) et frais à saisir une fois le déplacement passé.` },
     aTraiter: { texte: "Conversations à l'état À traiter, dans des dossiers ni clos ni archivés. Un mail reçu dans une conversation suivie la remet ici, quel que soit son état." },
     echeances: {
-      texte: `Dates des champs marqués « échéance », dans les dossiers ni clos ni archivés, à partir de ${jours(vue.delaiEcheanceJours)} avant la date. Une échéance dépassée reste jusqu'à « Vu » ou la clôture du dossier, ${jours(Math.max(30, vue.delaiEcheanceJours))} au plus.`,
+      texte: `Dates des champs marqués « échéance », dans les dossiers ni clos ni archivés, à partir de ${jours(vue.delaiEcheanceJours)} avant la date. Chacune reste jusqu'à « Faite » ou la clôture du dossier (dépassée : ${jours(Math.max(30, vue.delaiEcheanceJours))} au plus). Selon le champ, « Faite » propose ensuite la date suivante ou de clore le dossier (réglage du domaine).`,
       carte: "t-echeance",
     },
     relances: {
@@ -2416,11 +2540,20 @@ function tuileDossier(r: ResumeDossier, dom: Domaine, avecDomaine = false): HTML
   // Ce qui attend : conversations, prochaine échéance (champ échéance ou tâche à faire).
   const jour = aujourdhuiAAAAMMJJ();
   const echeances = [
-    ...visibles.filter((c) => c.type === "date" && c.echeance).map((c) => d.valeurs[c.id] ?? ""),
+    ...visibles.filter((c) => c.type === "date" && c.echeance && echeanceFaite(d, c.id, d.valeurs[c.id] ?? "") === null).map((c) => d.valeurs[c.id] ?? ""),
     ...(d.taches ?? []).filter((t) => !t.faiteLe).map((t) => t.echeance ?? ""),
   ].filter(Boolean).sort();
   const prochaine = echeances.find((x) => x >= jour) ?? echeances.at(-1);
-  const enRetard = echeances.some((x) => x <= jour);
+  // En retard (alerte), comme dans Aujourd'hui : à partir du lendemain de la date ; une échéance de champ
+  // marquée faite, ou dépassée depuis plus de 30 jours, ne compte plus ; rien pour un dossier clos.
+  const ilYa30 = new Date(Date.now() - 30 * 864e5).toLocaleDateString("sv-SE");
+  const enRetard =
+    d.etat !== "clos" &&
+    (visibles.some((c) => {
+      const v = d.valeurs[c.id] ?? "";
+      return c.type === "date" && !!c.echeance && !!v && v < jour && v >= ilYa30 && echeanceFaite(d, c.id, v) === null;
+    }) ||
+      (d.taches ?? []).some((t) => !t.faiteLe && !!t.echeance && t.echeance < jour));
   const parts = [
     r.aTraiter ? `${r.aTraiter} à traiter` : "",
     r.enAttente ? `${r.enAttente} en attente` : "",
@@ -2591,11 +2724,13 @@ function afficherFiche(d: Dossier, convs: LigneConversation[]): void {
   const tousChamps = (dom?.champs ?? []).filter((x) => !x.masque);
   for (const c of tousChamps.filter((x) => !d.champsMasques?.includes(x.id))) {
     const saisie = champSaisie(c, d.valeurs[c.id] ?? "");
-    // Plusieurs cases (choix multiples, oui / non) : pas de <label> autour.
-    const bloc = el(saisie.simple ? "label" : "div", `champ ${TAILLE_CHAMP[c.type]}`);
+    const echeance = c.type === "date" && !!c.echeance;
+    // Plusieurs cases (choix multiples, oui / non) ou un bouton « Faite » : pas de <label> autour.
+    const bloc = el(saisie.simple && !echeance ? "label" : "div", `champ ${TAILLE_CHAMP[c.type]}`);
+    if (echeance) saisie.element.setAttribute("aria-label", c.label);
     saisie.surChangement(() => enregistrerBientot(`${d.id}:${c.id}`, d.id, { valeurs: { [c.id]: saisie.lire() } }));
     bloc.append(el("span", "libelle", c.label), saisie.element);
-    const note = noteDeSaisie(c, saisie);
+    const note = echeance ? noteEcheance(d, c, saisie, () => void afficherContenu().catch(erreur)) : noteDeSaisie(c, saisie);
     if (note) bloc.append(note);
     champs.append(bloc);
   }
@@ -6191,6 +6326,8 @@ interface ChampEdite {
   options: string;
   /** Champ date : rappel dans Aujourd'hui (modifiable même après la création). */
   echeance?: boolean;
+  /** Échéance : suite proposée une fois faite (date suivante, clôture). */
+  apresEcheance?: ChampPropre["apresEcheance"];
   /** Nouveau champ décoché : il n'est pas créé (un champ enregistré est toujours gardé). */
   ecarte?: boolean;
 }
@@ -6245,6 +6382,7 @@ function ouvrirDomaine(dom?: Domaine): void {
       typeOrigine: c.type,
       options: (c.options ?? []).join("\n"),
       echeance: c.echeance,
+      apresEcheance: c.apresEcheance,
     }));
   dmErreur.hidden = true;
   // « Partir de » : seulement à la création.
@@ -6331,6 +6469,7 @@ dmDepart.addEventListener("change", () => {
     type: c.type,
     options: (c.options ?? []).join("\n"),
     echeance: c.echeance,
+    apresEcheance: c.apresEcheance,
     ecarte: "decoche" in c && c.decoche ? true : undefined,
   }));
   // Nom et description : proposés par un modèle, sans écraser ce que l'utilisateur a tapé.
@@ -6438,6 +6577,7 @@ function afficherChampsDomaine(): void {
           type: c.type,
           options: c.options,
           echeance: c.echeance,
+          apresEcheance: c.apresEcheance,
         });
         afficherChampsDomaine();
         (dmChampsListe.children[i + 2]?.querySelector("input:not([type=checkbox])") as HTMLInputElement | null)?.select();
@@ -6452,9 +6592,23 @@ function afficherChampsDomaine(): void {
         const b = el("input");
         b.type = "checkbox";
         b.checked = !!c.echeance;
-        b.addEventListener("change", () => (c.echeance = b.checked));
         l.append(b, document.createTextNode("Échéance : rappeler dans Aujourd'hui à l'approche de la date"));
         li.append(l);
+        // Une fois l'échéance marquée faite : demander la date suivante, proposer de clore, ou rien.
+        const apres = el("label", "option-champ apres-echeance");
+        const choix = el("select");
+        for (const [v, t] of [["", "ne rien proposer"], ["suivante", "demander la date suivante (visite, séance…)"], ["clore", "proposer de clore le dossier (rendez-vous unique)"]]) {
+          choix.append(new Option(t, v));
+        }
+        choix.value = c.apresEcheance ?? "";
+        choix.addEventListener("change", () => (c.apresEcheance = (choix.value || undefined) as ChampEdite["apresEcheance"]));
+        apres.append(document.createTextNode("Une fois faite : "), choix);
+        apres.hidden = !c.echeance;
+        b.addEventListener("change", () => {
+          c.echeance = b.checked;
+          apres.hidden = !b.checked;
+        });
+        li.append(apres);
       }
       if (c.type === "choix" || c.type === "choix_multiple" || c.type === "personnes") {
         const options = el("textarea", "notes");
@@ -6499,6 +6653,7 @@ function champsSaisis(champs: ChampEdite[]): DomaineSaisi["champs"] {
         type: c.type,
         ...(c.type === "choix" || c.type === "choix_multiple" || c.type === "personnes" ? { options: c.options.split("\n") } : {}),
         ...(c.type === "date" && c.echeance ? { echeance: true } : {}),
+        ...(c.type === "date" && c.echeance && c.apresEcheance ? { apresEcheance: c.apresEcheance } : {}),
       }))
   );
 }

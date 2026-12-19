@@ -59,6 +59,7 @@ import type {
   TacheAffichee,
   EtatStockage,
   Statistiques,
+  PeriodeStatistiques,
   StatutRendezVous,
   BilanDetachement,
   ResultatAnnulation,
@@ -111,6 +112,7 @@ import {
   propositionsDeRegles,
   reglesAPauser,
   statsSuggestions,
+  JOURS_JOURNAL,
   type EntreeJournal,
   type ReponseProposition,
 } from "./apprentissage";
@@ -146,6 +148,7 @@ import {
   type Messagerie,
 } from "./messageries";
 import { ORIGINE_ALBERT, type EnvoiAssistant, type EnvoiPrepare, type EtatAssistant, type ModeleAssistant, type ReponseAssistant } from "./assistant-commun";
+import { echeanceFaite } from "./echeances";
 
 // Nom d'espace : lettres, chiffres et « _ » uniquement (sinon spaces.create échoue).
 const SPACE_NAME = "argos_dossiers";
@@ -606,9 +609,9 @@ async function echeances(delai: number): Promise<LigneEcheance[]> {
       const m = date.match(/^(\d{4})-(\d{2})-(\d{2})$/);
       if (!m) continue;
       const jours = Math.round((Date.UTC(+m[1], +m[2] - 1, +m[3]) - aujourdhui) / JOUR_MS);
-      // À venir : dans le délai. Dépassée : jusqu'à « Vu » (ou la clôture du dossier), au plus
+      // À venir : dans le délai. Dépassée : jusqu'à « Faite » (ou la clôture du dossier), au plus
       // ECHEANCE_DEPASSEE_MAX_JOURS (les très anciennes ne reviennent pas toutes d'un coup).
-      if (jours > delai || jours < -Math.max(delai, ECHEANCE_DEPASSEE_MAX_JOURS) || (jours < 0 && dossier.echeancesVues?.[c.id] === date)) continue;
+      if (jours > delai || jours < -Math.max(delai, ECHEANCE_DEPASSEE_MAX_JOURS) || echeanceFaite(dossier, c.id, date) !== null) continue;
       res.push({ dossier, domaine, champ: c.label, champId: c.id, date, jours });
     }
   }
@@ -3982,17 +3985,25 @@ async function traiter(req: Requete, sender: { tab?: { id: number } }): Promise<
     case "ouvrirMessagerie":
       return ouvrirMessagerie(req.id);
 
-    case "echeanceVue": {
+    case "echeanceFaite": {
       const d = await get("dossiers", req.dossierId);
       if (!d) throw new Error("Dossier introuvable");
-      const vues = { ...(d.echeancesVues ?? {}) };
-      if (req.vu) vues[req.champId] = req.date;
-      else if (vues[req.champId] === req.date) delete vues[req.champId];
-      if (Object.keys(vues).length) d.echeancesVues = vues;
-      else delete d.echeancesVues;
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(req.date)) throw new Error("Date d'échéance invalide.");
+      const faites = { ...(d.echeancesFaites ?? {}) };
+      if (req.faite) faites[req.champId] = { date: req.date, faiteLe: jourLocalIso(new Date()) };
+      else if (faites[req.champId]?.date === req.date) delete faites[req.champId];
+      if (Object.keys(faites).length) d.echeancesFaites = faites;
+      else delete d.echeancesFaites;
+      // L'ancien « Vu » de ce champ est remplacé dans les deux cas.
+      if (d.echeancesVues?.[req.champId] !== undefined) {
+        const vues = { ...d.echeancesVues };
+        delete vues[req.champId];
+        if (Object.keys(vues).length) d.echeancesVues = vues;
+        else delete d.echeancesVues;
+      }
       d.modifieLe = new Date().toISOString();
       await put("dossiers", d);
-      return null;
+      return d;
     }
 
     case "deplacementsDuDossier":
@@ -4052,7 +4063,7 @@ async function traiter(req: Requete, sender: { tab?: { id: number } }): Promise<
       return menageStockage(req.action);
 
     case "statistiques":
-      return statistiques();
+      return statistiques(req.periode, req.domaineId);
 
     case "etatAssistant":
       return etatAssistant();
@@ -5538,15 +5549,54 @@ function lundiDe(d: Date): string {
   return jourLocalIso(l);
 }
 
-async function statistiques(): Promise<Statistiques> {
-  const domaines = await getAll("domaines");
-  const generaux = new Set(domaines.map((d) => d.dossierGeneralId));
-  const dossiers = await getAll("dossiers");
+/** Début de l'année scolaire en cours (1er septembre, AAAA-MM-JJ). */
+function debutAnneeScolaire(aujourdhui: string): string {
+  const a = Number(aujourdhui.slice(0, 4));
+  return Number(aujourdhui.slice(5, 7)) >= 9 ? `${a}-09-01` : `${a - 1}-09-01`;
+}
+
+/**
+ * Statistiques sur une période (4 ou 12 semaines, par semaine ; depuis la rentrée, par mois) et
+ * éventuellement un domaine. Les états (dossiers, conversations, tâches à faire, échéances à venir)
+ * sont ceux d'aujourd'hui ; l'activité, le classement, les délais et les déplacements portent sur la période.
+ */
+async function statistiques(periode: PeriodeStatistiques = "12s", domaineId = ""): Promise<Statistiques> {
+  const tousDomaines = await getAll("domaines");
+  if (domaineId && !tousDomaines.some((d) => d.id === domaineId)) domaineId = "";
+  const domaines = tousDomaines.filter((d) => !domaineId || d.id === domaineId);
+  const generaux = new Set(tousDomaines.map((d) => d.dossierGeneralId));
+  const dossiers = (await getAll("dossiers")).filter((d) => !domaineId || d.domaineId === domaineId);
   const parId = new Map(dossiers.map((d) => [d.id, d]));
   const archives = new Set(dossiers.filter((d) => d.etat === "archive").map((d) => d.id));
-  const rattachements = (await getAll("rattachements")).filter((r) => !archives.has(r.dossierId));
+  const rattachements = (await getAll("rattachements")).filter((r) => parId.has(r.dossierId) && !archives.has(r.dossierId));
   const conversations = new Map((await getAll("conversations")).map((c) => [c.id, c]));
   const aujourdhui = jourLocalIso();
+
+  // Tranches : semaines (lundi) ou mois (le 1er) ; chaque date tombe dans la dernière tranche commencée.
+  const pas: "semaine" | "mois" = periode === "annee" ? "mois" : "semaine";
+  let debuts: string[];
+  if (pas === "mois") {
+    debuts = [];
+    const d = new Date(`${debutAnneeScolaire(aujourdhui)}T12:00`);
+    while (jourLocalIso(d) <= aujourdhui) {
+      debuts.push(jourLocalIso(d));
+      d.setMonth(d.getMonth() + 1);
+    }
+  } else {
+    const n = periode === "4s" ? 4 : 12;
+    debuts = Array.from({ length: n }, (_, i) => lundiDe(new Date(Date.now() - (n - 1 - i) * 7 * JOUR_MS)));
+  }
+  const debut = debuts[0];
+  const tranches = debuts.map((d) => ({ debut: d, classees: 0, faites: 0, tachesFaites: 0, echeancesFaites: 0, deplacements: 0, km: 0 }));
+  /** Tranche d'une date (ISO complète ou AAAA-MM-JJ, jour local), ou undefined hors période. */
+  const tranche = (iso: string | undefined) => {
+    if (!iso) return undefined;
+    const jour = iso.length === 10 ? iso : jourLocalIso(new Date(iso));
+    if (jour < debut || jour > aujourdhui) return undefined;
+    let t = tranches[0];
+    for (const x of tranches) if (x.debut <= jour) t = x;
+    return t;
+  };
 
   const parEtat = { actif: 0, veille: 0, clos: 0, archive: 0 };
   for (const d of dossiers) if (!generaux.has(d.id)) parEtat[d.etat]++;
@@ -5558,8 +5608,13 @@ async function statistiques(): Promise<Statistiques> {
     if (d.etat === "archive") continue;
     rendezVous += d.rendezVous?.length ?? 0;
     for (const t of d.taches ?? []) {
-      if (t.faiteLe) taches.faites++;
-      else {
+      if (t.faiteLe) {
+        const w = tranche(t.faiteLe);
+        if (w) {
+          taches.faites++;
+          w.tachesFaites++;
+        }
+      } else {
         taches.aFaire++;
         if (t.echeance && t.echeance < aujourdhui) taches.enRetard++;
       }
@@ -5581,29 +5636,55 @@ async function statistiques(): Promise<Statistiques> {
       };
     });
 
-  // 12 semaines : classements (journal, 90 jours), passages à Fait (état actuel seulement), tâches faites.
-  const journal = await lireJournal();
-  const lundis = Array.from({ length: 12 }, (_, i) => lundiDe(new Date(Date.now() - (11 - i) * 7 * JOUR_MS)));
-  const semaines = lundis.map((lundi) => ({ lundi, classees: 0, faites: 0, tachesFaites: 0 }));
-  const semaine = (iso: string) => semaines.find((s) => s.lundi === lundiDe(new Date(iso)));
-  for (const e of journal) if (e.type === "classement") semaine(e.le) && semaine(e.le)!.classees++;
-  for (const r of rattachements) if (r.etat === "fait") semaine(r.etatDepuis) && semaine(r.etatDepuis)!.faites++;
-  for (const d of dossiers) for (const t of d.taches ?? []) if (t.faiteLe) semaine(t.faiteLe) && semaine(t.faiteLe)!.tachesFaites++;
+  // Activité : classements (journal, 90 jours), passages à Fait (état actuel seulement), tâches et échéances faites.
+  const journal = (await lireJournal()).filter((e) => parId.has(e.dossierId));
+  const classements = journal.filter((e) => e.type === "classement" && tranche(e.le));
+  for (const e of classements) tranche(e.le)!.classees++;
+  for (const r of rattachements) if (r.etat === "fait") tranche(r.etatDepuis) && tranche(r.etatDepuis)!.faites++;
 
-  const regles = await lireRegles();
-  const classements = journal.filter((e) => e.type === "classement");
+  // Échéances : à venir et dépassées comme dans Aujourd'hui ; faites (jour de la validation) dans la période.
+  const delai = (await get("reglages", "delaiEcheanceJours"))?.valeur;
+  const delaiEcheance = typeof delai === "number" && delai >= 1 ? delai : DELAI_ECHEANCE_JOURS_DEFAUT;
+  const lignesEcheances = (await echeances(delaiEcheance)).filter((l) => parId.has(l.dossier.id));
+  let echeancesFaites = 0;
+  for (const d of dossiers) {
+    if (d.etat === "archive") continue;
+    for (const f of Object.values(d.echeancesFaites ?? {})) {
+      const w = tranche(f.faiteLe);
+      if (!w) continue;
+      echeancesFaites++;
+      w.echeancesFaites++;
+    }
+  }
 
-  // Délais de réponse : « En attente » remplacé par le suivi automatique à l'arrivée d'une réponse.
+  // Déplacements : ceux de la période, archivés compris (comme les synthèses), comptés une fois.
+  let nbDeplacements = 0;
+  let km = 0;
+  for (const d of dossiers) {
+    for (const dep of d.deplacements ?? []) {
+      const w = tranche(dep.date);
+      if (!w) continue;
+      nbDeplacements++;
+      km += dep.km ?? 0;
+      w.deplacements++;
+      w.km += dep.km ?? 0;
+    }
+  }
+  const avecDeplacements = domaines.some((d) => d.deplacements) || dossiers.some((d) => d.deplacements?.length);
+
+  const regles = (await lireRegles()).filter((r) => !domaineId || parId.has(r.dossierId));
+
+  // Délais de réponse : « En attente » remplacé par le suivi automatique à l'arrivée d'une réponse, dans la période.
   const delais: number[] = [];
   for (const r of rattachements) {
     for (const c of r.suiviAuto ?? []) {
-      if (c.etat !== "en_attente" || c.relance) continue;
+      if (c.etat !== "en_attente" || c.relance || !tranche(c.depuis)) continue;
       const jours = (new Date(c.depuis).getTime() - new Date(c.etatDepuis).getTime()) / JOUR_MS;
       if (jours >= 0 && jours < 365) delais.push(jours);
     }
   }
   delais.sort((a, b) => a - b);
-  const domaineDe = new Map(domaines.map((d) => [d.id, d]));
+  const domaineDe = new Map(tousDomaines.map((d) => [d.id, d]));
   const attentes = rattachements
     .filter((r) => r.etat === "en_attente")
     .sort((a, b) => a.etatDepuis.localeCompare(b.etatDepuis))
@@ -5616,19 +5697,32 @@ async function statistiques(): Promise<Statistiques> {
     });
 
   return {
+    periode,
+    domaineId,
+    tousDomaines: [...tousDomaines].sort((a, b) => a.ordre - b.ordre),
+    debut,
+    journalDepuis: jourLocalIso(new Date(Date.now() - JOURS_JOURNAL * JOUR_MS)),
+    pas,
     dossiers: parEtat,
     conversations: convs,
     conversationsSuivies: new Set(rattachements.map((r) => r.conversationId)).size,
     taches,
+    echeances: {
+      aVenir: lignesEcheances.filter((l) => l.jours >= 0).length,
+      depassees: lignesEcheances.filter((l) => l.jours < 0).length,
+      faites: echeancesFaites,
+      delai: delaiEcheance,
+    },
+    deplacements: avecDeplacements ? { nombre: nbDeplacements, km: Math.round(km) } : null,
     rendezVous,
     contacts: (await getAll("contacts")).filter((c) => !c.ignore).length,
     domaines: parDomaine,
-    semaines,
+    tranches: tranches.map((t) => ({ ...t, km: Math.round(t.km) })),
     classement: {
       aLaMain: classements.filter((e) => !e.par).length,
       parRegle: classements.filter((e) => e.par).length,
       corrections: classements.filter((e) => e.corrige).length,
-      suggestions: statsSuggestions(journal),
+      suggestions: statsSuggestions(classements.concat(journal.filter((e) => e.type === "refus" && tranche(e.le)))),
       regles: {
         total: regles.length,
         actives: regles.filter((r) => r.active).length,
@@ -6487,6 +6581,7 @@ async function validerDomaine(d: DomaineSaisi, autres: Domaine[]): Promise<Domai
       // Liste : au moins une option (vérifié ci-dessous). Liste de personnes : rôles suggérés, facultatifs.
       options: liste ? options : type === "personnes" && options.length ? options : undefined,
       echeance: type === "date" && c.echeance ? true : undefined,
+      apresEcheance: type === "date" && c.echeance && (c.apresEcheance === "suivante" || c.apresEcheance === "clore") ? c.apresEcheance : undefined,
     };
   });
   for (const c of champs) {
@@ -6537,6 +6632,7 @@ function champsAvecIds(champs: DomaineSaisi["champs"], anciens: ChampPropre[]): 
       type: c.type,
       ...(c.options ? { options: c.options } : {}),
       ...(c.echeance ? { echeance: true } : {}),
+      ...(c.echeance && c.apresEcheance ? { apresEcheance: c.apresEcheance } : {}),
     });
     if (connu(c.id)) return propre(c.id!);
     // Même libellé et même type : sinon les anciennes valeurs ne seraient pas lisibles.

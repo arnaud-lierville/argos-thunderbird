@@ -141,7 +141,8 @@ export type Requete =
   | { type: "enregistrerMessageries"; liste: import("./messageries").Messagerie[] }
   | { type: "ouvrirMessagerie"; id: string }
   /** Aujourd'hui : échéance dépassée vue (`vu: false` la fait remonter, pour « Annuler »). */
-  | { type: "echeanceVue"; dossierId: string; champId: string; date: string; vu: boolean }
+  /** Marque (ou démarque) faite l'échéance d'un champ pour cette date ; renvoie le dossier. */
+  | { type: "echeanceFaite"; dossierId: string; champId: string; date: string; faite: boolean }
   /** Déplacements (Dossier.deplacements) : ceux d'un dossier (créés là ou qui le visitent), ou de tous / d'un domaine. */
   | { type: "deplacementsDuDossier"; dossierId: string }
   | { type: "listerDeplacements"; domaineId?: string }
@@ -182,7 +183,7 @@ export type Requete =
   | { type: "etatStockage" }
   | { type: "menageStockage"; action: "cacheAgendas" | "anciennesCopies" | "ecartes" }
   /** Vue « Statistiques ». */
-  | { type: "statistiques" }
+  | { type: "statistiques"; periode?: PeriodeStatistiques; domaineId?: string }
   /** Assistant (Albert) : Options → Assistant ; rapport d'un dossier (aperçu, puis envoi de ce texte-là). */
   | { type: "etatAssistant" }
   | { type: "reglerAssistant"; actif?: boolean; cle?: string; modele?: string; exclus?: string[] }
@@ -548,7 +549,7 @@ export interface VueAujourdhui {
   /** « En attente » sans réponse depuis plus de `delaiJours`. */
   relances: LigneConversation[];
   delaiJours: number;
-  /** Dates « échéance » des dossiers ni clos ni archivés, de `delaiEcheanceJours` avant jusqu'à « Vu » une fois dépassées (30 jours au plus). */
+  /** Dates « échéance » des dossiers ni clos ni archivés, de `delaiEcheanceJours` avant jusqu'à « Faite » (30 jours au plus une fois dépassées). */
   echeances: LigneEcheance[];
   delaiEcheanceJours: number;
   /** Aucune sauvegarde exportée depuis le délai réglé (et il y a des données à perdre). */
@@ -892,17 +893,35 @@ export interface EtatStockage {
 }
 
 /** Vue « Statistiques » (tout est calculé sur cet ordinateur). */
+/** 4 ou 12 dernières semaines (par semaine), ou depuis la rentrée (par mois). */
+export type PeriodeStatistiques = "4s" | "12s" | "annee";
+
 export interface Statistiques {
+  periode: PeriodeStatistiques;
+  /** Domaine choisi ("" : tous). */
+  domaineId: string;
+  /** Pour le choix du domaine. */
+  tousDomaines: Domaine[];
+  /** Premier jour de la période (AAAA-MM-JJ). */
+  debut: string;
+  /** Le journal des classements ne remonte pas avant ce jour. */
+  journalDepuis: string;
+  pas: "semaine" | "mois";
   dossiers: Record<"actif" | "veille" | "clos" | "archive", number>;
   /** Rattachements des dossiers non archivés, par état. */
   conversations: Record<EtatRattachement, number>;
   conversationsSuivies: number;
   taches: { aFaire: number; enRetard: number; faites: number };
+  /** Échéances des champs (dossiers ni clos ni archivés) : à venir dans le délai, dépassées non faites, faites dans la période. */
+  echeances: { aVenir: number; depassees: number; faites: number; delai: number };
   rendezVous: number;
   contacts: number;
   domaines: { domaine: Domaine; dossiers: number; aTraiter: number; enAttente: number; taches: number }[];
   /** 12 dernières semaines, de la plus ancienne à la plus récente (lundi). */
-  semaines: { lundi: string; classees: number; faites: number; tachesFaites: number }[];
+  /** Tranches de la période, de la plus ancienne à la plus récente (lundi, ou le 1er du mois). */
+  tranches: { debut: string; classees: number; faites: number; tachesFaites: number; echeancesFaites: number; deplacements: number; km: number }[];
+  /** Déplacements de la période (null : aucun domaine ne les active). */
+  deplacements: { nombre: number; km: number } | null;
   classement: {
     aLaMain: number;
     parRegle: number;
