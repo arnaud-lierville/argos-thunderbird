@@ -44,6 +44,8 @@
   const c2 = conv("c2", "Ordre du jour du conseil pédagogique", ["Paul Roche <p.roche@ex.fr>"], 1);
   const c3 = conv("c3", "Séance labo : les grandeurs", ["Anne Leblanc <a.leblanc@ex.fr>"], 2);
   const c4 = conv("c4", "Compte rendu à relire", ["Julie Faure <j.faure@ex.fr>"], 9);
+  const c5 = conv("c5", "Dates des évaluations communes", ["Claire Martin <c.martin@ex.fr>"], 12);
+  const c6 = conv("c6", "Projet fractions : bilan de période", ["Paul Roche <p.roche@ex.fr>"], 40);
   const mail = (id, auteur, sujet, n, deMoi = false) => ({ headerMessageId: id, auteur, destinataires: ["moi@ac-orleans-tours.fr"], date: j(-n), sujet, deMoi });
   const R = {
     listerDomainesEtDossiers: { domaines, dossiers },
@@ -72,12 +74,14 @@
     aClasser: { jours: 14, debut: "", debutEffectif: "", seuilDiffusion: 15, apprentissage: { propositions: [], promotions: [] }, groupes: [
       { cle: "k1", sujet: "Inscription au stage « Enseigner l'algorithmique »", mails: [mail("k1", "Formation continue <dafpen@ex.fr>", "Inscription", 0)], dernier: j(0), diffusion: false, ecarte: false, suggestions: [{ dossierId: "g2", raison: "règle « Formations »", force: "sure", source: { cle: "regle:a", nom: "Formations" } }] },
       { cle: "k2", sujet: "Question sur la progression de 4e", mails: [mail("k2", "Claire Martin <c.martin@ex.fr>", "Question", 0), mail("k2b", "Moi <moi@ac-orleans-tours.fr>", "Re: Question", 0, true)], dernier: j(0), diffusion: false, ecarte: false, suggestions: [{ dossierId: "hugo", raison: "Claire Martin y figure (6 mails)", force: "sure", source: { cle: "personne:c", nom: "Claire Martin" } }, { dossierId: "curie", raison: "Claire Martin y figure (2 mails)", force: "probable", source: { cle: "personne:c", nom: "Claire Martin" } }] },
+      { cle: "k4", sujet: "Réunion des coordonnateurs de bassin", mails: [mail("k4", "Anne Leblanc <a.leblanc@ex.fr>", "Réunion", 3)], dernier: j(-3), diffusion: false, ecarte: false, suggestions: [{ dossierId: "labo-v", raison: "Anne Leblanc y figure (5 mails)", force: "sure", source: { cle: "personne:a", nom: "Anne Leblanc" } }] },
+      { cle: "k5", sujet: "Question d'un parent d'élève", mails: [mail("k5", "Inconnu <parent@ex.fr>", "Question", 5)], dernier: j(-5), diffusion: false, ecarte: false, suggestions: [] },
       { cle: "k3", sujet: "Lettre d'information du réseau", mails: [mail("k3", "Réseau <ne-pas-repondre@ex.fr>", "Lettre", 1)], dernier: j(-1), diffusion: true, raisonDiffusion: "Automatique", ecarte: false, suggestions: [] },
     ] },
     resumeDomaine: [{ dossier: dossiers[3], aTraiter: 2, enAttente: 1, total: 6, activite: j(0) }, { dossier: dossiers[4], aTraiter: 0, enAttente: 1, total: 3, activite: j(-3) },
       { dossier: dossiers[5], aTraiter: 1, enAttente: 0, total: 4, activite: j(-1) }, { dossier: dossiers[6], aTraiter: 0, enAttente: 0, total: 2, activite: j(-9) },
       { dossier: dossiers[7], aTraiter: 0, enAttente: 0, total: 1, activite: j(-2) }],
-    conversationsDuDossier: [ligne("r1", "hugo", "a_traiter", c1), ligne("r2", "hugo", "en_attente", c2, 1)],
+    conversationsDuDossier: [ligne("r1", "hugo", "a_traiter", c1), ligne("r2", "hugo", "en_attente", c2, 1), ligne("r5", "hugo", "pour_info", c5, 12), ligne("r6", "hugo", "fait", c6, 40)],
     documentsDuDossier: [{ nom: "Compte-rendu-visite.pdf", taille: 412000, contentType: "application/pdf", genre: "pdf", headerMessageId: "c1", partName: "1.2", messageId: 1, date: j(-1), auteur: "Claire Martin <c.martin@ex.fr>", deMoi: false, sujet: "Visite en classe de 5e", exemplaires: 2, masque: false },
       { nom: "Progression-5e.ods", taille: 38000, contentType: "application/vnd.oasis.opendocument.spreadsheet", genre: "tableur", headerMessageId: "c2", partName: "1.3", messageId: 2, date: j(-4), auteur: "Paul Roche <p.roche@ex.fr>", deMoi: false, sujet: "Ordre du jour", exemplaires: 1, masque: false },
       { nom: "Seance-fractions.odt", taille: 52000, contentType: "application/vnd.oasis.opendocument.text", genre: "texte", headerMessageId: "c2", partName: "1.4", messageId: 2, date: j(-6), auteur: "Moi <moi@ac-orleans-tours.fr>", deMoi: true, sujet: "Ordre du jour", exemplaires: 1, masque: false }],

@@ -70,6 +70,7 @@ import { avecSuggestions } from "./suggestions";
 import { installerCroquis, marquerCroquis, poserCroquis, tracerCoche } from "./croquis";
 import { definirOuvertureLiens, editeurMarkdown, texteSansMarques } from "./editeur-markdown";
 import { afficherOptions, enregistrerOptionsEnAttente, optionsAffichees, rafraichirMisesAJour } from "./vue-options";
+import { barreFiltres, correspondTexte, dansPeriode, filtresActifs, filtresDe, rendreFocusFiltre, trier, type FiltresListe } from "./filtres-listes";
 import {
   APPARENCES,
   ETATS_RATTACHEMENT,
@@ -350,6 +351,46 @@ function listeConversations(
   const ul = el("ul", "convs");
   ul.append(...lignes.map((l) => ligneConversation(l, opts)));
   return ul;
+}
+
+/** Conversations retenues par les filtres d'une liste (objet et correspondants, période, états, compte), triées. */
+function filtrerConversations(lignes: LigneConversation[], f: FiltresListe): LigneConversation[] {
+  const gardees = lignes.filter((l) => {
+    const c = l.conversation;
+    if (!dansPeriode(f, c.dernierMail)) return false;
+    if (f.etats.length && !f.etats.includes(l.etat)) return false;
+    // Comptes pas encore relevés : la conversation reste (comme le filtre d'Aujourd'hui).
+    if (f.compte && c.comptes?.length && !c.comptes.includes(f.compte)) return false;
+    if (!f.texte.trim()) return true;
+    const adresses = (c.contacts ?? []).map((x) => x.email);
+    return correspondTexte(f, [c.sujet, ...c.participants, ...adresses, ...adresses.map(nomPersonne)].join(" "));
+  });
+  return trier(gardees, f, (l) => l.conversation.dernierMail);
+}
+
+/** Au-dessous de ce nombre de conversations, pas de barre de filtres (elle encombrerait). */
+const SEUIL_FILTRES = 4;
+
+/**
+ * Liste de conversations avec sa barre de filtres (« à attribuer » de la page du domaine, conversations
+ * de la fiche). Un changement de filtre ne redessine que cette liste ; les filtres restent le temps de la session.
+ */
+function listeFiltrable(cle: string, lignes: LigneConversation[], opts: { dossier: boolean; vide: string }): HTMLElement {
+  const zone = el("div", "liste-filtrable");
+  const f = filtresDe(cle);
+  const dessiner = () => {
+    const avant = document.activeElement;
+    const affichees = filtrerConversations(lignes, f);
+    const avecBarre = lignes.length >= SEUIL_FILTRES || filtresActifs(f);
+    const barre = avecBarre
+      ? [barreFiltres(f, { cle, total: lignes.length, affiches: affichees.length, etats: ETATS_RATTACHEMENT, comptes, changer: dessiner })]
+      : [];
+    const liste = lignes.length && !affichees.length ? el("p", "vide", "Aucune conversation avec ces filtres.") : listeConversations(affichees, opts);
+    zone.replaceChildren(...barre, liste);
+    rendreFocusFiltre(cle, avant);
+  };
+  dessiner();
+  return zone;
 }
 
 /** « RE: TR: Objet » → « objet », pour ne répéter l'objet d'un mail que s'il change vraiment. */
@@ -1847,7 +1888,7 @@ function blocRepliable(cle: string, titre: string, remplir: () => HTMLElement, c
  */
 function blocAAttribuer(aAttribuer: LigneConversation[], ouvertDOffice = false): HTMLElement {
   return blocRepliable("argos.aAttribuerOuvert", `À attribuer à un dossier (${aAttribuer.length})`, () =>
-    listeConversations(aAttribuer, { dossier: false, vide: "Aucune conversation en attente d'attribution." }),
+    listeFiltrable(`attribuer:${aAttribuer[0]?.domaineId ?? ""}`, aAttribuer, { dossier: false, vide: "Aucune conversation en attente d'attribution." }),
   "section-a-attribuer", ouvertDOffice);
 }
 
@@ -2817,7 +2858,7 @@ function remplirConversationsFiche(): void {
   if (!f) return;
   f.titre.textContent = `Conversations (${f.convs.length})`;
   f.corps.replaceChildren(
-    listeConversations(f.convs, {
+    listeFiltrable(`fiche:${f.dossierId}`, f.convs, {
       dossier: false,
       vide: "Aucune conversation rattachée. Ouvrez un mail et cliquez sur « Rattacher à un dossier ».",
     }),
@@ -5300,17 +5341,36 @@ const CLE_SECTIONS_ACLASSER = "argos.aClasserSections";
 /** En liste : sections repliées par défaut. */
 const REPLIEES_ACLASSER = new Set(["diffusions", "ecartes"]);
 
+/** Fil retenu par les filtres d'« À classer » (période, sens du dernier mail, non lus, objet et correspondants). */
+function filRetenu(g: GroupeAClasser, f: FiltresListe): boolean {
+  if (!dansPeriode(f, g.dernier)) return false;
+  const dernier = g.mails[g.mails.length - 1];
+  if (f.sens === "moi" && !dernier?.deMoi) return false;
+  if (f.sens === "recus" && dernier?.deMoi) return false;
+  if (f.nonLus && !g.mails.some((m) => m.nonLu)) return false;
+  return correspondTexte(f, [g.sujet, ...g.mails.flatMap((m) => [m.auteur, ...m.destinataires])].join(" "));
+}
+
 function afficherAClasser(): void {
   const vue = vueAClasser;
   if (!vue) return;
+  const avant = document.activeElement;
   const redessiner = () => afficherAClasser();
-  const fils = aTrier().filter(filDuCompte);
+  // Filtres de la vue : les sections, leurs chiffres et les actions groupées ne portent que sur ce qui reste.
+  const fa = filtresDe("aClasser");
+  const filtrer = (l: GroupeAClasser[]) => trier(l.filter((g) => filRetenu(g, fa)), fa, (g) => g.dernier);
+  const tousFils = aTrier().filter(filDuCompte);
+  const toutesDiffusions = vue.groupes.filter((g) => !g.ecarte && g.diffusion && filDuCompte(g));
+  const tousEcartes = vue.groupes.filter((g) => g.ecarte && filDuCompte(g));
+  const fils = filtrer(tousFils);
   // Détachés d'abord (même avec une suggestion sûre), puis sûrs, puis le reste.
   const detaches = fils.filter((g) => g.detache);
   const prets = fils.filter((g) => !g.detache && suggestionSure(g));
   const aDecider = fils.filter((g) => !g.detache && !suggestionSure(g));
-  const diffusions = vue.groupes.filter((g) => !g.ecarte && g.diffusion && filDuCompte(g));
-  const ecartes = vue.groupes.filter((g) => g.ecarte && filDuCompte(g));
+  const diffusions = filtrer(toutesDiffusions);
+  const ecartes = filtrer(tousEcartes);
+  const total = tousFils.length + toutesDiffusions.length + tousEcartes.length;
+  const affiches = fils.length + diffusions.length + ecartes.length;
   // Cases cochées de fils qui ne sont plus là : oubliées.
   for (const c of [...cochesAClasser]) if (!fils.some((g) => g.cle === c) && !diffusions.some((g) => g.cle === c)) cochesAClasser.delete(c);
   barresAClasser = [];
@@ -5339,6 +5399,7 @@ function afficherAClasser(): void {
     ligneDebutAClasser(vue),
     ...[encartDossiersTb(vue)].filter((x): x is HTMLElement => !!x),
     ...barreComptes(redessiner),
+    ...(total >= SEUIL_FILTRES || filtresActifs(fa) ? [barreFiltres(fa, { cle: "aClasser", total, affiches, aClasser: true, changer: redessiner })] : []),
   ];
   const avis = el("p", "message", avisAClasser);
   avis.setAttribute("role", "status");
@@ -5365,7 +5426,9 @@ function afficherAClasser(): void {
   }
   regleProposee = null;
   elements.push(avis, ...encartApprentissage(vue));
-  if (!fils.length) elements.push(el("p", "vide", "Rien à classer : tous les mails récents sont dans un dossier ou écartés."));
+  if (!fils.length) {
+    elements.push(el("p", "vide", tousFils.length ? "Aucun fil à classer avec ces filtres." : "Rien à classer : tous les mails récents sont dans un dossier ou écartés."));
+  }
 
   /** Corps d'une section : barre, liste (ou message si vide), aide éventuelle. */
   const corps = (cle: string, l: GroupeAClasser[], vide: string, opts: { avant?: HTMLElement[]; barre?: boolean; tete?: HTMLElement | null } = {}) => {
@@ -5388,9 +5451,12 @@ function afficherAClasser(): void {
     const coches = prets.filter((g) => cochesAClasser.has(g.cle));
     const cible = coches.length ? coches : prets;
     const k = new Set(cible.map((g) => suggestionSure(g)!.dossierId)).size;
+    // Avec un filtre, « Tout » ne vise que les fils affichés, et le bouton le dit.
     tout.textContent = coches.length
       ? `Classer les ${pluriel(coches.length, "fil")} cochés (${pluriel(k, "dossier")})`
-      : `Tout classer (${pluriel(cible.length, "fil")}, ${pluriel(k, "dossier")})`;
+      : filtresActifs(fa)
+        ? `${cible.length > 1 ? `Classer les ${cible.length} fils affichés` : "Classer le fil affiché"} (${pluriel(k, "dossier")})`
+        : `Tout classer (${pluriel(cible.length, "fil")}, ${pluriel(k, "dossier")})`;
     tout.title = "Chaque fil dans son dossier proposé, avec l'état habituel (En attente si vous avez écrit le dernier mail). Un seul « Annuler » pour tout.";
   };
   majTout();
@@ -5477,6 +5543,7 @@ function afficherAClasser(): void {
   bas.append(rafraichir);
   elements.push(bas);
   contenu.replaceChildren(...elements);
+  rendreFocusFiltre("aClasser", avant);
 
   if (focusAClasser) {
     const { section, index } = focusAClasser;

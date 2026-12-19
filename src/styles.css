@@ -184,6 +184,16 @@ dialog:modal h2 { cursor: move; touch-action: none; }
 .cl-liste .noeud { width: 100%; }
 .cl-liste .vide { padding: 10px; }
 /* Fenêtre « Classer… » : filtres (domaine, clos), groupes (Suggérés, Récents, Tous), force d'une suggestion. */
+/* Barre de filtres des listes de classement (à attribuer, conversations d'un dossier, À classer). */
+.barre-filtres { display: flex; flex-direction: column; gap: 6px; margin: 8px 0 10px; }
+.filtres-haut { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; }
+.filtres-texte { flex: 1 1 260px; max-width: 420px; }
+.filtres-tri { flex: none; }
+.filtres-compte { color: var(--gris); font-size: 12px; font-weight: 600; }
+.filtres-bas { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 14px; }
+.filtres-puces { display: flex; flex-wrap: wrap; gap: 4px; }
+.filtres-puces .filtre.actif[style] { border-color: var(--compte); color: var(--compte); background: var(--surface); }
+.filtres-plus { font-size: 12px; }
 .cl-filtres { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px 12px; }
 .cl-puces { display: flex; flex-wrap: wrap; gap: 4px; }
 .cl-puces .filtre { display: inline-flex; align-items: center; gap: 5px; }
