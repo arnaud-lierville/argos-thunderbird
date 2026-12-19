@@ -9,7 +9,7 @@ Rubriques : **Ajouté**, **Modifié**, **Corrigé**, **Retiré**, **Données** (
 ## [Non publié]
 
 ### Modifié
-- **Options sur toute la largeur** : les cartes se rangent sur autant de colonnes que la largeur de la fenêtre le permet (une seule sur un écran étroit).
+- **Options sur toute la largeur** : les cartes se rangent en colonnes, chacune sous la précédente, sans trou entre elles ; autant de colonnes que la largeur le permet (trois au plus, jamais plus que de cartes : une carte seule prend toute la largeur ; une seule colonne sur un écran étroit).
 - **« Un problème, une idée ? » a son onglet** dans Options. L'onglet « Apparence et aide » devient « Apparence et version » (Apparence, Premiers pas, Version et mises à jour).
 
 ## [1.6.0-rc.10] — 2026-12-19 (manifest 1.5.99.10)

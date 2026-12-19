@@ -291,10 +291,11 @@ body.vue-seule .arbre { display: none; }
   .onglet-options .libelle-onglet { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
 }
 .groupe-options { margin-bottom: 28px; }
-/* Toute la largeur de la vue : autant de colonnes (d'au moins 520 px) que la largeur le permet, sans
-   colonne vide (une carte seule prend toute la largeur) ; une seule colonne sur un écran étroit. */
-.page-options .cartes { grid-template-columns: repeat(auto-fit, minmax(min(520px, 100%), 1fr)); }
-.page-options .carte-options.large { grid-column: auto; }
+/* Toute la largeur de la vue, sans trou entre les cartes : colonnes de texte (d'au moins 520 px), chaque
+   carte sous la précédente. Pas plus de colonnes que de cartes affichées (--colonnes, posé par
+   vue-options.ts selon le mode) : une carte seule prend toute la largeur. Écran étroit : une colonne. */
+.page-options .cartes { display: block; columns: 520px var(--colonnes, 3); column-gap: 16px; }
+.page-options .carte-options { break-inside: avoid; margin-bottom: 16px; }
 .cartes { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; align-items: start; }
 .carte-options { background: var(--surface); border: 1px solid var(--ligne); border-radius: var(--rayon-grand); padding: 16px; scroll-margin-top: 64px; }
 .carte-options.large { grid-column: 1 / -1; }

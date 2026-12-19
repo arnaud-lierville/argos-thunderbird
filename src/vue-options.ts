@@ -110,6 +110,11 @@ function installerOngletsEtMode(entete: HTMLElement, page: HTMLElement, carte?: 
     entete.dataset.mode = page.dataset.mode = m;
     for (const b of boutonsMode) b.setAttribute("aria-pressed", String(b.dataset.mode === m));
     noteTemporaire.hidden = !temporaire;
+    // Pas plus de colonnes que de cartes affichées dans l'onglet (3 au plus) : pas de colonne vide.
+    for (const cartes of page.querySelectorAll<HTMLElement>(".cartes")) {
+      const n = [...cartes.querySelectorAll<HTMLElement>(":scope > .carte-options")].filter(visible).length;
+      cartes.style.setProperty("--colonnes", String(Math.max(1, Math.min(3, n))));
+    }
     ouvrir(ouvert); // l'onglet ouvert peut avoir disparu en mode simple
   };
 
