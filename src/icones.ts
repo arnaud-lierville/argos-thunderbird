@@ -10,6 +10,26 @@ const SVG = "http://www.w3.org/2000/svg";
 
 /** Chaque icône : une liste d'éléments [balise, attributs], dans une grille 24 × 24. */
 const TRACES = {
+  // Onglets d'Options (Lucide : circle-user-round, folder-input, bell, database).
+  profil: [
+    ["path", { d: "M17.925 20.056a6 6 0 0 0-11.851.001" }],
+    ["circle", { cx: "12", cy: "11", r: "4" }],
+    ["circle", { cx: "12", cy: "12", r: "10" }],
+  ],
+  dossierEntrant: [
+    ["path", { d: "M2 13h8" }],
+    ["path", { d: "M2 9V5a2 2 0 0 1 2-2h3.9a2 2 0 0 1 1.69.9l.81 1.2a2 2 0 0 0 1.67.9H20a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2v-1" }],
+    ["path", { d: "m7 16 3-3-3-3" }],
+  ],
+  cloche: [
+    ["path", { d: "M10.268 21a2 2 0 0 0 3.464 0" }],
+    ["path", { d: "M3.262 15.326A1 1 0 0 0 4 17h16a1 1 0 0 0 .74-1.673C19.41 13.956 18 12.499 18 8A6 6 0 0 0 6 8c0 4.499-1.411 5.956-2.738 7.326" }],
+  ],
+  base: [
+    ["ellipse", { cx: "12", cy: "5", rx: "9", ry: "3" }],
+    ["path", { d: "M3 5v14a9 3 0 0 0 18 0V5" }],
+    ["path", { d: "M3 12a9 3 0 0 0 18 0" }],
+  ],
   plus: [["path", { d: "M5 12h14M12 5v14" }]],
   info: [
     ["circle", { cx: "12", cy: "12", r: "10" }],

@@ -1,4 +1,4 @@
-// Messageries web (Zulip…) côté pages : carte « Messageries web » d'Options (groupe Démarrage),
+// Messageries web (Zulip…) côté pages : carte « Messageries web » d'Options (onglet Profil et comptes),
 // icônes de l'arbre. L'ouverture passe par l'arrière-plan (onglet de Thunderbird ou espace).
 
 import { envoyer } from "./messages";
