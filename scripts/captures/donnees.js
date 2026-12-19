@@ -95,7 +95,9 @@
     statistiques: { dossiers: { actif: 12, veille: 3, clos: 5, archive: 2 }, conversations: { a_traiter: 7, en_attente: 4, pour_info: 9, fait: 31 }, conversationsSuivies: 48,
       taches: { aFaire: 6, enRetard: 2, faites: 14 }, echeances: { aVenir: 3, depassees: 1, faites: 9, delai: 7 }, rendezVous: 5, contacts: 212,
       domaines: domaines.map((d, i) => ({ domaine: d, dossiers: 6 - i, aTraiter: 3 - i, enAttente: i + 1, taches: 2 * i })),
-      semaines: Array.from({ length: 12 }, (_, i) => ({ lundi: jour(-7 * (11 - i) - ((new Date().getDay() + 6) % 7)), classees: [3,5,2,8,6,4,9,7,5,10,6,4][i], faites: [1,2,0,3,4,2,5,3,2,6,4,1][i], tachesFaites: [0,1,1,2,0,3,2,1,4,2,3,2][i], echeancesFaites: [1,0,0,1,2,0,1,0,1,2,0,1][i] })),
+      periode: "12s", domaineId: "", tousDomaines: domaines, pas: "semaine", journalDepuis: jour(-90), deplacements: { nombre: 14, km: 862 },
+      debut: jour(-7 * 11 - ((new Date().getDay() + 6) % 7)),
+      tranches: Array.from({ length: 12 }, (_, i) => ({ debut: jour(-7 * (11 - i) - ((new Date().getDay() + 6) % 7)), classees: [3,5,2,8,6,4,9,7,5,10,6,4][i], faites: [1,2,0,3,4,2,5,3,2,6,4,1][i], tachesFaites: [0,1,1,2,0,3,2,1,4,2,3,2][i], echeancesFaites: [1,0,0,1,2,0,1,0,1,2,0,1][i], deplacements: [1,2,0,1,2,1,0,2,1,2,1,1][i], km: [48,130,0,62,118,55,0,141,73,120,60,55][i] })),
       classement: { aLaMain: 41, parRegle: 12, corrections: 2, suggestions: [{ sorte: "personne", proposees: 30, acceptees: 21, refusees: 3 }, { sorte: "uai", proposees: 12, acceptees: 11, refusees: 0 }], regles: { total: 5, actives: 4, automatiques: 2, enPause: 1 } },
       delais: { reponseMoyenne: 3.4, reponseMediane: 2.1, echantillon: 18, attentes: [{ conversationId: "c4", sujet: "Compte rendu à relire", dossierId: "curie", dossier: "Collège Marie Curie", domaine: domaines[0], depuis: j(-9) }] } },
     etatStockage: { stores: [["domaines","Domaines",3,2100],["dossiers","Dossiers (notes, tâches, rendez-vous)",42,48000],["conversations","Conversations",380,610000],["rattachements","Rattachements",402,96000],["contacts","Annuaire (personnes)",212,88000],["etablissements","Établissements (liste téléchargée)",678,410000],["reglages","Réglages et journaux",31,240000],["instantanes","Copies automatiques",5,6200000]].map(([nom,libelle,nombre,taille]) => ({ nom, libelle, nombre, taille })),
@@ -135,6 +137,19 @@
           else if (r.faite) d.echeancesFaites = { ...(d.echeancesFaites ?? {}), [r.champId]: { date: r.date, faiteLe: new Date().toLocaleDateString("sv-SE") } };
           Object.assign(dossiers.find((x) => x.id === r.dossierId), d);
           return d;
+        }
+        // Statistiques : la période et le domaine choisis sont rendus tels quels (les chiffres restent ceux de 12 semaines).
+        if (r.type === "statistiques") {
+          const st = structuredClone(R.statistiques);
+          st.domaineId = r.domaineId ?? "";
+          if (r.periode === "4s") Object.assign(st, { periode: "4s", tranches: st.tranches.slice(-4), debut: st.tranches[8].debut });
+          if (r.periode === "annee") {
+            const a = new Date().getMonth() >= 8 ? new Date().getFullYear() : new Date().getFullYear() - 1;
+            const mois = [];
+            for (let d = new Date(a, 8, 1, 12); d <= new Date(); d.setMonth(d.getMonth() + 1)) mois.push(d.toLocaleDateString("sv-SE"));
+            Object.assign(st, { periode: "annee", pas: "mois", debut: mois[0], tranches: mois.map((debut, i) => ({ debut, classees: 20 + 7 * i, faites: 9 + 3 * i, tachesFaites: 4 + i, echeancesFaites: 2 + (i % 3), deplacements: 3 + (i % 4), km: 180 + 40 * i })) });
+          }
+          return st;
         }
         if (!(r.type in R)) console.info(`[données fictives] requête sans réponse : ${r.type}`);
         return structuredClone(R[r.type] ?? null);

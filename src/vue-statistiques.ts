@@ -3,7 +3,8 @@
 // (l'accent du thème), un graphique par mesure, infobulle par barre, chiffres en tableau.
 
 import { messageErreur } from "./retours";
-import { envoyer, type EtatStockage, type Statistiques } from "./messages";
+import { envoyer, type EtatStockage, type PeriodeStatistiques, type Statistiques } from "./messages";
+import type { Domaine } from "./types";
 import { marqueDomaine } from "./icones-domaines";
 import { SORTES_SUGGESTION } from "./apprentissage";
 
@@ -142,20 +143,37 @@ function tuile(valeur: string, libelle: string, detail = ""): HTMLElement {
   return t;
 }
 
-const semaineDu = (lundi: string) => new Date(`${lundi}T12:00`).toLocaleDateString("fr-FR", { day: "numeric", month: "short" });
+const jourMois = (jour: string) => new Date(`${jour}T12:00`).toLocaleDateString("fr-FR", { day: "numeric", month: "short" }).replace(/^1 /, "1er ");
+const moisAn = (jour: string) => new Date(`${jour}T12:00`).toLocaleDateString("fr-FR", { month: "long", year: "numeric" });
+const moisCourt = (jour: string) => new Date(`${jour}T12:00`).toLocaleDateString("fr-FR", { month: "short" });
 
-/** Barres d'une mesure sur 12 semaines (une teinte, infobulle par barre). */
-function barres(titre: string, valeurs: { lundi: string; n: number }[]): HTMLElement {
+type Tranche = Statistiques["tranches"][number];
+
+/** Libellés d'une tranche : infobulle, axe, tableau. */
+function libelles(s: Statistiques) {
+  const semaine = s.pas === "semaine";
+  return {
+    bulle: (t: Tranche) => (semaine ? `Semaine du ${jourMois(t.debut)}` : moisAn(t.debut).replace(/^./, (c) => c.toUpperCase())),
+    axe: (t: Tranche, i: number, n: number) => (semaine ? (n <= 4 || i % 4 === 0 || i === n - 1 ? jourMois(t.debut) : "") : moisCourt(t.debut)),
+    colonne: semaine ? "Semaine du" : "Mois",
+    ligne: (t: Tranche) => (semaine ? jourMois(t.debut) : moisAn(t.debut)),
+    periode: s.periode === "annee" ? `depuis le ${jourMois(s.debut)}` : `en ${s.tranches.length} semaines`,
+  };
+}
+
+/** Barres d'une mesure sur la période (une teinte, infobulle par barre). */
+function barres(s: Statistiques, titre: string, valeur: (t: Tranche) => number, unite = ""): HTMLElement {
+  const l = libelles(s);
+  const valeurs = s.tranches.map((t) => ({ t, n: valeur(t) }));
   const bloc = el("figure", "graphe-semaines");
   const max = Math.max(...valeurs.map((v) => v.n), 1);
   const total = valeurs.reduce((a, v) => a + v.n, 0);
   const legende = el("figcaption");
-  legende.append(el("strong", "", titre), el("span", "aide", ` · ${nombre(total)} en 12 semaines`));
+  legende.append(el("strong", "", titre), el("span", "aide", ` · ${nombre(total)}${unite} ${l.periode}`));
   const zone = el("div", "graphe-zone");
   zone.setAttribute("role", "img");
-  zone.setAttribute("aria-label", `${titre} : ${valeurs.map((v) => `semaine du ${semaineDu(v.lundi)}, ${v.n}`).join(" ; ")}`);
-  const echelle = el("span", "graphe-max", nombre(max));
-  zone.append(echelle);
+  zone.setAttribute("aria-label", `${titre} : ${valeurs.map((v) => `${l.bulle(v.t)}, ${v.n}${unite}`).join(" ; ")}`);
+  zone.append(el("span", "graphe-max", nombre(max)));
   const bulle = el("div", "graphe-bulle");
   bulle.hidden = true;
   for (const v of valeurs) {
@@ -164,48 +182,94 @@ function barres(titre: string, valeurs: { lundi: string; n: number }[]): HTMLEle
     barre.style.setProperty("--h", String(v.n / max));
     colonne.append(barre);
     // Zone de survol : toute la colonne, plus large que la barre.
-    const montrer = () => {
-      bulle.textContent = `Semaine du ${semaineDu(v.lundi)} : ${nombre(v.n)}`;
+    colonne.addEventListener("mouseenter", () => {
+      bulle.textContent = `${l.bulle(v.t)} : ${nombre(v.n)}${unite}`;
       bulle.hidden = false;
       bulle.style.left = `${colonne.offsetLeft + colonne.offsetWidth / 2}px`;
       colonne.classList.add("survol");
-    };
-    const cacher = () => {
+    });
+    colonne.addEventListener("mouseleave", () => {
       bulle.hidden = true;
       colonne.classList.remove("survol");
-    };
-    colonne.addEventListener("mouseenter", montrer);
-    colonne.addEventListener("mouseleave", cacher);
+    });
     zone.append(colonne);
   }
   zone.append(bulle);
   const axe = el("div", "graphe-axe");
-  for (const [i, v] of valeurs.entries()) axe.append(el("span", "", i % 4 === 0 || i === valeurs.length - 1 ? semaineDu(v.lundi) : ""));
+  for (const [i, v] of valeurs.entries()) axe.append(el("span", "", l.axe(v.t, i, valeurs.length)));
   bloc.append(legende, zone, axe);
   return bloc;
 }
 
 const CLE_DOMAINES_OUVERT = "argos.statsDomainesOuvert";
+const CLE_PERIODE = "argos.statsPeriode";
+const CLE_DOMAINE = "argos.statsDomaine";
 
 export async function afficherStatistiques(
   zone: HTMLElement,
   actions: { ouvrirDossier: (id: string) => void; estAJour: () => boolean },
 ): Promise<void> {
-  zone.replaceChildren(el("h1", "", "Statistiques"), el("p", "vide", "Calcul…"));
-  const s = await envoyer<Statistiques>({ type: "statistiques" });
+  const periodeRetenue = localStorage.getItem(CLE_PERIODE);
+  const periode: PeriodeStatistiques = periodeRetenue === "4s" || periodeRetenue === "annee" ? periodeRetenue : "12s";
+  // Premier affichage : « Calcul… » ; changement de période ou de domaine : l'ancien contenu reste jusque-là.
+  if (!zone.querySelector(".choix-stats")) zone.replaceChildren(el("h1", "", "Statistiques"), el("p", "vide", "Calcul…"));
+  const s = await envoyer<Statistiques>({ type: "statistiques", periode, domaineId: localStorage.getItem(CLE_DOMAINE) ?? "" });
   if (!actions.estAJour()) return;
+  const redessiner = () => void afficherStatistiques(zone, actions);
+  const l = libelles(s);
+  const enPeriode = s.periode === "annee" ? "depuis la rentrée" : `en ${s.tranches.length} semaines`;
+
+  // Période et domaine : retenus ; toute la vue les suit.
+  const choix = el("div", "choix-stats");
+  const segments = el("div", "segments");
+  segments.setAttribute("role", "group");
+  segments.setAttribute("aria-label", "Période");
+  for (const [id, libelle] of [["4s", "4 semaines"], ["12s", "12 semaines"], ["annee", "Depuis la rentrée"]] as const) {
+    const b = el("button", id === s.periode ? "segment actif" : "segment", libelle);
+    b.type = "button";
+    b.setAttribute("aria-pressed", String(id === s.periode));
+    b.addEventListener("click", () => {
+      localStorage.setItem(CLE_PERIODE, id);
+      redessiner();
+    });
+    segments.append(b);
+  }
+  choix.append(segments);
+  if (s.tousDomaines.length > 1) {
+    const puces = el("div", "cl-puces puces-domaines");
+    puces.setAttribute("role", "group");
+    puces.setAttribute("aria-label", "Domaine");
+    const puce = (id: string, libelle: string, dom?: Domaine) => {
+      const b = el("button", s.domaineId === id ? "filtre actif" : "filtre");
+      b.type = "button";
+      b.setAttribute("aria-pressed", String(s.domaineId === id));
+      if (dom) b.append(marqueDomaine(dom));
+      b.append(el("span", "", libelle));
+      // Second clic sur le domaine choisi : tous les domaines.
+      b.addEventListener("click", () => {
+        localStorage.setItem(CLE_DOMAINE, id === s.domaineId ? "" : id);
+        redessiner();
+      });
+      puces.append(b);
+    };
+    puce("", "Tous les domaines");
+    for (const d of s.tousDomaines) puce(d.id, d.nom, d);
+    choix.append(puces);
+  }
 
   const ensemble = el("div", "tuiles-stats");
   ensemble.append(
     tuile(nombre(s.dossiers.actif + s.dossiers.veille), "dossiers ouverts", `${s.dossiers.actif} actifs · ${s.dossiers.veille} en veille · ${s.dossiers.clos} clos · ${s.dossiers.archive} archivés`),
     tuile(nombre(s.conversationsSuivies), "conversations suivies", `${s.conversations.a_traiter} à traiter · ${s.conversations.en_attente} en attente · ${s.conversations.pour_info} pour info · ${s.conversations.fait} faites`),
-    tuile(nombre(s.taches.aFaire), "tâches à faire", `${s.taches.enRetard} en retard · ${s.taches.faites} faites`),
-    tuile(nombre(s.echeances.faites), "échéances faites en 90 jours", `${s.echeances.aVenir} à venir dans les ${s.echeances.delai} jours · ${s.echeances.depassees} dépassée${s.echeances.depassees > 1 ? "s" : ""}`),
+    tuile(nombre(s.taches.aFaire), "tâches à faire", `${s.taches.enRetard} en retard · ${s.taches.faites} faites ${enPeriode}`),
+    tuile(nombre(s.echeances.faites), `échéances faites ${enPeriode}`, `${s.echeances.aVenir} à venir dans les ${s.echeances.delai} jours · ${s.echeances.depassees} dépassée${s.echeances.depassees > 1 ? "s" : ""}`),
+    ...(s.deplacements ? [tuile(`${nombre(s.deplacements.km)} km`, `parcourus ${enPeriode}`, `${s.deplacements.nombre} déplacement${s.deplacements.nombre > 1 ? "s" : ""}`)] : []),
     tuile(nombre(s.rendezVous), "rendez-vous rattachés"),
-    tuile(nombre(s.contacts), "personnes dans l'annuaire"),
+    // L'annuaire est commun à tous les domaines.
+    ...(s.domaineId ? [] : [tuile(nombre(s.contacts), "personnes dans l'annuaire")]),
   );
 
-  // Par domaine.
+  // Par domaine : repliée par défaut ; l'état choisi est retenu. Inutile pour un seul domaine.
   const table = el("table", "table-stats");
   const th = el("tr");
   for (const [t, c] of [["Domaine", ""], ["Dossiers", "nombre"], ["À traiter", "nombre"], ["En attente", "nombre"], ["Tâches", "nombre"]] as const) th.append(el("th", c, t));
@@ -220,7 +284,6 @@ export async function afficherStatistiques(
     tbody.append(tr);
   }
   table.append(thead, tbody);
-  // Repliée par défaut ; l'état choisi est retenu.
   const parDomaine = el("details", "repli stats-domaines");
   parDomaine.open = localStorage.getItem(CLE_DOMAINES_OUVERT) === "1";
   parDomaine.addEventListener("toggle", () => localStorage.setItem(CLE_DOMAINES_OUVERT, parDomaine.open ? "1" : "0"));
@@ -231,20 +294,23 @@ export async function afficherStatistiques(
   // Activité : un graphique par mesure (même échelle de temps), chiffres en tableau.
   const graphes = el("div", "graphes-semaines");
   graphes.append(
-    barres("Conversations classées", s.semaines.map((w) => ({ lundi: w.lundi, n: w.classees }))),
-    barres("Conversations passées à Fait", s.semaines.map((w) => ({ lundi: w.lundi, n: w.faites }))),
-    barres("Tâches faites", s.semaines.map((w) => ({ lundi: w.lundi, n: w.tachesFaites }))),
-    barres("Échéances faites", s.semaines.map((w) => ({ lundi: w.lundi, n: w.echeancesFaites }))),
+    barres(s, "Conversations classées", (t) => t.classees),
+    barres(s, "Conversations passées à Fait", (t) => t.faites),
+    barres(s, "Tâches faites", (t) => t.tachesFaites),
+    barres(s, "Échéances faites", (t) => t.echeancesFaites),
+    ...(s.deplacements ? [barres(s, "Kilomètres parcourus", (t) => t.km, " km")] : []),
   );
   const chiffres = el("details", "aide-options");
   chiffres.append(el("summary", "", "Voir les chiffres"));
   const tc = el("table", "table-stats");
   const tch = el("tr");
-  for (const t of ["Semaine du", "Classées", "Passées à Fait", "Tâches faites", "Échéances faites"]) tch.append(el("th", t === "Semaine du" ? "" : "nombre", t));
+  const colonnes = [l.colonne, "Classées", "Passées à Fait", "Tâches faites", "Échéances faites", ...(s.deplacements ? ["Déplacements", "Km"] : [])];
+  for (const t of colonnes) tch.append(el("th", t === l.colonne ? "" : "nombre", t));
   const tcb = el("tbody");
-  for (const w of [...s.semaines].reverse()) {
+  for (const t of [...s.tranches].reverse()) {
     const tr = el("tr");
-    tr.append(el("th", "", semaineDu(w.lundi)), el("td", "nombre", String(w.classees)), el("td", "nombre", String(w.faites)), el("td", "nombre", String(w.tachesFaites)), el("td", "nombre", String(w.echeancesFaites)));
+    tr.append(el("th", "", l.ligne(t)));
+    for (const n of [t.classees, t.faites, t.tachesFaites, t.echeancesFaites, ...(s.deplacements ? [t.deplacements, t.km] : [])]) tr.append(el("td", "nombre", nombre(n)));
     tcb.append(tr);
   }
   const tchead = el("thead");
@@ -254,7 +320,11 @@ export async function afficherStatistiques(
   const noteActivite = el(
     "p",
     "aide",
-    "Classées : d'après le journal des classements (90 jours). Passées à Fait : seulement les conversations encore à Fait, à la date de leur passage (un retour à un autre état efface la trace). Échéances faites : au jour où « Faite » a été cliqué (la dernière de chaque champ).",
+    "Classées : d'après le journal des classements" +
+      (s.debut < s.journalDepuis ? `, qui ne remonte qu'au ${jourMois(s.journalDepuis)} (90 jours)` : " (90 jours)") +
+      ". Passées à Fait : seulement les conversations encore à Fait, à la date de leur passage (un retour à un autre état efface la trace). " +
+      "Échéances faites : au jour où « Faite » a été cliqué (la dernière de chaque champ)." +
+      (s.deplacements ? " Kilomètres : à la date du déplacement, dossiers archivés compris." : ""),
   );
 
   // Classement automatique.
@@ -264,7 +334,7 @@ export async function afficherStatistiques(
   const proposees = c.suggestions.reduce((a, x) => a + x.proposees, 0);
   const tuilesClassement = el("div", "tuiles-stats");
   tuilesClassement.append(
-    tuile(nombre(classes), "classements en 90 jours", `${c.aLaMain} à la main · ${c.parRegle} par une règle`),
+    tuile(nombre(classes), `classements ${enPeriode}`, `${c.aLaMain} à la main · ${c.parRegle} par une règle`),
     tuile(proposees ? `${Math.round((suivies / proposees) * 100)} %` : "—", "suggestions suivies", `${suivies} sur ${proposees} proposées`),
     tuile(nombre(c.corrections), "corrections", "rattachement retiré ou déplacé dans les 7 jours"),
     tuile(nombre(c.regles.actives), "règles actives", `${c.regles.automatiques} automatiques · ${c.regles.enPause} en pause · ${c.regles.total} en tout`),
@@ -280,7 +350,7 @@ export async function afficherStatistiques(
   const jours = (n: number | null) => (n === null ? "—" : `${n.toFixed(1).replace(".", ",")} j`);
   const tuilesDelais = el("div", "tuiles-stats");
   tuilesDelais.append(
-    tuile(jours(d.reponseMediane), "délai de réponse médian", d.echantillon ? `moyenne ${jours(d.reponseMoyenne)} · ${d.echantillon} réponses reçues` : "pas encore de réponse mesurée"),
+    tuile(jours(d.reponseMediane), "délai de réponse médian", d.echantillon ? `moyenne ${jours(d.reponseMoyenne)} · ${d.echantillon} réponses reçues ${enPeriode}` : `pas de réponse mesurée ${enPeriode}`),
   );
   const attentes = el("ul", "stats-attentes");
   for (const a of d.attentes) {
@@ -294,12 +364,14 @@ export async function afficherStatistiques(
     attentes.append(li);
   }
 
+  const titreActivite = s.periode === "annee" ? "Activité — depuis la rentrée, par mois" : `Activité — ${s.tranches.length} dernières semaines`;
   zone.replaceChildren(
     el("h1", "", "Statistiques"),
-    el("p", "aide", "Calculées sur cet ordinateur, à partir des données d'Argos ; rien n'est envoyé."),
+    el("p", "aide", "Calculées sur cet ordinateur, à partir des données d'Argos ; rien n'est envoyé. Les états (dossiers, conversations, tâches à faire) sont ceux d'aujourd'hui ; le reste porte sur la période choisie."),
+    choix,
     ensemble,
-    parDomaine,
-    el("h2", "", "Activité — 12 dernières semaines"),
+    ...(s.domaineId ? [] : [parDomaine]),
+    el("h2", "", titreActivite),
     graphes,
     noteActivite,
     chiffres,
