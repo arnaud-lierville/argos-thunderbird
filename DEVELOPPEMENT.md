@@ -8,7 +8,17 @@ npm run build      # → dist/ : version de développement, module à part (à c
 npm run build:publication  # → dist/ avec le manifest de publication (npm run xpi et npm run publier, qui remettent ensuite dist/ en développement)
 npm run watch      # reconstruit à chaque modification (pas le bandeau : relancer npm run build)
 npm run typecheck
+npm run apercu     # l'onglet dans le navigateur, avec des données fictives (voir ci-dessous)
 ```
+
+## Aperçu dans le navigateur (sans Thunderbird)
+
+`npm run apercu` construit `dist/`, le sert sur `http://127.0.0.1:4173/` (cet ordinateur seulement) et ouvre l'onglet d'Argos dans le navigateur, avec les **données fictives** des captures (`scripts/captures/donnees.js` remplace l'arrière-plan). Pour juger de la mise en page, des apparences et de la navigation : **rien n'est enregistré** (une modification est ignorée, la console de la page le signale), et toutes les fiches montrent les mêmes conversations.
+
+- `?theme=native|dsfr|moderne|croquis` : apparence ; `?vue=options` (ou `a-classer`, `agenda`, `deplacements`, `statistiques`, `hugo`, `g1`) : vue de départ.
+- `npm run apercu -- --sans-build` avec `npm run watch` dans un autre terminal : recharger la page après chaque modification. Autres options : `--port=5000`, `--vue=…`, `--theme=…`, `--sans-navigateur`.
+- Une vue affiche « Une erreur s'est produite » : une requête n'a pas de réponse dans `donnees.js` (la console la nomme) ; l'y ajouter.
+- Bandeau des mails, popup, suivi des mails, mises à jour : seulement dans Thunderbird.
 
 ## Essayer dans Thunderbird
 

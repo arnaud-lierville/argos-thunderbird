@@ -100,10 +100,33 @@
       etablissementsMajLe: j(-12), derniereSauvegarde: j(-3), schema: 2, installeLe: j(-40), menage: { cacheAgendas: 150000, anciennesCopies: 4900000, ecartes: 23 } },
     // Agendas et tâches (1.2, 1.3) : pas d'agenda Google dans les captures, quelques tâches fictives.
     listerAgendas: [], rendezVousDuDossier: [], tachesDuDossier: taches,
+    // Options (aperçu local, npm run apercu) : profil, comptes, sauvegardes, IGN…
+    profil: { prenom: "Camille", nom: "Durand", telephone: "02 38 00 00 01",
+      roles: [{ id: "role1", fonction: "IA-IPR de mathématiques", lieu: { libelle: "Rectorat d'Orléans-Tours" }, domaines: ["rpdm"], principal: true }] },
+    lieuxDeplacement: { administratives: [{ roleId: "role1", fonction: "IA-IPR de mathématiques", lieu: { libelle: "Rectorat d'Orléans-Tours" }, domaines: ["rpdm"], principal: true }] },
+    listerComptes: [
+      { id: "moi@ac-orleans-tours.fr", nomThunderbird: "moi@ac-orleans-tours.fr", adresses: ["moi@ac-orleans-tours.fr"], suivi: true, nom: "Académie", couleur: "#1d6fd8", parDefaut: true },
+      { id: "moi@univ-orleans.fr", nomThunderbird: "moi@univ-orleans.fr", adresses: ["moi@univ-orleans.fr"], suivi: true, nom: "Université", couleur: "#b3478c", parDefaut: false },
+    ],
+    messageries: [{ id: "m1", nom: "Zulip", url: "https://zulip.example.fr", icone: "bulles", barre: true }],
+    sauvegardesMail: { machine: { id: "mac", nom: "Mac" }, recues: [] },
+    phraseSauvegarde: null, sauvegardeAvantMaj: true,
+    listerCorrespondancesTb: [{ id: "tb1", compte: "moi@ac-orleans-tours.fr", chemin: "/INBOX/Collèges/Hugo", nom: "Hugo", dossierId: "hugo", creeLe: j(-20), vuLe: j(0) }],
+    statsSuggestions: [{ sorte: "personne", proposees: 30, acceptees: 21, refusees: 3 }, { sorte: "uai", proposees: 12, acceptees: 11, refusees: 0 }],
+    etatIgn: { actif: false, permission: false, choisi: false },
     toutesLesTaches: taches.map((t) => ({ tache: t, dossierId: "hugo", dossier: "Collège Victor Hugo", domaine: domaines[0] })),
   };
   window.messenger = {
-    runtime: { sendMessage: async (r) => structuredClone(R[r.type] ?? null), onMessage: { addListener() {} }, getManifest: () => ({ version: "1.0.0" }) },
+    runtime: {
+      // Requête sans réponse préparée (une modification, le plus souvent) : rien n'est enregistré.
+      sendMessage: async (r) => {
+        if (!(r.type in R)) console.info(`[données fictives] requête sans réponse : ${r.type}`);
+        return structuredClone(R[r.type] ?? null);
+      },
+      onMessage: { addListener() {} }, getManifest: () => ({ version: "1.0.0" }),
+      getBrowserInfo: async () => ({ name: "Thunderbird", version: "128.5.0" }), getPlatformInfo: async () => ({ os: "mac", arch: "aarch64" }),
+    },
+    permissions: { contains: async () => false, request: async () => false, remove: async () => true },
     messages: { getAttachmentFile: async () => { throw new Error("capture"); } },
   };
 })();

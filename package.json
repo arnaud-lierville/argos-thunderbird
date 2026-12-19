@@ -8,6 +8,7 @@
   "scripts": {
     "build": "vite build && vite build -c vite.banner.config.ts",
     "watch": "vite build --watch",
+    "apercu": "node scripts/apercu.mjs",
     "typecheck": "tsc --noEmit",
     "build:publication": "ARGOS_PUBLICATION=1 npm run build",
     "xpi": "npm run build:publication && rm -f argos.xpi && (cd dist && zip -qr ../argos.xpi .) ; npm run build",

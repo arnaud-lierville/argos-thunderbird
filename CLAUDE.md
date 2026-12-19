@@ -101,7 +101,7 @@ Rattacher les conversations de la messagerie académique à des **dossiers** et 
 | `src/icones-domaines.ts` | Icônes proposées pour les domaines (`ICONES_DOMAINES`), `iconeDomaine`, `marqueDomaine` (icône ou pastille) |
 | `src/migrations.ts` | Format des données (`SCHEMA_DONNEES`) et migrations, communes au démarrage et à l'import |
 | `scripts/site.mjs` + `docs/` | Site de présentation (GitHub Pages, dossier `docs/`) : pages, thèmes d'Argos au choix du visiteur, version et lien de téléchargement tirés du CHANGELOG et d'`updates.json` |
-| `scripts/captures.mjs` + `scripts/captures/donnees.js` | Captures du site (4 apparences × 4 vues) avec des **données fictives**, Chrome sans fenêtre |
+| `scripts/captures.mjs` + `scripts/captures/donnees.js` | Captures du site (4 apparences × 4 vues) avec des **données fictives**, Chrome sans fenêtre ; les mêmes données servent à `npm run apercu` (`scripts/apercu.mjs`, onglet dans le navigateur, réponses figées : y ajouter toute nouvelle requête d'une vue) |
 | `scripts/publier.mjs` + `updates.json` | Publication d'une version : `.xpi` + entrée dans `updates.json` (lu par Thunderbird via `update_url`) |
 
 Règles :
@@ -160,6 +160,7 @@ npm run build      # → dist/ : version de développement (argos-dev@arnaud.loc
 npm run build:publication  # → dist/ avec le manifest de publication (utilisé par xpi et publier, qui remettent ensuite dist/ en développement)
 npm run watch      # rebuild à chaque modification, version de développement (le bandeau n'est pas inclus : relancer npm run build)
 npm run typecheck
+npm run apercu     # onglet dans le navigateur (127.0.0.1:4173), données fictives de scripts/captures/donnees.js, rien d'enregistré (scripts/apercu.mjs)
 npm run xpi        # → argos.xpi
 npm run publier    # → argos-<version>.xpi + updates.json (voir Versions)
 ```
