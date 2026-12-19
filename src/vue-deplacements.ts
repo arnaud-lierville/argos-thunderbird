@@ -50,10 +50,17 @@ export interface ContexteDeplacements {
   /** Carte affichée : l'onglet la détruit quand on change de vue (une seule à la fois). */
   carteMontee(carte: { detruire(): void }): void;
   ouvrirDossier(id: string): void;
-  annoncer(message: string): void;
+  /** Toast ; avec un dossier : bouton « Ouvrir ». */
+  annoncer(message: string, dossierId?: string): void;
   erreur(e: unknown): void;
   /** Un déplacement a changé (l'onglet relit ses dossiers). */
   changes(): void;
+  /** Domaines qui activent les déplacements. */
+  domainesAvecDeplacements(): string[];
+  /** Nom d'un dossier (Général : « Domaine (sans dossier précis) »). */
+  nomDossier(id: string): string;
+  /** Fenêtre « Classer… » limitée aux domaines à déplacements (Général compris). */
+  choisirDossier(domaine: string | undefined, apres: (dossierId: string) => void): void;
 }
 let ctx: ContexteDeplacements | null = null;
 export function definirContexteDeplacements(c: ContexteDeplacements): void {
@@ -253,8 +260,13 @@ function defauts(): { om: EtapeOM; frais: EtapeFrais; depart: "domicile" | "rect
 }
 
 export interface OuvertureDeplacement {
-  /** Dossier qui le garde (celui de la fiche, ou celui qui l'a créé pour une modification). */
-  dossierId: string;
+  /**
+   * Dossier qui le garde (celui de la fiche, ou celui qui l'a créé pour une modification).
+   * Absent (vue Déplacements, page du domaine) : choisi dans la fenêtre (« Pour le dossier »).
+   */
+  dossierId?: string;
+  /** Sans dossier : domaine proposé d'office dans le choix du dossier. */
+  domaine?: string;
   existant?: Deplacement;
   /** Nouveau : première étape proposée (établissement du dossier), date, objet, rendez-vous d'origine. */
   etape?: LieuDeplacement;
@@ -269,6 +281,9 @@ export async function ouvrirDeplacement(o: OuvertureDeplacement): Promise<void> 
   const ign = (await ignDisponible()) || (await proposerIgn());
   const x = o.existant;
   const def = defauts();
+  // Dossier qui garde le déplacement : donné, ou choisi ici (proposé d'après la première étape tant qu'on n'a pas choisi).
+  let dossierId = o.dossierId ?? "";
+  let dossierChoisi = !!o.dossierId;
   const dlg = el("dialog", "dialogue large editeur-deplacement");
   const form = el("form");
   const champ = (libelle: string, controle: HTMLElement, cls = "saisie") => {
@@ -293,7 +308,7 @@ export async function ouvrirDeplacement(o: OuvertureDeplacement): Promise<void> 
   }
   depart.append(new Option("Autre…", "autre"));
   const valeurRectorat = (roleId: string | undefined) => {
-    const id = roleId && roles.some((r) => r.roleId === roleId) ? roleId : roleDuDomaine(lieux, ctx?.domaineDuDossier(o.dossierId));
+    const id = roleId && roles.some((r) => r.roleId === roleId) ? roleId : roleDuDomaine(lieux, dossierId ? ctx?.domaineDuDossier(dossierId) : o.domaine);
     return id ? `rectorat:${id}` : "rectorat";
   };
   if (x) depart.value = x.depart.type === "rectorat" ? valeurRectorat(x.depart.roleId) : x.depart.type;
@@ -523,7 +538,16 @@ export async function ouvrirDeplacement(o: OuvertureDeplacement): Promise<void> 
     if (kmEstimes && estime !== undefined) km.value = String(estime);
     // Dossiers visités : ceux dont l'établissement est une étape (nouveaux cochés d'office).
     const proposes = new Map<string, { id: string; nom: string; domaineId: string }>();
-    for (const l of lus) if (l.uai) for (const dos of ctx?.dossiersDeLUai(l.uai) ?? []) if (dos.id !== o.dossierId) proposes.set(dos.id, dos);
+    // Dossier pas encore choisi : celui de la première étape qui en a un (dans un domaine à déplacements).
+    if (!dossierChoisi) {
+      const permis = new Set(ctx?.domainesAvecDeplacements() ?? []);
+      const premier = lus.flatMap((l) => (l.uai ? (ctx?.dossiersDeLUai(l.uai) ?? []) : [])).find((dos) => permis.has(dos.domaineId));
+      if ((premier?.id ?? "") !== dossierId) {
+        dossierId = premier?.id ?? "";
+        majDossier();
+      }
+    }
+    for (const l of lus) if (l.uai) for (const dos of ctx?.dossiersDeLUai(l.uai) ?? []) if (dos.id !== dossierId) proposes.set(dos.id, dos);
     for (const id of proposes.keys()) {
       if (!aussiVus.has(id)) aussiChoisis.add(id);
       aussiVus.add(id);
@@ -553,7 +577,7 @@ export async function ouvrirDeplacement(o: OuvertureDeplacement): Promise<void> 
     supprimer.addEventListener("click", async () => {
       if (!(await confirmer(`Supprimer le déplacement du ${jourCourt(x.date)} ?`, { titre: "Supprimer le déplacement", ok: "Supprimer" }))) return;
       try {
-        await envoyer({ type: "supprimerDeplacement", dossierId: o.dossierId, deplacementId: x.id });
+        await envoyer({ type: "supprimerDeplacement", dossierId, deplacementId: x.id });
         dlg.close();
         ctx?.annoncer("Déplacement supprimé.");
         ctx?.changes();
@@ -566,13 +590,37 @@ export async function ouvrirDeplacement(o: OuvertureDeplacement): Promise<void> 
   }
   boutons.append(annuler, valider);
 
+  // « Pour le dossier » : seulement quand la fenêtre est ouverte hors d'une fiche.
+  const ligneDossier = el("div", "pour-dossier");
+  const nomChoisi = el("span", "nom-dossier");
+  const changer = Object.assign(el("button", "secondaire petit"), { type: "button" });
+  const origine = el("small", "aide");
+  function majDossier(): void {
+    nomChoisi.replaceChildren();
+    const dom = dossierId ? ctx?.domaine(ctx.domaineDuDossier(dossierId) ?? "") : undefined;
+    if (dossierId) nomChoisi.append(...(dom ? [marqueDomaine(dom, 12), document.createTextNode(" ")] : []), el("strong", "", ctx?.nomDossier(dossierId) ?? ""));
+    else nomChoisi.append(el("span", "aide", "Aucun dossier choisi"));
+    changer.textContent = dossierId ? "Changer…" : "Choisir…";
+    origine.textContent = dossierId && !dossierChoisi ? "Proposé d'après l'établissement de l'étape." : "";
+  }
+  changer.addEventListener("click", () =>
+    ctx?.choisirDossier(dossierId ? ctx.domaineDuDossier(dossierId) : o.domaine, (id) => {
+      dossierId = id;
+      dossierChoisi = true;
+      majDossier();
+      maj();
+    }),
+  );
+  ligneDossier.append(el("span", "libelle", "Pour le dossier"), nomChoisi, changer, origine);
+  majDossier();
+
   const dates = el("div", "ligne-champs");
   dates.append(champ("Date", date), champ("Retour le (si plusieurs jours)", dateRetour));
   const parcours = el("fieldset", "saisie parcours");
   parcours.append(el("legend", "", "Parcours"), champ("Départ", depart), blocAutre, el("span", "libelle-etapes", "Étapes"), listeEtapes, plusEtape, lRetour);
   const suivi = el("div", "ligne-champs");
   suivi.append(champ("Ordre de mission", ligneOM), champ("Frais", frais));
-  form.append(el("h2", "", x ? "Modifier le déplacement" : "Nouveau déplacement"), dates, champ("Objet", objet), parcours, champ("Km", ligneKm), ligneRoute, suivi, blocAussi, champ("Note", note), erreur, boutons);
+  form.append(el("h2", "", x ? "Modifier le déplacement" : "Nouveau déplacement"), ...(o.dossierId ? [] : [ligneDossier]), dates, champ("Objet", objet), parcours, champ("Km", ligneKm), ligneRoute, suivi, blocAussi, champ("Note", note), erreur, boutons);
   dlg.append(form);
   document.body.append(dlg);
   dlg.addEventListener("close", () => dlg.remove());
@@ -587,6 +635,12 @@ export async function ouvrirDeplacement(o: OuvertureDeplacement): Promise<void> 
 
   form.addEventListener("submit", async (ev) => {
     ev.preventDefault();
+    if (!dossierId) {
+      erreur.textContent = "Choisissez le dossier qui garde ce déplacement (« Pour le dossier »).";
+      erreur.hidden = false;
+      changer.focus();
+      return;
+    }
     valider.disabled = true;
     await attendreCalcul();
     valider.disabled = false;
@@ -613,7 +667,7 @@ export async function ouvrirDeplacement(o: OuvertureDeplacement): Promise<void> 
       ...(o.rendezVous ? { rendezVous: o.rendezVous } : {}),
     };
     try {
-      await envoyer({ type: "enregistrerDeplacement", dossierId: o.dossierId, deplacement: saisie });
+      await envoyer({ type: "enregistrerDeplacement", dossierId, deplacement: saisie });
       if (!x) localStorage.setItem(
           CLE_DEFAUTS,
           JSON.stringify({
@@ -625,7 +679,9 @@ export async function ouvrirDeplacement(o: OuvertureDeplacement): Promise<void> 
           }),
         );
       dlg.close();
-      ctx?.annoncer(x ? "Déplacement enregistré." : "Déplacement ajouté.");
+      // Saisi hors de la fiche : le toast dit où il est rangé, et y mène.
+      if (o.dossierId) ctx?.annoncer(x ? "Déplacement enregistré." : "Déplacement ajouté.");
+      else ctx?.annoncer(`Déplacement ajouté dans ${ctx.nomDossier(dossierId)}.`, dossierId);
       ctx?.changes();
       o.apres();
     } catch (e) {
@@ -900,8 +956,19 @@ export function syntheseDeplacements(opts: { domaineId?: string }): HTMLElement 
       lireLieux(),
     ]);
     const depart = opts.domaineId ? ligneDepartHabituel(opts.domaineId, lieux) : null;
+    // « + Nouveau déplacement » : le dossier se choisit dans la fenêtre (domaine de la page, ou filtré, d'office).
+    const permis = ctx?.domainesAvecDeplacements() ?? [];
+    const peutAjouter = opts.domaineId ? permis.includes(opts.domaineId) : permis.length > 0;
+    const nouveau = Object.assign(el("button", "primaire petit", "+ Nouveau déplacement"), { type: "button" });
+    nouveau.addEventListener("click", () =>
+      void ouvrirDeplacement({ domaine: opts.domaineId ?? (domaineFiltre || undefined), apres: () => void dessiner().catch((e) => ctx?.erreur(e)) }).catch((e) => ctx?.erreur(e)),
+    );
     if (!toutes.length) {
-      zone.replaceChildren(...(depart ? [depart] : []), el("p", "vide", opts.domaineId ? "Aucun déplacement dans ce domaine. On les ajoute dans la fiche d'un dossier (section Déplacements)." : "Aucun déplacement. On les ajoute dans la fiche d'un dossier (section Déplacements), dans un domaine qui les a activés."));
+      zone.replaceChildren(
+        ...(depart ? [depart] : []),
+        el("p", "vide", peutAjouter ? "Aucun déplacement pour l'instant. « + Nouveau déplacement », ou la section Déplacements de la fiche d'un dossier." : "Aucun déplacement. Activez les déplacements dans un domaine (« Modifier le domaine ») pour en saisir."),
+        ...(peutAjouter ? [nouveau] : []),
+      );
       return;
     }
     const jour = jourLocal(0);
@@ -941,6 +1008,7 @@ export function syntheseDeplacements(opts: { domaineId?: string }): HTMLElement 
     csv.title = "Les déplacements affichés, dans un tableur (pour préparer une saisie de frais ou un bilan)";
     csv.addEventListener("click", () => telecharger(`${nomHorodate("argos-deplacements")}.csv`, csvDeplacements(lignes, lieux, (id) => ctx?.domaine(id)?.nom ?? ""), "text/csv;charset=utf-8"));
     barre.append(csv);
+    if (peutAjouter) barre.append(nouveau);
     // Tableau ou carte des parcours.
     const vue = localStorage.getItem(CLE_VUE) === "carte" ? "carte" : "tableau";
     const segments = el("div", "segments");

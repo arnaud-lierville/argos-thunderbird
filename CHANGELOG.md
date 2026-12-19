@@ -8,6 +8,18 @@ Rubriques : **Ajouté**, **Modifié**, **Corrigé**, **Retiré**, **Données** (
 
 ## [Non publié]
 
+## [1.6.0-rc.13] — 2026-12-19 (manifest 1.5.99.13)
+
+### En bref
+- [voiture] **Nouveau déplacement depuis la vue Déplacements** : choisissez le dossier dans la fenêtre, ou « sans dossier précis » pour une réunion.
+- [dossier] **Page du domaine plus nette** : la section « À attribuer » disparaît quand il n'y a rien à attribuer.
+
+### Ajouté
+- **Nouveau déplacement depuis la vue Déplacements** (et la synthèse de la page d'un domaine) : « + Nouveau déplacement » ouvre la fenêtre habituelle avec une ligne « Pour le dossier » (obligatoire). Le choix se fait dans la fenêtre « Classer… », limitée aux domaines qui activent les déplacements, avec « sans dossier précis » pour une réunion ou une formation ; le domaine filtré ou celui de la page est choisi d'office, et l'établissement de la première étape propose son dossier. Le toast dit où le déplacement est rangé et propose « Ouvrir ».
+
+### Modifié
+- **Page du domaine** : la section « À attribuer à un dossier » n'apparaît plus quand il n'y a rien à attribuer.
+
 ## [1.6.0-rc.12] — 2026-12-19 (manifest 1.5.99.12)
 
 ### En bref

@@ -1178,6 +1178,10 @@ body.vue-seule .toast-fermer { order: 2; }
 .editeur-deplacement :is(input:not([type]), input[type="date"], input[type="number"], select, textarea) { font: inherit; padding: 6px 8px; border: 1px solid var(--bord); border-radius: var(--rayon); background: var(--surface); color: var(--texte); box-sizing: border-box; }
 .editeur-deplacement :is(input:not([type]), textarea) { width: 100%; }
 .editeur-deplacement input[type="number"] { width: 90px; }
+.editeur-deplacement .pour-dossier { display: flex; text-align: left; flex-wrap: wrap; align-items: center; gap: 6px 10px; padding: 8px 12px; border: 1px solid var(--ligne); border-radius: var(--rayon); background: var(--surface); }
+.editeur-deplacement .pour-dossier .libelle { font-weight: 600; }
+.editeur-deplacement .pour-dossier .nom-dossier { display: inline-flex; align-items: center; gap: 4px; }
+.editeur-deplacement .pour-dossier small:empty { display: none; }
 .ligne-champs { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
 .editeur-deplacement .parcours { display: flex; flex-direction: column; gap: 6px; border: 1px solid var(--ligne); border-radius: var(--rayon); padding: 8px 12px 12px; }
 .editeur-deplacement .parcours legend { font-size: 13px; color: var(--gris); padding: 0 4px; }
