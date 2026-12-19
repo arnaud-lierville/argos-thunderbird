@@ -215,7 +215,7 @@ Albert : avancé en 1.5 (décidé le 06/12/2026), par étapes, voir **Assistant 
 Récapitulatif ; le détail de chaque point est plus haut (Concepts) ou plus bas dans cette section.
 
 **Pour la 1.6.0 finale**
-- 1.6.0-rc.7 (manifest 1.5.99.7, 15/12/2026 ; rc.7 : messageries web ; rc.5 : sauvegarde avant mise à jour ; rc.6 : fenêtres déplaçables, classements annoncés, règles des sections, critères d’Aujourd’hui et d’À classer revus ; la mise à jour rc.3 → rc.4 a désinstallé Argos et effacé sa base dans le profil principal : à reproduire) testée en production réelle par l'utilisateur, à partir d'une base vide (« Repartir de zéro », jamais une désinstallation) ; retours par « Un problème, une idée ? » (tickets GitHub).
+- 1.6.0-rc.8 (manifest 1.5.99.8, 19/12/2026 ; rc.8 : sauvegarde par mail chiffrée, réglages de l’ordinateur ; rc.7 : messageries web ; rc.5 : sauvegarde avant mise à jour ; rc.6 : fenêtres déplaçables, classements annoncés, règles des sections, critères d’Aujourd’hui et d’À classer revus ; la mise à jour rc.3 → rc.4 a désinstallé Argos et effacé sa base dans le profil principal : à reproduire) testée en production réelle par l'utilisateur, à partir d'une base vide (« Repartir de zéro », jamais une désinstallation) ; retours par « Un problème, une idée ? » (tickets GitHub).
 - Essai sous Windows des nouveautés 1.4 à 1.6 (statistiques, retours, Albert, tuiles, Options en onglets, déplacements, IGN, Mon profil, À classer en tuiles).
 
 **Idées retenues, pas encore planifiées** (ordre indicatif)

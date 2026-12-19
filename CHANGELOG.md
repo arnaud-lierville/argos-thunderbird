@@ -8,6 +8,8 @@ Rubriques : **Ajouté**, **Modifié**, **Corrigé**, **Retiré**, **Données** (
 
 ## [Non publié]
 
+## [1.6.0-rc.8] — 2026-12-19 (manifest 1.5.99.8)
+
 ### En bref
 - [boite] **Sauvegarde par mail** : envoyez-vous vos données Argos, chiffrées, pour les retrouver sur un autre ordinateur.
 - [telecharger] **Restauration proposée** : l'autre ordinateur repère le mail à son arrivée et propose de restaurer, dans Aujourd'hui.
