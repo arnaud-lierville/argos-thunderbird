@@ -146,6 +146,7 @@ import {
   type Messagerie,
 } from "./messageries";
 import { ORIGINE_ALBERT, type EnvoiAssistant, type EnvoiPrepare, type EtatAssistant, type ModeleAssistant, type ReponseAssistant } from "./assistant-commun";
+import { echeanceFaite } from "./echeances";
 
 // Nom d'espace : lettres, chiffres et « _ » uniquement (sinon spaces.create échoue).
 const SPACE_NAME = "argos_dossiers";
@@ -606,9 +607,9 @@ async function echeances(delai: number): Promise<LigneEcheance[]> {
       const m = date.match(/^(\d{4})-(\d{2})-(\d{2})$/);
       if (!m) continue;
       const jours = Math.round((Date.UTC(+m[1], +m[2] - 1, +m[3]) - aujourdhui) / JOUR_MS);
-      // À venir : dans le délai. Dépassée : jusqu'à « Vu » (ou la clôture du dossier), au plus
+      // À venir : dans le délai. Dépassée : jusqu'à « Faite » (ou la clôture du dossier), au plus
       // ECHEANCE_DEPASSEE_MAX_JOURS (les très anciennes ne reviennent pas toutes d'un coup).
-      if (jours > delai || jours < -Math.max(delai, ECHEANCE_DEPASSEE_MAX_JOURS) || (jours < 0 && dossier.echeancesVues?.[c.id] === date)) continue;
+      if (jours > delai || jours < -Math.max(delai, ECHEANCE_DEPASSEE_MAX_JOURS) || echeanceFaite(dossier, c.id, date) !== null) continue;
       res.push({ dossier, domaine, champ: c.label, champId: c.id, date, jours });
     }
   }
@@ -3982,17 +3983,25 @@ async function traiter(req: Requete, sender: { tab?: { id: number } }): Promise<
     case "ouvrirMessagerie":
       return ouvrirMessagerie(req.id);
 
-    case "echeanceVue": {
+    case "echeanceFaite": {
       const d = await get("dossiers", req.dossierId);
       if (!d) throw new Error("Dossier introuvable");
-      const vues = { ...(d.echeancesVues ?? {}) };
-      if (req.vu) vues[req.champId] = req.date;
-      else if (vues[req.champId] === req.date) delete vues[req.champId];
-      if (Object.keys(vues).length) d.echeancesVues = vues;
-      else delete d.echeancesVues;
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(req.date)) throw new Error("Date d'échéance invalide.");
+      const faites = { ...(d.echeancesFaites ?? {}) };
+      if (req.faite) faites[req.champId] = { date: req.date, faiteLe: jourLocalIso(new Date()) };
+      else if (faites[req.champId]?.date === req.date) delete faites[req.champId];
+      if (Object.keys(faites).length) d.echeancesFaites = faites;
+      else delete d.echeancesFaites;
+      // L'ancien « Vu » de ce champ est remplacé dans les deux cas.
+      if (d.echeancesVues?.[req.champId] !== undefined) {
+        const vues = { ...d.echeancesVues };
+        delete vues[req.champId];
+        if (Object.keys(vues).length) d.echeancesVues = vues;
+        else delete d.echeancesVues;
+      }
       d.modifieLe = new Date().toISOString();
       await put("dossiers", d);
-      return null;
+      return d;
     }
 
     case "deplacementsDuDossier":
@@ -6487,6 +6496,7 @@ async function validerDomaine(d: DomaineSaisi, autres: Domaine[]): Promise<Domai
       // Liste : au moins une option (vérifié ci-dessous). Liste de personnes : rôles suggérés, facultatifs.
       options: liste ? options : type === "personnes" && options.length ? options : undefined,
       echeance: type === "date" && c.echeance ? true : undefined,
+      apresEcheance: type === "date" && c.echeance && (c.apresEcheance === "suivante" || c.apresEcheance === "clore") ? c.apresEcheance : undefined,
     };
   });
   for (const c of champs) {
@@ -6537,6 +6547,7 @@ function champsAvecIds(champs: DomaineSaisi["champs"], anciens: ChampPropre[]): 
       type: c.type,
       ...(c.options ? { options: c.options } : {}),
       ...(c.echeance ? { echeance: true } : {}),
+      ...(c.echeance && c.apresEcheance ? { apresEcheance: c.apresEcheance } : {}),
     });
     if (connu(c.id)) return propre(c.id!);
     // Même libellé et même type : sinon les anciennes valeurs ne seraient pas lisibles.

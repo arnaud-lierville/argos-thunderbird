@@ -41,6 +41,11 @@ export interface ChampPropre {
   options?: string[];
   /** Champ date : remonte dans la vue Aujourd'hui à l'approche de la date (modifiable après création). */
   echeance?: boolean;
+  /**
+   * Échéance : ce qu'Argos propose une fois marquée faite. « suivante » : demander la date suivante
+   * (visite, séance…) ; « clore » : proposer de clore le dossier (rendez-vous unique). Absent : rien.
+   */
+  apresEcheance?: "suivante" | "clore";
   /** Champ retiré par l'utilisateur : plus affiché, mais ses valeurs restent dans les dossiers. */
   masque?: boolean;
 }
@@ -81,10 +86,15 @@ export interface Dossier {
   /** Champs du domaine cachés dans ce dossier (identifiants) ; leurs valeurs sont gardées. */
   champsMasques?: string[];
   /**
-   * Échéances dépassées marquées « Vu » dans Aujourd'hui : identifiant du champ → date vue
-   * (AAAA-MM-JJ). Une autre date dans le champ remonte à nouveau.
+   * Ancien « Vu » des échéances dépassées (jusqu'à la 1.6.0-rc.11) : identifiant du champ → date vue.
+   * Lu comme « faite » (echeanceFaite) ; retiré quand l'échéance du champ est marquée ou démarquée.
    */
   echeancesVues?: Record<string, string>;
+  /**
+   * Échéances marquées faites : identifiant du champ → date validée et jour de la validation
+   * (AAAA-MM-JJ). Une autre date dans le champ est de nouveau à faire.
+   */
+  echeancesFaites?: Record<string, { date: string; faiteLe: string }>;
   /** Adresses retirées de la liste des protagonistes de ce dossier (minuscules). */
   adressesRetirees?: string[];
   /** Rendez-vous des agendas Google rattachés à ce dossier (lecture seule : rien n'est écrit chez Google). */

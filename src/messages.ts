@@ -141,7 +141,8 @@ export type Requete =
   | { type: "enregistrerMessageries"; liste: import("./messageries").Messagerie[] }
   | { type: "ouvrirMessagerie"; id: string }
   /** Aujourd'hui : échéance dépassée vue (`vu: false` la fait remonter, pour « Annuler »). */
-  | { type: "echeanceVue"; dossierId: string; champId: string; date: string; vu: boolean }
+  /** Marque (ou démarque) faite l'échéance d'un champ pour cette date ; renvoie le dossier. */
+  | { type: "echeanceFaite"; dossierId: string; champId: string; date: string; faite: boolean }
   /** Déplacements (Dossier.deplacements) : ceux d'un dossier (créés là ou qui le visitent), ou de tous / d'un domaine. */
   | { type: "deplacementsDuDossier"; dossierId: string }
   | { type: "listerDeplacements"; domaineId?: string }
@@ -548,7 +549,7 @@ export interface VueAujourdhui {
   /** « En attente » sans réponse depuis plus de `delaiJours`. */
   relances: LigneConversation[];
   delaiJours: number;
-  /** Dates « échéance » des dossiers ni clos ni archivés, de `delaiEcheanceJours` avant jusqu'à « Vu » une fois dépassées (30 jours au plus). */
+  /** Dates « échéance » des dossiers ni clos ni archivés, de `delaiEcheanceJours` avant jusqu'à « Faite » (30 jours au plus une fois dépassées). */
   echeances: LigneEcheance[];
   delaiEcheanceJours: number;
   /** Aucune sauvegarde exportée depuis le délai réglé (et il y a des données à perdre). */

@@ -8,6 +8,12 @@ Rubriques : **Ajouté**, **Modifié**, **Corrigé**, **Retiré**, **Données** (
 
 ## [Non publié]
 
+### Ajouté
+- **Échéance « Faite »** : une échéance (date du rendez-vous PPCR, prochaine visite…) se valide à tout moment, avant, le jour même ou après, dans Aujourd'hui ou sous le champ dans la fiche (« Faite le … », « Annuler »). Elle n'est plus rappelée ; une nouvelle date dans le champ l'est de nouveau. Ensuite, selon le champ (réglage « Une fois faite » du domaine), Argos demande la date suivante (visites, séances) ou propose de clore le dossier (rendez-vous unique) ; jamais imposé. Les modèles sont réglés d'office.
+
+### Retiré
+- **« Vu »** sur les échéances dépassées, remplacé par « Faite ». Les échéances déjà marquées « Vu » comptent comme faites.
+
 ### Corrigé
 - **Tuile d'un dossier et échéances** : elle ne passe plus en alerte le jour même (seulement à partir du lendemain, comme « dépassée » dans Aujourd'hui), plus après « Vu » ni au-delà de 30 jours, et plus pour un dossier clos. Les tâches en retard l'alertent toujours.
 
