@@ -231,6 +231,16 @@
               "strict_min_version": "128.0"
             }
           }
+        },
+        {
+          "version": "1.5.99.9",
+          "update_link": "https://github.com/arnaud-lierville/argos-thunderbird/releases/download/v1.5.99.9/argos-1.5.99.9.xpi",
+          "update_hash": "sha256:905897c0415d0239036cb76fa98ff2ac7de9a694a108fdbe6fe8da5860e52986",
+          "applications": {
+            "gecko": {
+              "strict_min_version": "128.0"
+            }
+          }
         }
       ]
     }
