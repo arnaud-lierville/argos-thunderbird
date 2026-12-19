@@ -5878,15 +5878,28 @@ let aClasserDlg: {
   proposees: string[];
   apres: (b: BilanClassement, dossierId: string) => void;
 } | null = null;
-/** Choix d'un dossier pour autre chose qu'un mail (rendez-vous) : pas d'état, pas de Général. */
-let aChoisirDlg: { apres: (dossierId: string) => void } | null = null;
+/**
+ * Choix d'un dossier pour autre chose qu'un mail (rendez-vous, déplacement) : pas d'état.
+ * `domaines` : seulement ces domaines ; `general` : libellé du Général (absent : pas de Général).
+ */
+let aChoisirDlg: { apres: (dossierId: string) => void; domaines?: Set<string>; general?: string } | null = null;
 
-/** Rendez-vous : choisir un dossier (même fenêtre que « Classer… »). */
-function choisirDossierPour(description: string, apres: (dossierId: string) => void): void {
+interface OptionsChoixDossier {
+  titre?: string;
+  /** Domaines proposés (absent : tous). */
+  domaines?: string[];
+  /** Domaine choisi d'office dans les filtres. */
+  domaine?: string;
+  /** Proposer le Général de chaque domaine, sous ce libellé (« sans dossier précis »). */
+  general?: string;
+}
+
+/** Rendez-vous, déplacement : choisir un dossier (même fenêtre que « Classer… »). */
+function choisirDossierPour(description: string, apres: (dossierId: string) => void, opts: OptionsChoixDossier = {}): void {
   aDeplacer = null;
   aClasserDlg = null;
-  aChoisirDlg = { apres };
-  clTitre.textContent = "Rattacher à un dossier";
+  aChoisirDlg = { apres, ...(opts.domaines ? { domaines: new Set(opts.domaines) } : {}), ...(opts.general ? { general: opts.general } : {}) };
+  clTitre.textContent = opts.titre ?? "Rattacher à un dossier";
   montrerDomaineRapide(false);
   clNouveauDomaine.hidden = true;
   (document.getElementById("cl-nouveau") as HTMLElement).hidden = true;
@@ -5894,6 +5907,7 @@ function choisirDossierPour(description: string, apres: (dossierId: string) => v
   clEtatsBloc.hidden = true;
   clQ.value = "";
   preparerAideClasser();
+  if (opts.domaine && (!opts.domaines || opts.domaines.includes(opts.domaine))) filtresClasser.domaine = opts.domaine;
   afficherChoixDeplacer();
   dlgDeplacer.showModal();
   clQ.focus();
@@ -6029,12 +6043,19 @@ type ChoixClasser =
 function choixClasser(t: string, domaineEnTete: string | undefined, exclu: string | undefined, sansGeneral: boolean): ChoixClasser[] {
   const mots = sansAccents(t).split(/\s+/).filter(Boolean);
   const generaux = new Set(donnees.domaines.map((x) => x.dossierGeneralId));
+  // Choix restreint à certains domaines (déplacements) : les autres n'existent pas pour cette fenêtre.
+  const permis = aChoisirDlg?.domaines;
+  const libelleGeneral = aChoisirDlg?.general ?? "à attribuer plus tard";
   const domaines = [...donnees.domaines]
-    .filter((x) => !filtresClasser.domaine || x.id === filtresClasser.domaine)
+    .filter((x) => (!filtresClasser.domaine || x.id === filtresClasser.domaine) && (!permis || permis.has(x.id)))
     .sort((a, b) => Number(b.id === domaineEnTete) - Number(a.id === domaineEnTete));
   const domaineDe = new Map(donnees.domaines.map((x) => [x.id, x]));
   const admis = (d: Dossier) =>
-    d.id !== exclu && d.etat !== ARCHIVE && (filtresClasser.clos || d.etat !== "clos") && (!filtresClasser.domaine || d.domaineId === filtresClasser.domaine);
+    d.id !== exclu &&
+    d.etat !== ARCHIVE &&
+    (filtresClasser.clos || d.etat !== "clos") &&
+    (!filtresClasser.domaine || d.domaineId === filtresClasser.domaine) &&
+    (!permis || permis.has(d.domaineId));
   const etiquette = (d: Dossier, dom: Domaine) => (d.etat === "clos" ? `${dom.nom} · clos` : dom.nom);
 
   const res: ChoixClasser[] = [];
@@ -6047,7 +6068,7 @@ function choixClasser(t: string, domaineEnTete: string | undefined, exclu: strin
       if (!dom || !admis(d)) continue;
       const estGeneral = generaux.has(d.id);
       if (estGeneral && sansGeneral) continue;
-      const nom = estGeneral ? `${dom.nom} (à attribuer plus tard)` : d.nom;
+      const nom = estGeneral ? `${dom.nom} (${libelleGeneral})` : d.nom;
       const tous = (texte: string) => mots.every((m) => sansAccents(texte).includes(m));
       if (tous(`${dom.nom} ${nom}`)) {
         (estGeneral ? general : trouves).push({ type: "dossier", id: d.id, nom, domaine: dom, aide: etiquette(d, dom) });
@@ -6070,7 +6091,7 @@ function choixClasser(t: string, domaineEnTete: string | undefined, exclu: strin
     const estGeneral = generaux.has(d.id);
     if (estGeneral && sansGeneral) return null;
     dejaVus.add(id);
-    return { type: "dossier", id, nom: estGeneral ? `${dom.nom} (à attribuer plus tard)` : d.nom, domaine: dom, aide: raison ?? etiquette(d, dom), force };
+    return { type: "dossier", id, nom: estGeneral ? `${dom.nom} (${libelleGeneral})` : d.nom, domaine: dom, aide: raison ?? etiquette(d, dom), force };
   };
   const suggeres = aideClasser.suggestions.map((x) => ligne(x.dossierId, x.ambigue ? "probable" : x.force, x.raison)).filter((x): x is ChoixClasser => !!x);
   if (suggeres.length) res.push({ type: "titre", texte: "Suggérés pour ce fil" }, ...suggeres);
@@ -6082,7 +6103,7 @@ function choixClasser(t: string, domaineEnTete: string | undefined, exclu: strin
     const ici: ChoixClasser[] = [];
     for (const d of donnees.dossiers.filter((x) => x.domaineId === domaine.id && admis(x))) {
       if (d.id === domaine.dossierGeneralId) {
-        if (!sansGeneral) general.push({ type: "dossier", id: d.id, nom: `${domaine.nom} (à attribuer plus tard)`, domaine, aide: domaine.nom });
+        if (!sansGeneral) general.push({ type: "dossier", id: d.id, nom: `${domaine.nom} (${libelleGeneral})`, domaine, aide: domaine.nom });
       } else ici.push({ type: "dossier", id: d.id, nom: d.nom, domaine, aide: etiquette(d, domaine) });
     }
     if (ici.length > SEUIL_REPLI && !filtresClasser.domaine) {
@@ -6116,9 +6137,10 @@ function afficherFiltresClasser(): void {
     });
     puces.append(b);
   };
-  if (donnees.domaines.length > 1) {
+  const proposes = donnees.domaines.filter((d) => !aChoisirDlg?.domaines || aChoisirDlg.domaines.has(d.id));
+  if (proposes.length > 1) {
     puce("", "Tous");
-    for (const d of donnees.domaines) puce(d.id, d.nom, d);
+    for (const d of proposes) puce(d.id, d.nom, d);
   }
   const clos = el("label", "case cl-clos");
   const coche = el("input");
@@ -6140,7 +6162,7 @@ function afficherChoixDeplacer(): void {
   // « Déplacer… » / « Attribuer… » : tous les domaines (le sien en tête), sauf le dossier actuel.
   const l = aDeplacer;
   afficherFiltresClasser();
-  const choix = choixClasser(t, l?.domaineId, l?.dossierId, !!libre);
+  const choix = choixClasser(t, l?.domaineId, l?.dossierId, !!libre && !libre.general);
   if (!choix.some((x) => x.type !== "titre")) {
     const filtre = filtresClasser.domaine || !filtresClasser.clos;
     clListe.replaceChildren(el("li", "vide", t ? `Aucun dossier ne correspond${filtre ? " (avec ces filtres)" : ""}.` : "Aucun dossier."));
@@ -7512,9 +7534,22 @@ definirContexteDeplacements({
   ouvrirProfil: () => ouvrirOptionsSur("t-profil"),
   carteMontee: (c) => cartesAnnexes.push(c),
   ouvrirDossier: (id) => choisir(id),
-  annoncer: (message) => toast({ message, icone: "coche" }),
+  annoncer: (message, dossierId) => toast({ message, icone: "coche", ...(dossierId ? { action: { libelle: "Ouvrir", faire: () => choisir(dossierId) } } : {}) }),
   erreur,
   changes: () => void relireDomaines().catch(erreur),
+  domainesAvecDeplacements: () => donnees.domaines.filter((d) => d.deplacements).map((d) => d.id),
+  nomDossier: (id) => {
+    const general = domaineDuGeneral(id);
+    if (general) return `${general.nom} (sans dossier précis)`;
+    return donnees.dossiers.find((x) => x.id === id)?.nom ?? "";
+  },
+  choisirDossier: (domaine, apres) =>
+    choisirDossierPour("Le dossier qui garde le déplacement : ses km y sont comptés. Un déplacement sans dossier précis (réunion, formation) va dans « sans dossier précis » de son domaine.", apres, {
+      titre: "Dossier du déplacement",
+      domaines: donnees.domaines.filter((d) => d.deplacements).map((d) => d.id),
+      domaine,
+      general: "sans dossier précis",
+    }),
 });
 definirActionsRendezVous({
   choisirDossier: choisirDossierPour,
