@@ -30,6 +30,8 @@ import {
   type CategorieLien,
   type LienDossier,
   type GroupeAClasser,
+  type AideRattachement,
+  type SuggestionClassement,
   type VueAClasser,
   type CompteArgos,
   type ResultatsRecherche,
@@ -68,6 +70,7 @@ import { avecSuggestions } from "./suggestions";
 import { installerCroquis, marquerCroquis, poserCroquis, tracerCoche } from "./croquis";
 import { definirOuvertureLiens, editeurMarkdown, texteSansMarques } from "./editeur-markdown";
 import { afficherOptions, enregistrerOptionsEnAttente, optionsAffichees, rafraichirMisesAJour } from "./vue-options";
+import { barreFiltres, correspondTexte, dansPeriode, filtresActifs, filtresDe, rendreFocusFiltre, trier, type FiltresListe } from "./filtres-listes";
 import {
   APPARENCES,
   ETATS_RATTACHEMENT,
@@ -348,6 +351,46 @@ function listeConversations(
   const ul = el("ul", "convs");
   ul.append(...lignes.map((l) => ligneConversation(l, opts)));
   return ul;
+}
+
+/** Conversations retenues par les filtres d'une liste (objet et correspondants, période, états, compte), triées. */
+function filtrerConversations(lignes: LigneConversation[], f: FiltresListe): LigneConversation[] {
+  const gardees = lignes.filter((l) => {
+    const c = l.conversation;
+    if (!dansPeriode(f, c.dernierMail)) return false;
+    if (f.etats.length && !f.etats.includes(l.etat)) return false;
+    // Comptes pas encore relevés : la conversation reste (comme le filtre d'Aujourd'hui).
+    if (f.compte && c.comptes?.length && !c.comptes.includes(f.compte)) return false;
+    if (!f.texte.trim()) return true;
+    const adresses = (c.contacts ?? []).map((x) => x.email);
+    return correspondTexte(f, [c.sujet, ...c.participants, ...adresses, ...adresses.map(nomPersonne)].join(" "));
+  });
+  return trier(gardees, f, (l) => l.conversation.dernierMail);
+}
+
+/** Au-dessous de ce nombre de conversations, pas de barre de filtres (elle encombrerait). */
+const SEUIL_FILTRES = 4;
+
+/**
+ * Liste de conversations avec sa barre de filtres (« à attribuer » de la page du domaine, conversations
+ * de la fiche). Un changement de filtre ne redessine que cette liste ; les filtres restent le temps de la session.
+ */
+function listeFiltrable(cle: string, lignes: LigneConversation[], opts: { dossier: boolean; vide: string }): HTMLElement {
+  const zone = el("div", "liste-filtrable");
+  const f = filtresDe(cle);
+  const dessiner = () => {
+    const avant = document.activeElement;
+    const affichees = filtrerConversations(lignes, f);
+    const avecBarre = lignes.length >= SEUIL_FILTRES || filtresActifs(f);
+    const barre = avecBarre
+      ? [barreFiltres(f, { cle, total: lignes.length, affiches: affichees.length, etats: ETATS_RATTACHEMENT, comptes, changer: dessiner })]
+      : [];
+    const liste = lignes.length && !affichees.length ? el("p", "vide", "Aucune conversation avec ces filtres.") : listeConversations(affichees, opts);
+    zone.replaceChildren(...barre, liste);
+    rendreFocusFiltre(cle, avant);
+  };
+  dessiner();
+  return zone;
 }
 
 /** « RE: TR: Objet » → « objet », pour ne répéter l'objet d'un mail que s'il change vraiment. */
@@ -1845,7 +1888,7 @@ function blocRepliable(cle: string, titre: string, remplir: () => HTMLElement, c
  */
 function blocAAttribuer(aAttribuer: LigneConversation[], ouvertDOffice = false): HTMLElement {
   return blocRepliable("argos.aAttribuerOuvert", `À attribuer à un dossier (${aAttribuer.length})`, () =>
-    listeConversations(aAttribuer, { dossier: false, vide: "Aucune conversation en attente d'attribution." }),
+    listeFiltrable(`attribuer:${aAttribuer[0]?.domaineId ?? ""}`, aAttribuer, { dossier: false, vide: "Aucune conversation en attente d'attribution." }),
   "section-a-attribuer", ouvertDOffice);
 }
 
@@ -2140,12 +2183,19 @@ function afficherDossiers(resume: ResumeDossier[]): void {
     const etat = localStorage.getItem(CLE_ETAT_DOMAINE) ?? "tous";
     let domaine = localStorage.getItem(CLE_DOMAINE_DOSSIERS) ?? "";
     if (!doms.some((d) => d.id === domaine)) domaine = "";
-    const mots = sansAccents(texte.trim().toLowerCase());
+    // Mots sans accents, tous présents : dans le nom, ou dans les champs (établissement et commune, personnes, textes).
+    const mots = sansAccents(texte.trim().toLowerCase()).split(/\s+/).filter(Boolean);
+    const correspond = (r: ResumeDossier) => {
+      if (!mots.length) return true;
+      const dom = donnees.domaines.find((x) => x.id === r.dossier.domaineId);
+      const tout = sansAccents([r.dossier.nom, ...(dom ? textesDossier(r.dossier, dom).map((t) => t.valeur) : [])].join(" ").toLowerCase());
+      return mots.every((m) => tout.includes(m));
+    };
     const lignes = resume.filter(
       (r) =>
         (!domaine || r.dossier.domaineId === domaine) &&
         (etat === "tous" || (etat === "actifs" ? r.dossier.etat === "actif" : r.dossier.etat !== "clos")) &&
-        (!mots || sansAccents(r.dossier.nom.toLowerCase()).includes(mots)),
+        correspond(r),
     );
     const parNom = (a: ResumeDossier, b: ResumeDossier) => a.dossier.nom.localeCompare(b.dossier.nom, "fr");
     if (tri === "a-traiter") lignes.sort((a, b) => b.aTraiter - a.aTraiter || b.enAttente - a.enAttente || parNom(a, b));
@@ -2191,24 +2241,65 @@ function afficherDossiers(resume: ResumeDossier[]): void {
       dessinerBarre();
       dessinerCorps();
     };
-    const barre = el("div", "barre-dossiers");
-    if (doms.length > 1) {
-      barre.append(segments(CLE_DOMAINE_DOSSIERS, doms.some((d) => d.id === domaine) ? domaine : "", [["", "Tous les domaines"], ...doms.map((d) => [d.id, d.nom] as [string, string])], "Domaine", tout));
-    }
+    // Une ligne d'outils (filtre, état, ordre, affichage), puis les domaines en puces.
+    const barre = el("div", "barre-dossiers barre-tous-dossiers");
+    const liste = (cle: string, actuel: string, choix: [string, string][], aide: string) => {
+      const sel = el("select", "liste-compacte");
+      sel.setAttribute("aria-label", aide);
+      sel.title = aide;
+      for (const [id, libelle] of choix) {
+        const o = el("option", "", libelle);
+        o.value = id;
+        o.selected = id === actuel;
+        sel.append(o);
+      }
+      sel.addEventListener("change", () => {
+        localStorage.setItem(cle, sel.value);
+        tout();
+      });
+      const env = el("span", "avec-chevron largeur-libre");
+      env.append(sel);
+      return env;
+    };
+    const droite = el("div", "outils-droite");
+    droite.append(segments(CLE_VUE_DOSSIERS, vue, [["tuiles", "Tuiles", "tuiles"], ["tableau", "Tableau", "liste"]], "Affichage des dossiers", tout));
     barre.append(
-      segments(CLE_ETAT_DOMAINE, etat, [["actifs", "Actifs"], ["ouverts", "+ en veille"], ["tous", "Tous"]], "Dossiers affichés selon leur état", tout),
-      segments(CLE_TRI_DOSSIERS, tri, [["nom", "Par nom"], ["a-traiter", "À traiter d'abord"], ["activite", "Activité récente"]], "Ordre des dossiers", tout),
-      segments(CLE_VUE_DOSSIERS, vue, [["tuiles", "Tuiles", "tuiles"], ["tableau", "Tableau", "liste"]], "Affichage des dossiers", tout),
       filtre,
+      liste(CLE_ETAT_DOMAINE, etat, [["actifs", "Actifs"], ["ouverts", "Actifs et en veille"], ["tous", "Tous les états"]], "Dossiers affichés selon leur état"),
+      liste(CLE_TRI_DOSSIERS, tri, [["nom", "Par nom"], ["a-traiter", "À traiter d'abord"], ["activite", "Activité récente"]], "Ordre des dossiers"),
+      droite,
     );
-    zone.replaceChildren(...(resume.length ? [barre] : []), corps);
+    const elementsBarre: HTMLElement[] = [barre];
+    if (doms.length > 1) {
+      const actuel = doms.some((d) => d.id === domaine) ? domaine : "";
+      const puces = el("div", "cl-puces puces-domaines");
+      puces.setAttribute("role", "group");
+      puces.setAttribute("aria-label", "Domaine");
+      const puce = (id: string, libelle: string, dom?: Domaine) => {
+        const b = el("button", actuel === id ? "filtre actif" : "filtre");
+        b.type = "button";
+        b.setAttribute("aria-pressed", String(actuel === id));
+        if (dom) b.append(marqueDomaine(dom));
+        b.append(el("span", "", libelle));
+        // Second clic sur le domaine choisi : tous les domaines.
+        b.addEventListener("click", () => {
+          localStorage.setItem(CLE_DOMAINE_DOSSIERS, id === actuel ? "" : id);
+          tout();
+        });
+        puces.append(b);
+      };
+      puce("", "Tous");
+      for (const d of doms) puce(d.id, d.nom, d);
+      elementsBarre.push(puces);
+    }
+    zone.replaceChildren(...(resume.length ? elementsBarre : []), corps);
   };
 
   // Filtre par nom : seul le corps est redessiné (la saisie garde le focus).
   const filtre = el("input", "filtre-dossiers");
   filtre.type = "search";
-  filtre.placeholder = "Filtrer par nom…";
-  filtre.setAttribute("aria-label", "Filtrer les dossiers par nom");
+  filtre.placeholder = "Filtrer : nom, établissement, commune, personne…";
+  filtre.setAttribute("aria-label", "Filtrer les dossiers (nom, établissement, commune, personne)");
   filtre.addEventListener("input", () => {
     texte = filtre.value;
     dessinerCorps();
@@ -2815,7 +2906,7 @@ function remplirConversationsFiche(): void {
   if (!f) return;
   f.titre.textContent = `Conversations (${f.convs.length})`;
   f.corps.replaceChildren(
-    listeConversations(f.convs, {
+    listeFiltrable(`fiche:${f.dossierId}`, f.convs, {
       dossier: false,
       vide: "Aucune conversation rattachée. Ouvrez un mail et cliquez sur « Rattacher à un dossier ».",
     }),
@@ -4746,7 +4837,7 @@ function ouvrirClasserFils(fils: GroupeAClasser[]): void {
     void (b.erreurs ? chargerAClasser() : Promise.resolve())
       .then(() => retirerFils(b.erreurs ? [] : fils.map((g) => g.cle), "classes"))
       .catch(erreur);
-  }, proposeesDes(fils));
+  }, proposeesDes(fils), fils.length === 1 ? fils[0].suggestions : []);
 }
 
 async function ecarterFils(fils: GroupeAClasser[], oui: boolean): Promise<void> {
@@ -5298,17 +5389,36 @@ const CLE_SECTIONS_ACLASSER = "argos.aClasserSections";
 /** En liste : sections repliées par défaut. */
 const REPLIEES_ACLASSER = new Set(["diffusions", "ecartes"]);
 
+/** Fil retenu par les filtres d'« À classer » (période, sens du dernier mail, non lus, objet et correspondants). */
+function filRetenu(g: GroupeAClasser, f: FiltresListe): boolean {
+  if (!dansPeriode(f, g.dernier)) return false;
+  const dernier = g.mails[g.mails.length - 1];
+  if (f.sens === "moi" && !dernier?.deMoi) return false;
+  if (f.sens === "recus" && dernier?.deMoi) return false;
+  if (f.nonLus && !g.mails.some((m) => m.nonLu)) return false;
+  return correspondTexte(f, [g.sujet, ...g.mails.flatMap((m) => [m.auteur, ...m.destinataires])].join(" "));
+}
+
 function afficherAClasser(): void {
   const vue = vueAClasser;
   if (!vue) return;
+  const avant = document.activeElement;
   const redessiner = () => afficherAClasser();
-  const fils = aTrier().filter(filDuCompte);
+  // Filtres de la vue : les sections, leurs chiffres et les actions groupées ne portent que sur ce qui reste.
+  const fa = filtresDe("aClasser");
+  const filtrer = (l: GroupeAClasser[]) => trier(l.filter((g) => filRetenu(g, fa)), fa, (g) => g.dernier);
+  const tousFils = aTrier().filter(filDuCompte);
+  const toutesDiffusions = vue.groupes.filter((g) => !g.ecarte && g.diffusion && filDuCompte(g));
+  const tousEcartes = vue.groupes.filter((g) => g.ecarte && filDuCompte(g));
+  const fils = filtrer(tousFils);
   // Détachés d'abord (même avec une suggestion sûre), puis sûrs, puis le reste.
   const detaches = fils.filter((g) => g.detache);
   const prets = fils.filter((g) => !g.detache && suggestionSure(g));
   const aDecider = fils.filter((g) => !g.detache && !suggestionSure(g));
-  const diffusions = vue.groupes.filter((g) => !g.ecarte && g.diffusion && filDuCompte(g));
-  const ecartes = vue.groupes.filter((g) => g.ecarte && filDuCompte(g));
+  const diffusions = filtrer(toutesDiffusions);
+  const ecartes = filtrer(tousEcartes);
+  const total = tousFils.length + toutesDiffusions.length + tousEcartes.length;
+  const affiches = fils.length + diffusions.length + ecartes.length;
   // Cases cochées de fils qui ne sont plus là : oubliées.
   for (const c of [...cochesAClasser]) if (!fils.some((g) => g.cle === c) && !diffusions.some((g) => g.cle === c)) cochesAClasser.delete(c);
   barresAClasser = [];
@@ -5363,14 +5473,26 @@ function afficherAClasser(): void {
   }
   regleProposee = null;
   elements.push(avis, ...encartApprentissage(vue));
-  if (!fils.length) elements.push(el("p", "vide", "Rien à classer : tous les mails récents sont dans un dossier ou écartés."));
+  if (!tousFils.length) elements.push(el("p", "vide", "Rien à classer : tous les mails récents sont dans un dossier ou écartés."));
 
-  /** Corps d'une section : barre, liste (ou message si vide), aide éventuelle. */
+  // Filtres : un seul pour toute la vue, montré en tête de la section ouverte (en tuiles, chaque section
+  // a sa copie de la barre, seule celle de la tuile choisie est visible ; en liste, la première seulement).
+  const avecFiltres = total >= SEUIL_FILTRES || filtresActifs(fa);
+  const filtrees = filtresActifs(fa);
+  let barreFiltresPosee = false;
+  const barreDeSection = (l: GroupeAClasser[]) => {
+    if (!avecFiltres || (!l.length && !filtrees) || (!tuiles && barreFiltresPosee)) return [];
+    barreFiltresPosee = true;
+    return [barreFiltres(fa, { cle: "aClasser", total, affiches, aClasser: true, changer: redessiner })];
+  };
+
+  /** Corps d'une section : filtres, barre, liste (ou message si vide), aide éventuelle. */
   const corps = (cle: string, l: GroupeAClasser[], vide: string, opts: { avant?: HTMLElement[]; barre?: boolean; tete?: HTMLElement | null } = {}) => {
     const div = el("div");
     if (opts.tete) div.append(opts.tete);
+    div.append(...barreDeSection(l));
     if (!l.length) {
-      div.append(el("p", "vide", vide));
+      div.append(el("p", "vide", filtrees ? "Aucun fil avec ces filtres." : vide));
       return div;
     }
     if (opts.barre !== false) div.append(barreSectionAClasser(l, redessiner, opts.avant));
@@ -5386,9 +5508,12 @@ function afficherAClasser(): void {
     const coches = prets.filter((g) => cochesAClasser.has(g.cle));
     const cible = coches.length ? coches : prets;
     const k = new Set(cible.map((g) => suggestionSure(g)!.dossierId)).size;
+    // Avec un filtre, « Tout » ne vise que les fils affichés, et le bouton le dit.
     tout.textContent = coches.length
       ? `Classer les ${pluriel(coches.length, "fil")} cochés (${pluriel(k, "dossier")})`
-      : `Tout classer (${pluriel(cible.length, "fil")}, ${pluriel(k, "dossier")})`;
+      : filtresActifs(fa)
+        ? `${cible.length > 1 ? `Classer les ${cible.length} fils affichés` : "Classer le fil affiché"} (${pluriel(k, "dossier")})`
+        : `Tout classer (${pluriel(cible.length, "fil")}, ${pluriel(k, "dossier")})`;
     tout.title = "Chaque fil dans son dossier proposé, avec l'état habituel (En attente si vous avez écrit le dernier mail). Un seul « Annuler » pour tout.";
   };
   majTout();
@@ -5430,7 +5555,8 @@ function afficherAClasser(): void {
     // En liste, une section vide facultative n'est pas montrée (en tuiles, sa tuile reste, grisée).
     if (!tuiles && !l.length && !["prets", "aDecider"].includes(cle)) sec.hidden = true;
     sections.push(sec);
-    defs.push({ cle, titre, vide: () => !l.length, aide: AIDES[cle]?.texte, ...def });
+    const resume = def.resume;
+    defs.push({ cle, titre, vide: () => !l.length, aide: AIDES[cle]?.texte, ...def, ...(filtrees ? { resume: () => `${resume()} · filtré` } : {}) });
   };
 
   ajouter("prets", "Prêts à classer", prets, corps("prets", prets, "Aucun fil avec une suggestion sûre.", { avant: [tout] }), {
@@ -5475,6 +5601,7 @@ function afficherAClasser(): void {
   bas.append(rafraichir);
   elements.push(bas);
   contenu.replaceChildren(...elements);
+  rendreFocusFiltre("aClasser", avant);
 
   if (focusAClasser) {
     const { section, index } = focusAClasser;
@@ -5630,6 +5757,7 @@ function choisirDossierPour(description: string, apres: (dossierId: string) => v
   clSujet.textContent = description;
   clEtatsBloc.hidden = true;
   clQ.value = "";
+  preparerAideClasser();
   afficherChoixDeplacer();
   dlgDeplacer.showModal();
   clQ.focus();
@@ -5648,6 +5776,7 @@ function ouvrirDeplacer(l: LigneConversation): void {
   clSujet.textContent = `« ${l.conversation.sujet || "(sans objet)"} » — actuellement dans ${nomDossier(l.dossierId)}. Tous les domaines sont proposés, le sien en tête.`;
   clEtatsBloc.hidden = true;
   clQ.value = "";
+  preparerAideClasser(l.conversation.id);
   afficherChoixDeplacer();
   dlgDeplacer.showModal();
   clQ.focus();
@@ -5660,6 +5789,7 @@ function ouvrirClasser(
   etat: EtatRattachement,
   apres: (b: BilanClassement, dossierId: string) => void,
   proposees: string[] = [],
+  suggestions: SuggestionClassement[] = [],
 ): void {
   aDeplacer = null;
   aChoisirDlg = null;
@@ -5672,6 +5802,7 @@ function ouvrirClasser(
   clEtatsBloc.hidden = false;
   afficherEtatsClasser();
   clQ.value = "";
+  preparerAideClasser(undefined, suggestions);
   afficherChoixDeplacer();
   dlgDeplacer.showModal();
   clQ.focus();
@@ -5696,89 +5827,230 @@ function afficherEtatsClasser(): void {
   );
 }
 
-/** Dossiers proposés pour un classement : tous les dossiers ouverts, puis chaque domaine « à attribuer plus tard ». */
 /** Domaines dépliés dans la fenêtre « Classer… » (au-delà de SEUIL_REPLI dossiers, repliés sans recherche). */
 const depliesClasser = new Set<string>();
 
+/** Filtres de la fenêtre « Classer… » / « Attribuer… » (remis à zéro à chaque ouverture). */
+const filtresClasser = { domaine: "", clos: false };
+/** Suggestions et récents de la fenêtre ouverte (`aideClasser`, ou les suggestions d'un fil d'« À classer »). */
+let aideClasser: { suggestions: { dossierId: string; force: "sure" | "probable"; raison: string; ambigue?: true }[]; recents: string[] } = {
+  suggestions: [],
+  recents: [],
+};
+/** Ouverture en cours : une réponse arrivée après la fermeture ou une autre ouverture est ignorée. */
+let ouvertureClasser = 0;
+
+/** Prépare les filtres et lit suggestions et récents (la liste s'affiche tout de suite, puis se complète). */
+function preparerAideClasser(conversationId?: string, suggestions: SuggestionClassement[] = []): void {
+  filtresClasser.domaine = "";
+  filtresClasser.clos = false;
+  aideClasser = { suggestions, recents: [] };
+  const tour = ++ouvertureClasser;
+  void envoyer<AideRattachement>({ type: "aideClasser", conversationId })
+    .then((r) => {
+      if (tour !== ouvertureClasser || !dlgDeplacer.open) return;
+      aideClasser = { suggestions: conversationId ? r.suggestions : suggestions, recents: r.recents };
+      afficherChoixDeplacer();
+    })
+    .catch(console.error);
+}
+
+/** Texte cherché d'un dossier, champ par champ (lisible : établissement → nom et commune, personne → nom). */
+function textesDossier(d: Dossier, dom: Domaine): { label: string; valeur: string }[] {
+  const res: { label: string; valeur: string }[] = [];
+  for (const c of dom.champs) {
+    const v = d.valeurs?.[c.id];
+    if (!v || c.masque || d.champsMasques?.includes(c.id)) continue;
+    let lisible = "";
+    if (c.type === "etablissement") {
+      const e = etabParUai.get(v);
+      lisible = e ? `${e.nom}, ${e.commune}` : v;
+    } else if (c.type === "personne") lisible = `${nomPersonne(v)} ${v}`;
+    else if (c.type === "personnes") {
+      try {
+        lisible = (JSON.parse(v) as { email: string }[]).map((p) => `${nomPersonne(p.email)} ${p.email}`).join(", ");
+      } catch {
+        lisible = "";
+      }
+    } else if (c.type === "texte" || c.type === "choix" || c.type === "choix_multiple" || c.type === "texte_long") lisible = v.replace(/\s+/g, " ");
+    if (lisible) res.push({ label: c.label, valeur: lisible });
+  }
+  return res;
+}
+
+type ChoixClasser =
+  | { type: "titre"; texte: string }
+  | { type: "dossier"; id: string; nom: string; domaine: Domaine; aide: string; force?: "sure" | "probable" }
+  | { type: "repli"; domaine: Domaine; n: number; ouvert: boolean };
+
 /**
- * Choix de la fenêtre « Classer… » : avec une recherche, les dossiers qui correspondent (par nom) ;
- * sans recherche, par domaine, un grand domaine replié
- * sur une ligne (`replie` : nombre de dossiers). « À attribuer plus tard » en dernier.
+ * Choix de la fenêtre « Classer… » : avec une recherche, les dossiers qui correspondent (nom, domaine,
+ * ou un champ : établissement, personne, texte ; la ligne dit lequel) ; sans recherche, « Suggérés »,
+ * « Récents », puis tous les dossiers par domaine (le domaine du fil en tête ; un grand domaine replié
+ * sur une ligne) et chaque domaine « à attribuer plus tard » en dernier. Filtres : domaine, clos.
+ * `exclu` : dossier actuel ; `sansGeneral` : pas de « à attribuer plus tard » (rendez-vous).
  */
-function choixClasser(t: string, domaineEnTete?: string): { id: string; nom: string; domaine: Domaine; replie?: number; ouvert?: boolean }[] {
-  const res: { id: string; nom: string; domaine: Domaine; replie?: number; ouvert?: boolean }[] = [];
-  const general: { id: string; nom: string; domaine: Domaine }[] = [];
-  const garde = (x: { nom: string; domaine: Domaine }) => !t || sansAccents(`${x.domaine.nom} ${x.nom}`).includes(sansAccents(t));
-  // « Déplacer… » : le domaine de la conversation d'abord.
-  const domaines = [...donnees.domaines].sort((a, b) => Number(b.id === domaineEnTete) - Number(a.id === domaineEnTete));
-  for (const domaine of domaines) {
-    const ici: { id: string; nom: string; domaine: Domaine }[] = [];
-    for (const d of donnees.dossiers.filter((x) => x.domaineId === domaine.id && x.etat !== "clos")) {
-      if (d.etat === ARCHIVE) continue;
-      if (d.id === domaine.dossierGeneralId) general.push({ id: d.id, nom: `${domaine.nom} (à attribuer plus tard)`, domaine });
-      else ici.push({ id: d.id, nom: d.nom, domaine });
+function choixClasser(t: string, domaineEnTete: string | undefined, exclu: string | undefined, sansGeneral: boolean): ChoixClasser[] {
+  const mots = sansAccents(t).split(/\s+/).filter(Boolean);
+  const generaux = new Set(donnees.domaines.map((x) => x.dossierGeneralId));
+  const domaines = [...donnees.domaines]
+    .filter((x) => !filtresClasser.domaine || x.id === filtresClasser.domaine)
+    .sort((a, b) => Number(b.id === domaineEnTete) - Number(a.id === domaineEnTete));
+  const domaineDe = new Map(donnees.domaines.map((x) => [x.id, x]));
+  const admis = (d: Dossier) =>
+    d.id !== exclu && d.etat !== ARCHIVE && (filtresClasser.clos || d.etat !== "clos") && (!filtresClasser.domaine || d.domaineId === filtresClasser.domaine);
+  const etiquette = (d: Dossier, dom: Domaine) => (d.etat === "clos" ? `${dom.nom} · clos` : dom.nom);
+
+  const res: ChoixClasser[] = [];
+  const general: ChoixClasser[] = [];
+  if (mots.length) {
+    // Recherche : tous les mots, dans le nom (avec le domaine) ou dans un même champ.
+    const trouves: ChoixClasser[] = [];
+    for (const d of donnees.dossiers) {
+      const dom = domaineDe.get(d.domaineId);
+      if (!dom || !admis(d)) continue;
+      const estGeneral = generaux.has(d.id);
+      if (estGeneral && sansGeneral) continue;
+      const nom = estGeneral ? `${dom.nom} (à attribuer plus tard)` : d.nom;
+      const tous = (texte: string) => mots.every((m) => sansAccents(texte).includes(m));
+      if (tous(`${dom.nom} ${nom}`)) {
+        (estGeneral ? general : trouves).push({ type: "dossier", id: d.id, nom, domaine: dom, aide: etiquette(d, dom) });
+        continue;
+      }
+      if (estGeneral) continue;
+      const champ = textesDossier(d, dom).find((c) => tous(`${dom.nom} ${d.nom} ${c.label} ${c.valeur}`));
+      if (champ) trouves.push({ type: "dossier", id: d.id, nom, domaine: dom, aide: `${champ.label} : ${champ.valeur}` });
     }
-    const gardes = ici.filter(garde);
-    if (!t && gardes.length > SEUIL_REPLI) {
-      // Grand domaine : une ligne qui le déplie ou le replie.
+    trouves.sort((a, b) => (a.type === "dossier" && b.type === "dossier" ? a.nom.localeCompare(b.nom, "fr") : 0));
+    return [...trouves, ...general];
+  }
+
+  // Sans recherche : suggestions et récents d'abord (sans doublon), puis tout.
+  const dejaVus = new Set<string>();
+  const ligne = (id: string, force?: "sure" | "probable", raison?: string): ChoixClasser | null => {
+    const d = donnees.dossiers.find((x) => x.id === id);
+    const dom = d && domaineDe.get(d.domaineId);
+    if (!d || !dom || !admis(d) || dejaVus.has(id)) return null;
+    const estGeneral = generaux.has(d.id);
+    if (estGeneral && sansGeneral) return null;
+    dejaVus.add(id);
+    return { type: "dossier", id, nom: estGeneral ? `${dom.nom} (à attribuer plus tard)` : d.nom, domaine: dom, aide: raison ?? etiquette(d, dom), force };
+  };
+  const suggeres = aideClasser.suggestions.map((x) => ligne(x.dossierId, x.ambigue ? "probable" : x.force, x.raison)).filter((x): x is ChoixClasser => !!x);
+  if (suggeres.length) res.push({ type: "titre", texte: "Suggérés pour ce fil" }, ...suggeres);
+  const recents = aideClasser.recents.map((id) => ligne(id)).filter((x): x is ChoixClasser => !!x);
+  if (recents.length) res.push({ type: "titre", texte: "Récents" }, ...recents);
+  if (res.length) res.push({ type: "titre", texte: "Tous les dossiers" });
+
+  for (const domaine of domaines) {
+    const ici: ChoixClasser[] = [];
+    for (const d of donnees.dossiers.filter((x) => x.domaineId === domaine.id && admis(x))) {
+      if (d.id === domaine.dossierGeneralId) {
+        if (!sansGeneral) general.push({ type: "dossier", id: d.id, nom: `${domaine.nom} (à attribuer plus tard)`, domaine, aide: domaine.nom });
+      } else ici.push({ type: "dossier", id: d.id, nom: d.nom, domaine, aide: etiquette(d, domaine) });
+    }
+    if (ici.length > SEUIL_REPLI && !filtresClasser.domaine) {
+      // Grand domaine : une ligne qui le déplie ou le replie (un seul domaine choisi : déplié).
       const ouvert = depliesClasser.has(domaine.id);
-      res.push({ id: domaine.id, nom: domaine.nom, domaine, replie: gardes.length, ouvert });
+      res.push({ type: "repli", domaine, n: ici.length, ouvert });
       if (!ouvert) continue;
     }
-    gardes.sort((a, b) => a.nom.localeCompare(b.nom, "fr"));
-    res.push(...gardes);
+    ici.sort((a, b) => (a.type === "dossier" && b.type === "dossier" ? a.nom.localeCompare(b.nom, "fr") : 0));
+    res.push(...ici);
   }
-  if (t) res.sort((a, b) => a.nom.localeCompare(b.nom, "fr"));
-  return [...res, ...general.filter(garde)];
+  return [...res, ...general];
+}
+
+/** Ligne des filtres de la fenêtre : un domaine (puces) et « Inclure les clos ». */
+function afficherFiltresClasser(): void {
+  const zone = document.getElementById("cl-filtres") as HTMLElement;
+  const puces = el("div", "cl-puces");
+  puces.setAttribute("role", "group");
+  puces.setAttribute("aria-label", "Domaine");
+  const puce = (id: string, libelle: string, dom?: Domaine) => {
+    const b = el("button", filtresClasser.domaine === id ? "filtre actif" : "filtre");
+    b.type = "button";
+    b.setAttribute("aria-pressed", String(filtresClasser.domaine === id));
+    if (dom) b.append(marqueDomaine(dom));
+    b.append(el("span", "", libelle));
+    b.addEventListener("click", () => {
+      filtresClasser.domaine = id;
+      afficherChoixDeplacer();
+      clQ.focus();
+    });
+    puces.append(b);
+  };
+  if (donnees.domaines.length > 1) {
+    puce("", "Tous");
+    for (const d of donnees.domaines) puce(d.id, d.nom, d);
+  }
+  const clos = el("label", "case cl-clos");
+  const coche = el("input");
+  coche.type = "checkbox";
+  coche.checked = filtresClasser.clos;
+  coche.addEventListener("change", () => {
+    filtresClasser.clos = coche.checked;
+    afficherChoixDeplacer();
+  });
+  clos.append(coche, " Inclure les dossiers clos");
+  zone.replaceChildren(puces, clos);
 }
 
 function afficherChoixDeplacer(): void {
-  const t = clQ.value.trim().toLowerCase();
-  if (aClasserDlg || aChoisirDlg || aDeplacer) {
-    const c = aClasserDlg;
-    const libre = aChoisirDlg;
-    // « Déplacer… » / « Attribuer… » : tous les domaines (le sien en tête), sauf le dossier actuel.
-    const l = aDeplacer;
-    const generaux = new Set(donnees.domaines.map((x) => x.dossierGeneralId));
-    const choix = choixClasser(t, l?.domaineId).filter((x) => (!libre || !generaux.has(x.id)) && x.id !== l?.dossierId);
-    if (!choix.length) {
-      clListe.replaceChildren(el("li", "vide", t ? "Aucun dossier ne correspond." : "Aucun dossier."));
-      return;
-    }
-    clListe.replaceChildren(
-      ...choix.map((x) => {
-        const li = el("li");
-        const b = el("button", "noeud choix-dossier");
-        b.type = "button";
-        if (x.replie) {
-          // Grand domaine replié : un clic le déplie (taper un nom le fait aussi).
-          b.classList.add("ligne-domaine-repli");
-          b.setAttribute("aria-expanded", String(!!x.ouvert));
-          b.append(marqueDomaine(x.domaine), el("span", "", `${x.domaine.nom} · ${x.replie} dossiers ${x.ouvert ? "▾" : "▸"}`), el("span", "aide", x.ouvert ? "replier" : "déplier, ou tapez un nom"));
-          b.addEventListener("click", () => {
-            if (x.ouvert) depliesClasser.delete(x.domaine.id);
-            else depliesClasser.add(x.domaine.id);
-            afficherChoixDeplacer();
-            clListe.querySelector<HTMLElement>(`[data-domaine-repli="${CSS.escape(x.domaine.id)}"]`)?.focus();
-          });
-          b.dataset.domaineRepli = x.domaine.id;
-          li.append(b);
-          return li;
-        }
-        b.append(marqueDomaine(x.domaine), el("span", "", x.nom), el("span", "aide", x.domaine.nom));
+  const t = clQ.value.trim();
+  if (!(aClasserDlg || aChoisirDlg || aDeplacer)) return;
+  const c = aClasserDlg;
+  const libre = aChoisirDlg;
+  // « Déplacer… » / « Attribuer… » : tous les domaines (le sien en tête), sauf le dossier actuel.
+  const l = aDeplacer;
+  afficherFiltresClasser();
+  const choix = choixClasser(t, l?.domaineId, l?.dossierId, !!libre);
+  if (!choix.some((x) => x.type !== "titre")) {
+    const filtre = filtresClasser.domaine || !filtresClasser.clos;
+    clListe.replaceChildren(el("li", "vide", t ? `Aucun dossier ne correspond${filtre ? " (avec ces filtres)" : ""}.` : "Aucun dossier."));
+    return;
+  }
+  clListe.replaceChildren(
+    ...choix.map((x) => {
+      const li = el("li");
+      if (x.type === "titre") {
+        li.className = "cl-titre-groupe";
+        li.textContent = x.texte;
+        li.setAttribute("role", "presentation");
+        return li;
+      }
+      const b = el("button", "noeud choix-dossier");
+      b.type = "button";
+      if (x.type === "repli") {
+        // Grand domaine replié : un clic le déplie (taper un nom le fait aussi).
+        b.classList.add("ligne-domaine-repli");
+        b.setAttribute("aria-expanded", String(x.ouvert));
+        b.append(marqueDomaine(x.domaine), el("span", "", `${x.domaine.nom} · ${x.n} dossiers ${x.ouvert ? "▾" : "▸"}`), el("span", "aide", x.ouvert ? "replier" : "déplier, ou tapez un nom"));
         b.addEventListener("click", () => {
-          if (libre) {
-            dlgDeplacer.close();
-            aChoisirDlg = null;
-            libre.apres(x.id);
-          } else if (c) void classerVers(c, x.id).catch(erreur);
-          else if (l) void deplacerVers(l, x.id).catch(erreur);
+          if (x.ouvert) depliesClasser.delete(x.domaine.id);
+          else depliesClasser.add(x.domaine.id);
+          afficherChoixDeplacer();
+          clListe.querySelector<HTMLElement>(`[data-domaine-repli="${CSS.escape(x.domaine.id)}"]`)?.focus();
         });
+        b.dataset.domaineRepli = x.domaine.id;
         li.append(b);
         return li;
-      }),
-    );
-  }
+      }
+      b.append(marqueDomaine(x.domaine), el("span", "", x.nom));
+      if (x.force) b.append(el("span", `force-suggestion ${x.force}`, x.force === "sure" ? "sûre" : "probable"));
+      b.append(el("span", "aide", x.aide));
+      b.addEventListener("click", () => {
+        if (libre) {
+          dlgDeplacer.close();
+          aChoisirDlg = null;
+          libre.apres(x.id);
+        } else if (c) void classerVers(c, x.id).catch(erreur);
+        else if (l) void deplacerVers(l, x.id).catch(erreur);
+      });
+      li.append(b);
+      return li;
+    }),
+  );
 }
 
 async function deplacerVers(l: LigneConversation, dossierId: string): Promise<void> {
@@ -5841,10 +6113,25 @@ async function classerVers(c: NonNullable<typeof aClasserDlg>, dossierId: string
 
 clQ.addEventListener("input", afficherChoixDeplacer);
 clQ.addEventListener("keydown", (ev) => {
-  // Entrée : premier dossier de la liste.
+  // Entrée : premier dossier de la liste ; ↓ : on descend dans la liste.
+  if (ev.key === "ArrowDown") {
+    ev.preventDefault();
+    clListe.querySelector<HTMLButtonElement>("button")?.focus();
+    return;
+  }
   if (ev.key !== "Enter") return;
   ev.preventDefault();
   (clListe.querySelector("button") as HTMLButtonElement | null)?.click();
+});
+// ↑ ↓ entre les lignes de la liste ; ↑ sur la première revient à la recherche.
+clListe.addEventListener("keydown", (ev) => {
+  if (ev.key !== "ArrowDown" && ev.key !== "ArrowUp") return;
+  const boutons = [...clListe.querySelectorAll<HTMLButtonElement>("button")];
+  const i = boutons.indexOf(document.activeElement as HTMLButtonElement);
+  if (i < 0) return;
+  ev.preventDefault();
+  const cible = ev.key === "ArrowDown" ? boutons[i + 1] : boutons[i - 1];
+  (cible ?? (ev.key === "ArrowUp" ? clQ : boutons[i])).focus();
 });
 document.getElementById("cl-annuler")?.addEventListener("click", () => dlgDeplacer.close());
 document.getElementById("cl-nouveau")?.addEventListener("click", () => {

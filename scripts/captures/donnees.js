@@ -44,6 +44,8 @@
   const c2 = conv("c2", "Ordre du jour du conseil pédagogique", ["Paul Roche <p.roche@ex.fr>"], 1);
   const c3 = conv("c3", "Séance labo : les grandeurs", ["Anne Leblanc <a.leblanc@ex.fr>"], 2);
   const c4 = conv("c4", "Compte rendu à relire", ["Julie Faure <j.faure@ex.fr>"], 9);
+  const c5 = conv("c5", "Dates des évaluations communes", ["Claire Martin <c.martin@ex.fr>"], 12);
+  const c6 = conv("c6", "Projet fractions : bilan de période", ["Paul Roche <p.roche@ex.fr>"], 40);
   const mail = (id, auteur, sujet, n, deMoi = false) => ({ headerMessageId: id, auteur, destinataires: ["moi@ac-orleans-tours.fr"], date: j(-n), sujet, deMoi });
   const R = {
     listerDomainesEtDossiers: { domaines, dossiers },
@@ -72,12 +74,14 @@
     aClasser: { jours: 14, debut: "", debutEffectif: "", seuilDiffusion: 15, apprentissage: { propositions: [], promotions: [] }, groupes: [
       { cle: "k1", sujet: "Inscription au stage « Enseigner l'algorithmique »", mails: [mail("k1", "Formation continue <dafpen@ex.fr>", "Inscription", 0)], dernier: j(0), diffusion: false, ecarte: false, suggestions: [{ dossierId: "g2", raison: "règle « Formations »", force: "sure", source: { cle: "regle:a", nom: "Formations" } }] },
       { cle: "k2", sujet: "Question sur la progression de 4e", mails: [mail("k2", "Claire Martin <c.martin@ex.fr>", "Question", 0), mail("k2b", "Moi <moi@ac-orleans-tours.fr>", "Re: Question", 0, true)], dernier: j(0), diffusion: false, ecarte: false, suggestions: [{ dossierId: "hugo", raison: "Claire Martin y figure (6 mails)", force: "sure", source: { cle: "personne:c", nom: "Claire Martin" } }, { dossierId: "curie", raison: "Claire Martin y figure (2 mails)", force: "probable", source: { cle: "personne:c", nom: "Claire Martin" } }] },
+      { cle: "k4", sujet: "Réunion des coordonnateurs de bassin", mails: [mail("k4", "Anne Leblanc <a.leblanc@ex.fr>", "Réunion", 3)], dernier: j(-3), diffusion: false, ecarte: false, suggestions: [{ dossierId: "labo-v", raison: "Anne Leblanc y figure (5 mails)", force: "sure", source: { cle: "personne:a", nom: "Anne Leblanc" } }] },
+      { cle: "k5", sujet: "Question d'un parent d'élève", mails: [mail("k5", "Inconnu <parent@ex.fr>", "Question", 5)], dernier: j(-5), diffusion: false, ecarte: false, suggestions: [] },
       { cle: "k3", sujet: "Lettre d'information du réseau", mails: [mail("k3", "Réseau <ne-pas-repondre@ex.fr>", "Lettre", 1)], dernier: j(-1), diffusion: true, raisonDiffusion: "Automatique", ecarte: false, suggestions: [] },
     ] },
     resumeDomaine: [{ dossier: dossiers[3], aTraiter: 2, enAttente: 1, total: 6, activite: j(0) }, { dossier: dossiers[4], aTraiter: 0, enAttente: 1, total: 3, activite: j(-3) },
       { dossier: dossiers[5], aTraiter: 1, enAttente: 0, total: 4, activite: j(-1) }, { dossier: dossiers[6], aTraiter: 0, enAttente: 0, total: 2, activite: j(-9) },
       { dossier: dossiers[7], aTraiter: 0, enAttente: 0, total: 1, activite: j(-2) }],
-    conversationsDuDossier: [ligne("r1", "hugo", "a_traiter", c1), ligne("r2", "hugo", "en_attente", c2, 1)],
+    conversationsDuDossier: [ligne("r1", "hugo", "a_traiter", c1), ligne("r2", "hugo", "en_attente", c2, 1), ligne("r5", "hugo", "pour_info", c5, 12), ligne("r6", "hugo", "fait", c6, 40)],
     documentsDuDossier: [{ nom: "Compte-rendu-visite.pdf", taille: 412000, contentType: "application/pdf", genre: "pdf", headerMessageId: "c1", partName: "1.2", messageId: 1, date: j(-1), auteur: "Claire Martin <c.martin@ex.fr>", deMoi: false, sujet: "Visite en classe de 5e", exemplaires: 2, masque: false },
       { nom: "Progression-5e.ods", taille: 38000, contentType: "application/vnd.oasis.opendocument.spreadsheet", genre: "tableur", headerMessageId: "c2", partName: "1.3", messageId: 2, date: j(-4), auteur: "Paul Roche <p.roche@ex.fr>", deMoi: false, sujet: "Ordre du jour", exemplaires: 1, masque: false },
       { nom: "Seance-fractions.odt", taille: 52000, contentType: "application/vnd.oasis.opendocument.text", genre: "texte", headerMessageId: "c2", partName: "1.4", messageId: 2, date: j(-6), auteur: "Moi <moi@ac-orleans-tours.fr>", deMoi: true, sujet: "Ordre du jour", exemplaires: 1, masque: false }],
@@ -100,10 +104,36 @@
       etablissementsMajLe: j(-12), derniereSauvegarde: j(-3), schema: 2, installeLe: j(-40), menage: { cacheAgendas: 150000, anciennesCopies: 4900000, ecartes: 23 } },
     // Agendas et tâches (1.2, 1.3) : pas d'agenda Google dans les captures, quelques tâches fictives.
     listerAgendas: [], rendezVousDuDossier: [], tachesDuDossier: taches,
+    // Options (aperçu local, npm run apercu) : profil, comptes, sauvegardes, IGN…
+    profil: { prenom: "Camille", nom: "Durand", telephone: "02 38 00 00 01",
+      roles: [{ id: "role1", fonction: "IA-IPR de mathématiques", lieu: { libelle: "Rectorat d'Orléans-Tours" }, domaines: ["rpdm"], principal: true }] },
+    lieuxDeplacement: { administratives: [{ roleId: "role1", fonction: "IA-IPR de mathématiques", lieu: { libelle: "Rectorat d'Orléans-Tours" }, domaines: ["rpdm"], principal: true }] },
+    listerComptes: [
+      { id: "moi@ac-orleans-tours.fr", nomThunderbird: "moi@ac-orleans-tours.fr", adresses: ["moi@ac-orleans-tours.fr"], suivi: true, nom: "Académie", couleur: "#1d6fd8", parDefaut: true },
+      { id: "moi@univ-orleans.fr", nomThunderbird: "moi@univ-orleans.fr", adresses: ["moi@univ-orleans.fr"], suivi: true, nom: "Université", couleur: "#b3478c", parDefaut: false },
+    ],
+    messageries: [{ id: "m1", nom: "Zulip", url: "https://zulip.example.fr", icone: "bulles", barre: true }],
+    sauvegardesMail: { machine: { id: "mac", nom: "Mac" }, recues: [] },
+    phraseSauvegarde: null, sauvegardeAvantMaj: true,
+    listerCorrespondancesTb: [{ id: "tb1", compte: "moi@ac-orleans-tours.fr", chemin: "/INBOX/Collèges/Hugo", nom: "Hugo", dossierId: "hugo", creeLe: j(-20), vuLe: j(0) }],
+    statsSuggestions: [{ sorte: "personne", proposees: 30, acceptees: 21, refusees: 3 }, { sorte: "uai", proposees: 12, acceptees: 11, refusees: 0 }],
+    etatIgn: { actif: false, permission: false, choisi: false },
+    // Fenêtre « Attribuer… » / « Classer… » : suggestions pour la conversation, dossiers récents.
+    aideClasser: { suggestions: [{ dossierId: "curie", raison: "Paul Roche y figure (4 mails)", force: "sure", source: { cle: "personne:p", nom: "Paul Roche" }, nom: "Collège Marie Curie", domaine: domaines[0], general: false }],
+      recents: ["hugo", "labo-v"] },
     toutesLesTaches: taches.map((t) => ({ tache: t, dossierId: "hugo", dossier: "Collège Victor Hugo", domaine: domaines[0] })),
   };
   window.messenger = {
-    runtime: { sendMessage: async (r) => structuredClone(R[r.type] ?? null), onMessage: { addListener() {} }, getManifest: () => ({ version: "1.0.0" }) },
+    runtime: {
+      // Requête sans réponse préparée (une modification, le plus souvent) : rien n'est enregistré.
+      sendMessage: async (r) => {
+        if (!(r.type in R)) console.info(`[données fictives] requête sans réponse : ${r.type}`);
+        return structuredClone(R[r.type] ?? null);
+      },
+      onMessage: { addListener() {} }, getManifest: () => ({ version: "1.0.0" }),
+      getBrowserInfo: async () => ({ name: "Thunderbird", version: "128.5.0" }), getPlatformInfo: async () => ({ os: "mac", arch: "aarch64" }),
+    },
+    permissions: { contains: async () => false, request: async () => false, remove: async () => true },
     messages: { getAttachmentFile: async () => { throw new Error("capture"); } },
   };
 })();

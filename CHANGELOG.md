@@ -8,6 +8,25 @@ Rubriques : **Ajouté**, **Modifié**, **Corrigé**, **Retiré**, **Données** (
 
 ## [Non publié]
 
+## [1.6.0-rc.11] — 2026-12-19 (manifest 1.5.99.11)
+
+### En bref
+- [liste] **Filtrer pour classer** : « À classer », les conversations à attribuer et celles d'un dossier se filtrent par texte, période, état ou compte.
+- [dossier] **Classer… plus malin** : la fenêtre cherche aussi dans les champs (établissement, commune, personne) et propose d'abord les dossiers suggérés et récents.
+- [tuiles] **Tous les dossiers** : barre plus compacte, domaines en puces, filtre dans les champs.
+- [reglages] **Options sur toute la largeur**, sans trou entre les cartes, et un onglet pour « Un problème, une idée ? ».
+- [bulle] **Messages moins gênants** : ils s'affichent en bas de la colonne de gauche et se ferment avec Échap.
+
+### Ajouté
+- **Filtres des listes de classement** : « À attribuer » (page du domaine), conversations d'un dossier et « À classer » ont une barre de filtres (à partir de 4 éléments) : texte (objet, noms et adresses, sans accents), période du dernier mail (7 jours, 30 jours, 3 mois), état et compte (conversations), dernier mail reçu ou écrit par moi et non lus (À classer, « Plus de filtres »), ordre (récents ou anciens d'abord). « 12 sur 40 » et « Effacer les filtres » ; dans À classer, la barre est en tête de la section ouverte (un seul filtre pour toute la vue, les tuiles disent « filtré ») ; avec un filtre, « Tout classer » devient « Classer les N fils affichés » et la sélection ne garde que les fils visibles. Les filtres durent le temps de l'onglet.
+- **Fenêtre « Attribuer… », « Déplacer… », « Classer… »** : la recherche porte aussi sur les champs des dossiers (établissement et sa commune, personnes, textes ; la ligne dit quel champ correspond) ; sans recherche, « Suggérés pour ce fil » (même calcul qu'À classer, avec « sûre ») et « Récents » viennent en tête ; filtre par domaine et case « Inclure les dossiers clos » ; ↑ ↓ pour parcourir la liste.
+
+### Modifié
+- **Tous les dossiers** : barre revue. Le filtre cherche aussi dans les champs (établissement, commune, personnes, textes) ; état et ordre en listes compactes ; domaines en puces avec leur marque (un second clic revient à tous), au lieu d'une rangée de cases qui débordait avec beaucoup de domaines.
+- **Toasts** (« Classé dans… », « Annuler ») : en bas de la colonne de l'arbre, pour ne plus couvrir les listes et les boutons (en bas à gauche dans Options, où l'arbre est masqué). Échap les ferme ; 5 secondes pour un simple constat, 8 quand il y a « Annuler » ou « Ouvrir » ; une fenêtre ouverte les fait attendre sa fermeture au lieu de les cacher.
+- **Options sur toute la largeur** : les cartes se rangent en colonnes, chacune sous la précédente, sans trou entre elles ; autant de colonnes que la largeur le permet (trois au plus, jamais plus que de cartes : une carte seule prend toute la largeur ; une seule colonne sur un écran étroit).
+- **« Un problème, une idée ? » a son onglet** dans Options. L'onglet « Apparence et aide » devient « Apparence et version » (Apparence, Premiers pas, Version et mises à jour).
+
 ## [1.6.0-rc.10] — 2026-12-19 (manifest 1.5.99.10)
 
 ### En bref

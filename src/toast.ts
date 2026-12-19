@@ -1,10 +1,15 @@
 // Toast de l'onglet Argos : ce qui vient d'être fait, avec « Annuler » quand c'est possible.
-// Un seul à la fois (le suivant le remplace) ; 8 secondes, prolongé tant que la souris est dessus.
+// Un seul à la fois (le suivant le remplace). Placé en bas de la colonne de l'arbre, pour ne jamais
+// couvrir le contenu (en bas à gauche du contenu quand l'arbre est masqué : Options). 5 secondes pour
+// un simple constat, 8 avec un bouton ; prolongé tant que la souris est dessus ; Échap le ferme ;
+// jamais de focus pris ; une fenêtre modale ouverte le fait attendre sa fermeture.
 
 import { envoyer, type ResultatAnnulation } from "./messages";
 import { icone, type NomIcone } from "./icones";
 
-const DUREE_MS = 8000;
+/** Simple constat ; avec un bouton (« Annuler », « Ouvrir »), le temps de cliquer. */
+const DUREE_MS = 5000;
+const DUREE_AVEC_BOUTON_MS = 8000;
 
 export interface OptionsToast {
   message: string;
@@ -32,7 +37,35 @@ function zoneToasts(): HTMLElement {
   return zone;
 }
 
+/** Fenêtre modale ouverte (le toast, dessous, passerait inaperçu). */
+function fenetreOuverte(): HTMLDialogElement | null {
+  return [...document.querySelectorAll<HTMLDialogElement>("dialog[open]")].find((d) => d.matches(":modal")) ?? null;
+}
+
+/** Échap ferme le toast, sauf dans une saisie ou une fenêtre (où Échap a déjà un sens). */
+function installerEchap(): void {
+  document.addEventListener("keydown", (ev) => {
+    if (ev.key !== "Escape" || ev.defaultPrevented || !zone?.childElementCount || fenetreOuverte()) return;
+    const cible = ev.target as HTMLElement | null;
+    if (cible?.closest("input, textarea, select, [contenteditable]") && !cible.closest(".toast")) return;
+    zone.replaceChildren();
+    window.clearTimeout(minuterie);
+    ev.preventDefault();
+  });
+}
+let echapInstalle = false;
+
 export function toast(o: OptionsToast): void {
+  // Une fenêtre est ouverte : le toast attend qu'elle se ferme (il resterait caché dessous).
+  const fenetre = fenetreOuverte();
+  if (fenetre) {
+    fenetre.addEventListener("close", () => window.setTimeout(() => toast(o), 50), { once: true });
+    return;
+  }
+  if (!echapInstalle) {
+    installerEchap();
+    echapInstalle = true;
+  }
   const z = zoneToasts();
   window.clearTimeout(minuterie);
   const t = document.createElement("div");
@@ -42,6 +75,8 @@ export function toast(o: OptionsToast): void {
   texte.className = "toast-texte";
   texte.textContent = o.message;
   t.append(texte);
+  const actions = document.createElement("div");
+  actions.className = "toast-actions";
 
   if (o.action) {
     const { libelle, faire } = o.action;
@@ -53,7 +88,7 @@ export function toast(o: OptionsToast): void {
       t.remove();
       void faire();
     });
-    t.append(b);
+    actions.append(b);
   }
 
   const jetons = (o.annulations ?? []).filter((j): j is string => !!j);
@@ -77,7 +112,7 @@ export function toast(o: OptionsToast): void {
       toast({ message: res.message, icone: res.ok ? "actualiser" : "x" });
       if (res.ok) await o.apresAnnulation?.();
     });
-    t.append(annuler);
+    actions.append(annuler);
   } else if (o.annulerLocal) {
     const annuler = document.createElement("button");
     annuler.type = "button";
@@ -94,7 +129,7 @@ export function toast(o: OptionsToast): void {
         toast({ message: "L'annulation a échoué : voir la console.", icone: "x" });
       }
     });
-    t.append(annuler);
+    actions.append(annuler);
   }
 
   const fermer = document.createElement("button");
@@ -105,9 +140,12 @@ export function toast(o: OptionsToast): void {
   fermer.append(icone("x", 14));
   fermer.addEventListener("click", () => t.remove());
   t.append(fermer);
+  if (actions.childElementCount) t.append(actions);
 
+  const duree = actions.childElementCount ? DUREE_AVEC_BOUTON_MS : DUREE_MS;
   const partir = () => {
-    minuterie = window.setTimeout(() => t.remove(), DUREE_MS);
+    window.clearTimeout(minuterie);
+    minuterie = window.setTimeout(() => t.remove(), duree);
   };
   t.addEventListener("mouseenter", () => window.clearTimeout(minuterie));
   t.addEventListener("mouseleave", partir);

@@ -180,9 +180,31 @@ dialog:modal h2 { cursor: move; touch-action: none; }
 .secondaire.petit { height: var(--h-petit); padding: 0 10px; font-size: 12px; border-radius: var(--rayon); }
 .retirer { width: 26px; height: var(--h-petit); border: 0; border-radius: var(--rayon); background: none; color: var(--gris); font-size: 16px; line-height: 1; }
 .retirer:hover { background: var(--danger-fond); color: var(--danger); }
-.cl-liste { list-style: none; margin: 0; padding: 0; max-height: 280px; overflow-y: auto; border: 1px solid var(--ligne); border-radius: var(--rayon); }
+.cl-liste { list-style: none; margin: 0; padding: 0; max-height: 340px; overflow-y: auto; border: 1px solid var(--ligne); border-radius: var(--rayon); }
 .cl-liste .noeud { width: 100%; }
 .cl-liste .vide { padding: 10px; }
+/* Fenêtre « Classer… » : filtres (domaine, clos), groupes (Suggérés, Récents, Tous), force d'une suggestion. */
+/* Barre de filtres des listes de classement (à attribuer, conversations d'un dossier, À classer). */
+.barre-filtres { display: flex; flex-direction: column; gap: 6px; margin: 8px 0 10px; }
+.filtres-haut { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; }
+.filtres-texte { flex: 1 1 260px; max-width: 420px; }
+.filtres-tri-enveloppe { flex: none; }
+.filtres-tri { appearance: none; -moz-appearance: none; font: inherit; padding: 5px 28px 5px 8px; border: 1px solid var(--bord); border-radius: var(--rayon); background: var(--surface); color: var(--texte); cursor: pointer; }
+.filtres-texte { font: inherit; padding: 5px 8px; border: 1px solid var(--bord); border-radius: var(--rayon); background: var(--surface); color: var(--texte); }
+.filtres-compte { color: var(--gris); font-size: 12px; font-weight: 600; }
+.filtres-bas { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 14px; }
+.filtres-puces { display: flex; flex-wrap: wrap; gap: 4px; }
+.filtres-puces .filtre.actif[style] { border-color: var(--compte); color: var(--compte); background: var(--surface); }
+.filtres-plus { font-size: 12px; }
+.cl-filtres { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px 12px; }
+.cl-puces { display: flex; flex-wrap: wrap; gap: 4px; }
+.cl-puces .filtre { display: inline-flex; align-items: center; gap: 5px; }
+.cl-clos { font-size: 12px; color: var(--gris); }
+.cl-liste .cl-titre-groupe { padding: 8px 10px 2px; font-size: 11px; font-weight: 600; letter-spacing: .04em; text-transform: uppercase; color: var(--gris); }
+.force-suggestion { flex: none; padding: 0 6px; border-radius: var(--rayon-pilule); font-size: 11px; font-weight: 600; }
+.force-suggestion.sure { background: var(--e-fait-fond); color: var(--e-fait); }
+.force-suggestion.probable { border: 1px dashed var(--bord); color: var(--gris); }
+.choix-dossier .aide { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 55%; }
 .dialogue .aide { margin: 0; font-size: 13px; color: var(--gris); }
 
 /* Fil d'une conversation (dépliable) */
@@ -267,7 +289,7 @@ body.vue-seule .arbre { display: none; }
 [data-groupe="rappels"] { --g: var(--e-traiter); --g-fond: var(--e-traiter-fond); }
 [data-groupe="donnees"] { --g: var(--e-fait); --g-fond: var(--e-fait-fond); }
 [data-groupe="apparence"] { --g: var(--violet); --g-fond: var(--violet-fond); }
-.options-entete { max-width: 960px; }
+[data-groupe="retours"] { --g: var(--accent); --g-fond: var(--accent-fond); }
 .retour-options { margin: 0 0 8px; }
 .options-titre { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; margin-bottom: 12px; }
 :root .contenu .options-titre h1 { margin: 0; }
@@ -290,8 +312,12 @@ body.vue-seule .arbre { display: none; }
   .onglet-options { flex: 1; justify-content: center; padding: 10px 6px; }
   .onglet-options .libelle-onglet { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
 }
-.page-options { max-width: 960px; }
 .groupe-options { margin-bottom: 28px; }
+/* Toute la largeur de la vue, sans trou entre les cartes : colonnes de texte (d'au moins 520 px), chaque
+   carte sous la précédente. Pas plus de colonnes que de cartes affichées (--colonnes, posé par
+   vue-options.ts selon le mode) : une carte seule prend toute la largeur. Écran étroit : une colonne. */
+.page-options .cartes { display: block; columns: 520px var(--colonnes, 3); column-gap: 16px; }
+.page-options .carte-options { break-inside: avoid; margin-bottom: 16px; }
 .cartes { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; align-items: start; }
 .carte-options { background: var(--surface); border: 1px solid var(--ligne); border-radius: var(--rayon-grand); padding: 16px; scroll-margin-top: 64px; }
 .carte-options.large { grid-column: 1 / -1; }
@@ -694,10 +720,17 @@ div.accueil-modele { cursor: default; }
 .menu-suggestion button:hover, .menu-suggestion button:focus-visible { background: var(--accent-fond); }
 
 /* Toasts (src/toast.ts) */
-.toasts { position: fixed; right: 20px; bottom: 20px; z-index: 900; display: flex; flex-direction: column; gap: 8px; max-width: min(480px, calc(100vw - 40px)); }
-.toast { display: flex; align-items: center; gap: 10px; padding: 10px 12px 10px 14px; border-radius: var(--rayon-grand); background: var(--texte); color: var(--fond); box-shadow: var(--ombre-menu); animation: toast-arrive 0.2s ease-out; }
+/* Toast : en bas de la colonne de l'arbre (280 px, rembourrage de 10 px), pour ne jamais couvrir le
+   contenu ; texte puis boutons en dessous. Arbre masqué (Options) : en bas à gauche du contenu, sur une ligne. */
+.toasts { position: fixed; left: 10px; bottom: 12px; z-index: 900; display: flex; flex-direction: column; gap: 8px; width: 260px; }
+body.vue-seule .toasts { left: 28px; width: auto; max-width: min(480px, calc(100vw - 56px)); }
+.toast { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 10px; padding: 10px 12px 10px 14px; border-radius: var(--rayon-grand); background: var(--texte); color: var(--fond); box-shadow: var(--ombre-menu); animation: toast-arrive 0.2s ease-out; }
+.toast-actions { order: 3; flex-basis: 100%; display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; }
+body.vue-seule .toast { flex-wrap: nowrap; }
+body.vue-seule .toast-actions { order: 1; flex-basis: auto; flex-wrap: nowrap; }
+body.vue-seule .toast-fermer { order: 2; }
 .toast > svg { flex: none; }
-.toast-texte { flex: 1; line-height: 1.4; }
+.toast-texte { flex: 1 1 0; min-width: 0; line-height: 1.4; overflow-wrap: anywhere; }
 .toast-annuler { flex: none; padding: 4px 10px; border: 1px solid currentColor; border-radius: var(--rayon); background: none; color: inherit; font: inherit; font-weight: 600; cursor: pointer; }
 .toast-annuler:disabled { opacity: 0.6; cursor: default; }
 .toast-fermer { flex: none; display: inline-flex; padding: 4px; border: 0; background: none; color: inherit; cursor: pointer; opacity: 0.8; }
@@ -946,6 +979,12 @@ div.accueil-modele { cursor: default; }
 .barre-dossiers .segment { display: inline-flex; align-items: center; gap: 5px; }
 /* Vue Dossiers : groupes par domaine, filtre par nom, marque du domaine sur les tuiles et dans le tableau */
 .filtre-dossiers { min-width: 180px; }
+.barre-tous-dossiers { align-items: center; }
+.barre-tous-dossiers .filtre-dossiers { flex: 1 1 280px; max-width: 440px; font: inherit; padding: 5px 8px; border: 1px solid var(--bord); border-radius: var(--rayon); background: var(--surface); color: var(--texte); }
+.avec-chevron.largeur-libre { flex: none; }
+.liste-compacte { appearance: none; -moz-appearance: none; font: inherit; padding: 5px 28px 5px 8px; border: 1px solid var(--bord); border-radius: var(--rayon); background: var(--surface); color: var(--texte); cursor: pointer; }
+.barre-tous-dossiers .outils-droite { margin-left: auto; }
+.puces-domaines { margin: 0 0 12px; }
 .contenu h2.groupe-dossiers { margin: 18px 0 8px; }
 .titre-groupe-dossiers { display: inline-flex; align-items: center; gap: 8px; font: inherit; color: inherit; }
 .tuile-nom .pastille { margin-right: 6px; vertical-align: -2px; }
