@@ -887,6 +887,28 @@ div.accueil-modele { cursor: default; }
 .assistant-journal h4 { margin: 8px 0 4px; font-size: 13px; }
 .assistant-envois { margin: 0 0 4px; padding-left: 18px; font-size: 12px; color: var(--gris); }
 .dialogue.boite.rapport-assistant { width: min(760px, calc(100vw - 32px)); }
+.dialogue.boite.apercu-import-boite { width: min(640px, calc(100vw - 32px)); }
+.apercu-import { margin: 4px 0 8px; }
+.apercu-import p { margin: 0 0 8px; line-height: 1.45; }
+.apercu-avertissement { padding: 8px 12px; border-left: 4px solid var(--attention); background: var(--attention-fond); border-radius: var(--rayon); color: var(--texte); font-weight: 600; }
+.apercu-identique { padding: 8px 12px; border-left: 4px solid var(--e-fait); background: var(--e-fait-fond); border-radius: var(--rayon); color: var(--texte); }
+.apercu-dates { color: var(--gris); font-size: 0.9em; }
+.apercu-tableau { width: 100%; border-collapse: collapse; margin: 4px 0 8px; font-size: 0.95em; }
+.apercu-tableau th, .apercu-tableau td { padding: 4px 8px; border-bottom: 1px solid var(--ligne); text-align: right; }
+.apercu-tableau thead th { color: var(--gris); font-weight: 600; font-size: 0.9em; }
+.apercu-tableau tbody th { text-align: left; font-weight: normal; color: var(--texte); }
+.apercu-tableau td.plus, .apercu-detail .plus { color: var(--e-fait); font-weight: 600; }
+.apercu-tableau td.moins, .apercu-detail .moins { color: var(--danger); font-weight: 600; }
+.apercu-tableau td.change, .apercu-detail .change { color: var(--attention); font-weight: 600; }
+.apercu-tableau td.pareil, .apercu-tableau td.zero { color: var(--gris); }
+.apercu-detail { margin-top: 4px; }
+.apercu-detail > summary { cursor: pointer; color: var(--accent); }
+.apercu-detail { max-height: 40vh; overflow: auto; }
+.apercu-detail h3 { margin: 10px 0 4px; font-size: 1em; color: var(--titre); }
+.apercu-detail .apercu-sous-titre { margin: 4px 0 2px; font-size: 0.9em; }
+.apercu-detail ul { margin: 0 0 6px; padding-left: 20px; }
+.apercu-detail li { margin: 1px 0; overflow-wrap: anywhere; }
+.apercu-detail .apercu-reste { list-style: none; color: var(--gris); }
 .rapport-apercu { max-height: 40vh; overflow: auto; }
 .rapport-resultat { max-height: 55vh; overflow: auto; }
 .rapport-assistant .primaire svg { vertical-align: -3px; margin-right: 6px; }

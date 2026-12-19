@@ -5,6 +5,8 @@ import { envoyer, type BilanImport } from "./messages";
 import { alerte, confirmer } from "./ui";
 import { lireEnveloppe } from "./chiffrement";
 import { importerEnveloppe } from "./sauvegarde-mail";
+import type { Comparaison } from "./comparaison";
+import { apercuComparaison } from "./vue-comparaison";
 
 /** « argos-sauvegarde » → « argos-sauvegarde-2026-11-29-1432 » (horodatage local). */
 export function nomHorodate(prefixe: string): string {
@@ -121,16 +123,28 @@ export async function importerContenu(contenu: unknown, origine = ""): Promise<b
     await alerte("Ce fichier n'est pas une sauvegarde Argos.", "Import impossible");
     return false;
   }
-  const n = (k: string) => (Array.isArray(s.donnees?.[k]) ? s.donnees![k].length : 0);
   const date = s.exporteLe ? new Date(s.exporteLe).toLocaleString("fr-FR") : "date inconnue";
+  // Aperçu : différences avec les données actuelles (la sauvegarde est vérifiée au passage).
+  let comparaison: Comparaison;
+  try {
+    comparaison = await envoyer<Comparaison>({ type: "comparerSauvegarde", contenu });
+  } catch (e) {
+    await alerte(e instanceof Error ? e.message : String(e), "Import impossible");
+    return false;
+  }
   const ok = await confirmer(
     [
       `Importer la sauvegarde du ${date}${origine ? ` ${origine}` : ""} ?`,
-      `Elle contient ${n("domaines")} domaine(s), ${n("dossiers")} dossier(s), ${n("conversations")} conversation(s).`,
-      "Toutes les données Argos actuelles seront REMPLACÉES. Une sauvegarde des données actuelles va d'abord être téléchargée.",
-      "Les mails ne sont pas modifiés.",
+      "Toutes les données Argos actuelles seront REMPLACÉES par celles de la sauvegarde. Une sauvegarde des données actuelles va d'abord être téléchargée. Les mails ne sont pas modifiés.",
+      "Ce que l'import changerait :",
     ].join("\n\n"),
-    { titre: "Importer une sauvegarde", ok: "Remplacer les données", danger: true },
+    {
+      titre: "Importer une sauvegarde",
+      ok: "Remplacer les données",
+      danger: true,
+      contenu: apercuComparaison(comparaison),
+      classe: "apercu-import-boite",
+    },
   );
   if (!ok) return false;
   try {

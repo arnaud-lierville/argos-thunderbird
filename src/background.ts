@@ -81,6 +81,7 @@ import type {
 import { PERSONNE_TRANSVERSALE_DOSSIERS } from "./messages";
 import { chiffrerSauvegarde } from "./chiffrement";
 import { CLE_SCHEMA, SCHEMA_DONNEES, comparerVersions, migrerDonnees } from "./migrations";
+import { comparerDonnees, type Comparaison } from "./comparaison";
 import { assurerDossierGeneral, preparerDonnees } from "./seed";
 import { ICONES_DOMAINES } from "./icones-domaines";
 import {
@@ -3449,6 +3450,9 @@ async function traiter(req: Requete, sender: { tab?: { id: number } }): Promise<
     case "importer":
       return importer(req.contenu);
 
+    case "comparerSauvegarde":
+      return comparerSauvegarde(req.contenu);
+
     case "repartirDeZero":
       return repartirDeZero(req.garderReglages);
 
@@ -6346,6 +6350,17 @@ function verifierSauvegarde(contenu: unknown): Donnees {
     if (x.dossierId && !idsDossiers.has(x.dossierId as string)) throw new Error("Sauvegarde incohérente : un rattachement vise un dossier absent.");
   }
   return { domaines, dossiers, conversations, rattachements, reglages, contacts } as unknown as Donnees;
+}
+
+/**
+ * Aperçu d'un import : la sauvegarde est vérifiée et mise au format actuel comme pour l'import, puis
+ * comparée aux données actuelles telles qu'un export les donnerait (sans les réglages de cet ordinateur,
+ * que l'import garde). Rien n'est écrit. Une sauvegarde illisible lève la même erreur que l'import.
+ */
+async function comparerSauvegarde(contenu: unknown): Promise<Comparaison> {
+  const la = migrerDonnees(verifierSauvegarde(contenu), (contenu as Sauvegarde).version);
+  const ici = (await construireSauvegarde()).donnees;
+  return comparerDonnees(ici as unknown as Donnees, la, (contenu as Sauvegarde).exporteLe);
 }
 
 async function importer(contenu: unknown): Promise<BilanImport> {

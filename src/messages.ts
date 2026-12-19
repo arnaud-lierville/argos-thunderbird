@@ -89,6 +89,8 @@ export type Requete =
   | { type: "ouvrirDansNavigateur"; url: string }
   | { type: "modifierReglages"; reglages: Partial<Reglages> }
   | { type: "importer"; contenu: unknown }
+  /** Aperçu d'un import : différences entre les données actuelles et la sauvegarde (rien n'est écrit). */
+  | { type: "comparerSauvegarde"; contenu: unknown }
   | { type: "creerDossier"; domaineId: string; nom: string; valeurs?: Record<string, string>; champsMasques?: string[] }
   | { type: "modifierDossier"; dossierId: string; modifs: ModifsDossier }
   | { type: "changerEtat"; rattachementId: string; etat: EtatRattachement }
