@@ -180,9 +180,19 @@ dialog:modal h2 { cursor: move; touch-action: none; }
 .secondaire.petit { height: var(--h-petit); padding: 0 10px; font-size: 12px; border-radius: var(--rayon); }
 .retirer { width: 26px; height: var(--h-petit); border: 0; border-radius: var(--rayon); background: none; color: var(--gris); font-size: 16px; line-height: 1; }
 .retirer:hover { background: var(--danger-fond); color: var(--danger); }
-.cl-liste { list-style: none; margin: 0; padding: 0; max-height: 280px; overflow-y: auto; border: 1px solid var(--ligne); border-radius: var(--rayon); }
+.cl-liste { list-style: none; margin: 0; padding: 0; max-height: 340px; overflow-y: auto; border: 1px solid var(--ligne); border-radius: var(--rayon); }
 .cl-liste .noeud { width: 100%; }
 .cl-liste .vide { padding: 10px; }
+/* Fenêtre « Classer… » : filtres (domaine, clos), groupes (Suggérés, Récents, Tous), force d'une suggestion. */
+.cl-filtres { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px 12px; }
+.cl-puces { display: flex; flex-wrap: wrap; gap: 4px; }
+.cl-puces .filtre { display: inline-flex; align-items: center; gap: 5px; }
+.cl-clos { font-size: 12px; color: var(--gris); }
+.cl-liste .cl-titre-groupe { padding: 8px 10px 2px; font-size: 11px; font-weight: 600; letter-spacing: .04em; text-transform: uppercase; color: var(--gris); }
+.force-suggestion { flex: none; padding: 0 6px; border-radius: var(--rayon-pilule); font-size: 11px; font-weight: 600; }
+.force-suggestion.sure { background: var(--e-fait-fond); color: var(--e-fait); }
+.force-suggestion.probable { border: 1px dashed var(--bord); color: var(--gris); }
+.choix-dossier .aide { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 55%; }
 .dialogue .aide { margin: 0; font-size: 13px; color: var(--gris); }
 
 /* Fil d'une conversation (dépliable) */

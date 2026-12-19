@@ -8,6 +8,9 @@ Rubriques : **Ajouté**, **Modifié**, **Corrigé**, **Retiré**, **Données** (
 
 ## [Non publié]
 
+### Ajouté
+- **Fenêtre « Attribuer… », « Déplacer… », « Classer… »** : la recherche porte aussi sur les champs des dossiers (établissement et sa commune, personnes, textes ; la ligne dit quel champ correspond) ; sans recherche, « Suggérés pour ce fil » (même calcul qu'À classer, avec « sûre ») et « Récents » viennent en tête ; filtre par domaine et case « Inclure les dossiers clos » ; ↑ ↓ pour parcourir la liste.
+
 ### Modifié
 - **Toasts** (« Classé dans… », « Annuler ») : en bas de la colonne de l'arbre, pour ne plus couvrir les listes et les boutons (en bas à gauche dans Options, où l'arbre est masqué). Échap les ferme ; 5 secondes pour un simple constat, 8 quand il y a « Annuler » ou « Ouvrir » ; une fenêtre ouverte les fait attendre sa fermeture au lieu de les cacher.
 - **Options sur toute la largeur** : les cartes se rangent en colonnes, chacune sous la précédente, sans trou entre elles ; autant de colonnes que la largeur le permet (trois au plus, jamais plus que de cartes : une carte seule prend toute la largeur ; une seule colonne sur un écran étroit).

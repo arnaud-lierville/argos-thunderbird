@@ -114,6 +114,9 @@
     listerCorrespondancesTb: [{ id: "tb1", compte: "moi@ac-orleans-tours.fr", chemin: "/INBOX/Collèges/Hugo", nom: "Hugo", dossierId: "hugo", creeLe: j(-20), vuLe: j(0) }],
     statsSuggestions: [{ sorte: "personne", proposees: 30, acceptees: 21, refusees: 3 }, { sorte: "uai", proposees: 12, acceptees: 11, refusees: 0 }],
     etatIgn: { actif: false, permission: false, choisi: false },
+    // Fenêtre « Attribuer… » / « Classer… » : suggestions pour la conversation, dossiers récents.
+    aideClasser: { suggestions: [{ dossierId: "curie", raison: "Paul Roche y figure (4 mails)", force: "sure", source: { cle: "personne:p", nom: "Paul Roche" }, nom: "Collège Marie Curie", domaine: domaines[0], general: false }],
+      recents: ["hugo", "labo-v"] },
     toutesLesTaches: taches.map((t) => ({ tache: t, dossierId: "hugo", dossier: "Collège Victor Hugo", domaine: domaines[0] })),
   };
   window.messenger = {

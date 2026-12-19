@@ -2550,6 +2550,30 @@ async function suggestionsDuMail(messageId: number): Promise<SuggestionAffichee[
   return afficherSuggestions(suggestions);
 }
 
+/**
+ * Suggestions pour une conversation déjà suivie (« Attribuer… », « Déplacer… ») : ses correspondants
+ * (vus dans ses mails ; 2 points s'ils y sont dans au moins deux mails, sinon 1) et ses comptes, comme
+ * dans « À classer », sans les règles (il faudrait relire les mails). Ses dossiers actuels sont exclus.
+ */
+async function suggestionsConversation(conversationId: string): Promise<SuggestionAffichee[]> {
+  const conv = await get("conversations", conversationId);
+  if (!conv) return [];
+  const { reglesIntegrees: integrees } = await lireReglages();
+  const moi = await adressesUtilisateur();
+  const ctx = await contexteSuggestions(new Map((await getAll("conversations")).map((c) => [c.id, c])));
+  const ecartees = await lireSuggestionsEcartees();
+  const ecarteesSources = new Set(ecartees.filter((x) => x.source).map((x) => `${x.source}>${x.dossierId}`));
+  const correspondants = new Map<string, number>();
+  for (const c of conv.contacts ?? []) {
+    const email = c.email.toLowerCase();
+    if (moi.has(email) || NE_PAS_REPONDRE.test(email) || ctx.contacts.get(email)?.ignore) continue;
+    correspondants.set(email, c.mails >= 2 ? 2 : 1);
+  }
+  const ici = new Set((await getByIndex("rattachements", "conversationId", conversationId)).map((r) => r.dossierId));
+  const brutes = suggerer(correspondants, ctx, new Set(conv.comptes ?? []), ecarteesSources, integrees).filter((x) => !ici.has(x.dossierId));
+  return afficherSuggestions(marquerAmbiguite(brutes));
+}
+
 /** Complète des suggestions avec leur dossier et leur domaine (les introuvables sont omises). */
 async function afficherSuggestions(liste: SuggestionClassement[]): Promise<SuggestionAffichee[]> {
   const res: SuggestionAffichee[] = [];
@@ -4163,6 +4187,18 @@ async function traiter(req: Requete, sender: { tab?: { id: number } }): Promise<
       ficheDemandee = undefined;
       if (id === "nouveautes" || aVoir) await remove("reglages", CLE_NOUVEAUTES_A_VOIR);
       return id ?? null;
+    }
+
+    case "aideClasser": {
+      // Fenêtre « Classer… » / « Attribuer… » de l'onglet : suggestions (conversation suivie) et récents.
+      const suggestions = req.conversationId
+        ? await suggestionsConversation(req.conversationId).catch((e) => {
+            console.warn("Argos : suggestions d'une conversation", e);
+            return [];
+          })
+        : [];
+      const res: AideRattachement = { suggestions, recents: await dossiersRecents() };
+      return res;
     }
 
     case "aideAuRattachement": {
