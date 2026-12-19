@@ -132,7 +132,7 @@ ${telecharger}
 <p>Thunderbird vérifie chaque jour s'il existe une nouvelle version et l'installe au démarrage suivant ; Argos s'ouvre alors sur « Quoi de neuf », qui présente les changements. Pour ne pas attendre : <strong>Modules complémentaires et thèmes → roue dentée → Rechercher des mises à jour</strong>. Avant chaque mise à jour, Argos fait une copie de ses données.</p>
 <h2>Sauvegarder vos données</h2>
 <p class="avertissement"><strong>Désinstaller Argos efface ses données</strong> (pas les mails). Pour mettre à jour, ne désinstallez jamais : laissez faire la mise à jour automatique.</p>
-<p>Exportez une sauvegarde de temps en temps : Argos → <strong>Options → Sauvegarde → Exporter les données</strong>. Le fichier sert aussi à passer d'un ordinateur à l'autre (Importer une sauvegarde). Argos vous le rappelle au bout de 14 jours sans sauvegarde.</p>
+<p>Exportez une sauvegarde de temps en temps : Argos → <strong>Options → Sauvegarde → Exporter les données</strong>. Le fichier sert aussi à passer d'un ordinateur à l'autre (Importer une sauvegarde : un aperçu montre d'abord ce qui changerait). Argos vous le rappelle au bout de 14 jours sans sauvegarde.</p>
 <h2>Autorisations demandées</h2>
 <ul>
   <li><strong>Lire vos comptes et vos mails</strong> : pour reconstituer les conversations et les suivre. Rien n'est écrit, déplacé ni supprimé dans votre messagerie.</li>

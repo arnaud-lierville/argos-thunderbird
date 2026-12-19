@@ -22,6 +22,10 @@ interface OptionsDialogue {
   annuler?: string;
   /** Action destructrice : bouton principal en rouge. */
   danger?: boolean;
+  /** Contenu ajouté après le message (aperçu, tableau…). */
+  contenu?: HTMLElement;
+  /** Classe ajoutée à la boîte (largeur, par exemple). */
+  classe?: string;
 }
 
 /** Dialogue modal ; se résout à true si l'utilisateur valide, false s'il annule (Échap compris). */
@@ -29,7 +33,7 @@ function dialogue(message: string, opts: OptionsDialogue): Promise<boolean> {
   return new Promise((resolve) => {
     const precedent = document.activeElement as HTMLElement | null;
     const dlg = document.createElement("dialog");
-    dlg.className = "dialogue boite";
+    dlg.className = `dialogue boite${opts.classe ? ` ${opts.classe}` : ""}`;
     const corps = document.createElement("form");
     corps.method = "dialog";
     const idTitre = `boite-titre-${Math.random().toString(36).slice(2)}`;
@@ -44,6 +48,7 @@ function dialogue(message: string, opts: OptionsDialogue): Promise<boolean> {
     texte.className = "boite-texte";
     texte.append(...paragraphes(message));
     corps.append(texte);
+    if (opts.contenu) corps.append(opts.contenu);
 
     const actions = document.createElement("div");
     actions.className = "actions";
@@ -85,7 +90,7 @@ export async function alerte(message: string, titre?: string): Promise<void> {
 /** Demande de confirmation (remplace confirm). */
 export function confirmer(
   message: string,
-  opts: { titre?: string; ok?: string; annuler?: string; danger?: boolean } = {},
+  opts: { titre?: string; ok?: string; annuler?: string; danger?: boolean; contenu?: HTMLElement; classe?: string } = {},
 ): Promise<boolean> {
   return dialogue(message, { ok: "Confirmer", annuler: "Annuler", ...opts });
 }

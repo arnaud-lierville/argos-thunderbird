@@ -8,6 +8,9 @@ Rubriques : **Ajouté**, **Modifié**, **Corrigé**, **Retiré**, **Données** (
 
 ## [Non publié]
 
+### Ajouté
+- **Aperçu avant un import** (fichier ou sauvegarde reçue par mail) : la fenêtre de confirmation montre ce que le remplacement ferait apparaître, disparaître ou changer (domaines, dossiers, conversations, classements et leurs états, tâches, déplacements, annuaire, règles), avec le détail des noms à déplier. Elle prévient si des changements ont été faits ici après la date de la sauvegarde (ils seraient perdus), ou si les deux bases n'ont rien en commun. Rien n'est écrit tant que vous ne confirmez pas ; l'import reste un remplacement complet.
+
 ## [1.6.0-rc.8] — 2026-12-19 (manifest 1.5.99.8)
 
 ### En bref
