@@ -2420,7 +2420,16 @@ function tuileDossier(r: ResumeDossier, dom: Domaine, avecDomaine = false): HTML
     ...(d.taches ?? []).filter((t) => !t.faiteLe).map((t) => t.echeance ?? ""),
   ].filter(Boolean).sort();
   const prochaine = echeances.find((x) => x >= jour) ?? echeances.at(-1);
-  const enRetard = echeances.some((x) => x <= jour);
+  // En retard (alerte), comme dans Aujourd'hui : à partir du lendemain de la date ; une échéance de champ
+  // marquée « Vu », ou dépassée depuis plus de 30 jours, ne compte plus ; rien pour un dossier clos.
+  const ilYa30 = new Date(Date.now() - 30 * 864e5).toLocaleDateString("sv-SE");
+  const enRetard =
+    d.etat !== "clos" &&
+    (visibles.some((c) => {
+      const v = d.valeurs[c.id] ?? "";
+      return c.type === "date" && !!c.echeance && !!v && v < jour && v >= ilYa30 && d.echeancesVues?.[c.id] !== v;
+    }) ||
+      (d.taches ?? []).some((t) => !t.faiteLe && !!t.echeance && t.echeance < jour));
   const parts = [
     r.aTraiter ? `${r.aTraiter} à traiter` : "",
     r.enAttente ? `${r.enAttente} en attente` : "",

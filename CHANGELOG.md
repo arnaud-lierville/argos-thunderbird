@@ -8,6 +8,9 @@ Rubriques : **Ajouté**, **Modifié**, **Corrigé**, **Retiré**, **Données** (
 
 ## [Non publié]
 
+### Corrigé
+- **Tuile d'un dossier et échéances** : elle ne passe plus en alerte le jour même (seulement à partir du lendemain, comme « dépassée » dans Aujourd'hui), plus après « Vu » ni au-delà de 30 jours, et plus pour un dossier clos. Les tâches en retard l'alertent toujours.
+
 ## [1.6.0-rc.11] — 2026-12-19 (manifest 1.5.99.11)
 
 ### En bref
