@@ -979,6 +979,12 @@ body.vue-seule .toast-fermer { order: 2; }
 .barre-dossiers .segment { display: inline-flex; align-items: center; gap: 5px; }
 /* Vue Dossiers : groupes par domaine, filtre par nom, marque du domaine sur les tuiles et dans le tableau */
 .filtre-dossiers { min-width: 180px; }
+.barre-tous-dossiers { align-items: center; }
+.barre-tous-dossiers .filtre-dossiers { flex: 1 1 280px; max-width: 440px; font: inherit; padding: 5px 8px; border: 1px solid var(--bord); border-radius: var(--rayon); background: var(--surface); color: var(--texte); }
+.avec-chevron.largeur-libre { flex: none; }
+.liste-compacte { appearance: none; -moz-appearance: none; font: inherit; padding: 5px 28px 5px 8px; border: 1px solid var(--bord); border-radius: var(--rayon); background: var(--surface); color: var(--texte); cursor: pointer; }
+.barre-tous-dossiers .outils-droite { margin-left: auto; }
+.puces-domaines { margin: 0 0 12px; }
 .contenu h2.groupe-dossiers { margin: 18px 0 8px; }
 .titre-groupe-dossiers { display: inline-flex; align-items: center; gap: 8px; font: inherit; color: inherit; }
 .tuile-nom .pastille { margin-right: 6px; vertical-align: -2px; }

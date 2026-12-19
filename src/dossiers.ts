@@ -2183,12 +2183,19 @@ function afficherDossiers(resume: ResumeDossier[]): void {
     const etat = localStorage.getItem(CLE_ETAT_DOMAINE) ?? "tous";
     let domaine = localStorage.getItem(CLE_DOMAINE_DOSSIERS) ?? "";
     if (!doms.some((d) => d.id === domaine)) domaine = "";
-    const mots = sansAccents(texte.trim().toLowerCase());
+    // Mots sans accents, tous présents : dans le nom, ou dans les champs (établissement et commune, personnes, textes).
+    const mots = sansAccents(texte.trim().toLowerCase()).split(/\s+/).filter(Boolean);
+    const correspond = (r: ResumeDossier) => {
+      if (!mots.length) return true;
+      const dom = donnees.domaines.find((x) => x.id === r.dossier.domaineId);
+      const tout = sansAccents([r.dossier.nom, ...(dom ? textesDossier(r.dossier, dom).map((t) => t.valeur) : [])].join(" ").toLowerCase());
+      return mots.every((m) => tout.includes(m));
+    };
     const lignes = resume.filter(
       (r) =>
         (!domaine || r.dossier.domaineId === domaine) &&
         (etat === "tous" || (etat === "actifs" ? r.dossier.etat === "actif" : r.dossier.etat !== "clos")) &&
-        (!mots || sansAccents(r.dossier.nom.toLowerCase()).includes(mots)),
+        correspond(r),
     );
     const parNom = (a: ResumeDossier, b: ResumeDossier) => a.dossier.nom.localeCompare(b.dossier.nom, "fr");
     if (tri === "a-traiter") lignes.sort((a, b) => b.aTraiter - a.aTraiter || b.enAttente - a.enAttente || parNom(a, b));
@@ -2234,24 +2241,65 @@ function afficherDossiers(resume: ResumeDossier[]): void {
       dessinerBarre();
       dessinerCorps();
     };
-    const barre = el("div", "barre-dossiers");
-    if (doms.length > 1) {
-      barre.append(segments(CLE_DOMAINE_DOSSIERS, doms.some((d) => d.id === domaine) ? domaine : "", [["", "Tous les domaines"], ...doms.map((d) => [d.id, d.nom] as [string, string])], "Domaine", tout));
-    }
+    // Une ligne d'outils (filtre, état, ordre, affichage), puis les domaines en puces.
+    const barre = el("div", "barre-dossiers barre-tous-dossiers");
+    const liste = (cle: string, actuel: string, choix: [string, string][], aide: string) => {
+      const sel = el("select", "liste-compacte");
+      sel.setAttribute("aria-label", aide);
+      sel.title = aide;
+      for (const [id, libelle] of choix) {
+        const o = el("option", "", libelle);
+        o.value = id;
+        o.selected = id === actuel;
+        sel.append(o);
+      }
+      sel.addEventListener("change", () => {
+        localStorage.setItem(cle, sel.value);
+        tout();
+      });
+      const env = el("span", "avec-chevron largeur-libre");
+      env.append(sel);
+      return env;
+    };
+    const droite = el("div", "outils-droite");
+    droite.append(segments(CLE_VUE_DOSSIERS, vue, [["tuiles", "Tuiles", "tuiles"], ["tableau", "Tableau", "liste"]], "Affichage des dossiers", tout));
     barre.append(
-      segments(CLE_ETAT_DOMAINE, etat, [["actifs", "Actifs"], ["ouverts", "+ en veille"], ["tous", "Tous"]], "Dossiers affichés selon leur état", tout),
-      segments(CLE_TRI_DOSSIERS, tri, [["nom", "Par nom"], ["a-traiter", "À traiter d'abord"], ["activite", "Activité récente"]], "Ordre des dossiers", tout),
-      segments(CLE_VUE_DOSSIERS, vue, [["tuiles", "Tuiles", "tuiles"], ["tableau", "Tableau", "liste"]], "Affichage des dossiers", tout),
       filtre,
+      liste(CLE_ETAT_DOMAINE, etat, [["actifs", "Actifs"], ["ouverts", "Actifs et en veille"], ["tous", "Tous les états"]], "Dossiers affichés selon leur état"),
+      liste(CLE_TRI_DOSSIERS, tri, [["nom", "Par nom"], ["a-traiter", "À traiter d'abord"], ["activite", "Activité récente"]], "Ordre des dossiers"),
+      droite,
     );
-    zone.replaceChildren(...(resume.length ? [barre] : []), corps);
+    const elementsBarre: HTMLElement[] = [barre];
+    if (doms.length > 1) {
+      const actuel = doms.some((d) => d.id === domaine) ? domaine : "";
+      const puces = el("div", "cl-puces puces-domaines");
+      puces.setAttribute("role", "group");
+      puces.setAttribute("aria-label", "Domaine");
+      const puce = (id: string, libelle: string, dom?: Domaine) => {
+        const b = el("button", actuel === id ? "filtre actif" : "filtre");
+        b.type = "button";
+        b.setAttribute("aria-pressed", String(actuel === id));
+        if (dom) b.append(marqueDomaine(dom));
+        b.append(el("span", "", libelle));
+        // Second clic sur le domaine choisi : tous les domaines.
+        b.addEventListener("click", () => {
+          localStorage.setItem(CLE_DOMAINE_DOSSIERS, id === actuel ? "" : id);
+          tout();
+        });
+        puces.append(b);
+      };
+      puce("", "Tous");
+      for (const d of doms) puce(d.id, d.nom, d);
+      elementsBarre.push(puces);
+    }
+    zone.replaceChildren(...(resume.length ? elementsBarre : []), corps);
   };
 
   // Filtre par nom : seul le corps est redessiné (la saisie garde le focus).
   const filtre = el("input", "filtre-dossiers");
   filtre.type = "search";
-  filtre.placeholder = "Filtrer par nom…";
-  filtre.setAttribute("aria-label", "Filtrer les dossiers par nom");
+  filtre.placeholder = "Filtrer : nom, établissement, commune, personne…";
+  filtre.setAttribute("aria-label", "Filtrer les dossiers (nom, établissement, commune, personne)");
   filtre.addEventListener("input", () => {
     texte = filtre.value;
     dessinerCorps();
