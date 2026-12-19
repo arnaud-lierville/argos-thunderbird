@@ -698,10 +698,17 @@ div.accueil-modele { cursor: default; }
 .menu-suggestion button:hover, .menu-suggestion button:focus-visible { background: var(--accent-fond); }
 
 /* Toasts (src/toast.ts) */
-.toasts { position: fixed; right: 20px; bottom: 20px; z-index: 900; display: flex; flex-direction: column; gap: 8px; max-width: min(480px, calc(100vw - 40px)); }
-.toast { display: flex; align-items: center; gap: 10px; padding: 10px 12px 10px 14px; border-radius: var(--rayon-grand); background: var(--texte); color: var(--fond); box-shadow: var(--ombre-menu); animation: toast-arrive 0.2s ease-out; }
+/* Toast : en bas de la colonne de l'arbre (280 px, rembourrage de 10 px), pour ne jamais couvrir le
+   contenu ; texte puis boutons en dessous. Arbre masqué (Options) : en bas à gauche du contenu, sur une ligne. */
+.toasts { position: fixed; left: 10px; bottom: 12px; z-index: 900; display: flex; flex-direction: column; gap: 8px; width: 260px; }
+body.vue-seule .toasts { left: 28px; width: auto; max-width: min(480px, calc(100vw - 56px)); }
+.toast { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 10px; padding: 10px 12px 10px 14px; border-radius: var(--rayon-grand); background: var(--texte); color: var(--fond); box-shadow: var(--ombre-menu); animation: toast-arrive 0.2s ease-out; }
+.toast-actions { order: 3; flex-basis: 100%; display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; }
+body.vue-seule .toast { flex-wrap: nowrap; }
+body.vue-seule .toast-actions { order: 1; flex-basis: auto; flex-wrap: nowrap; }
+body.vue-seule .toast-fermer { order: 2; }
 .toast > svg { flex: none; }
-.toast-texte { flex: 1; line-height: 1.4; }
+.toast-texte { flex: 1 1 0; min-width: 0; line-height: 1.4; overflow-wrap: anywhere; }
 .toast-annuler { flex: none; padding: 4px 10px; border: 1px solid currentColor; border-radius: var(--rayon); background: none; color: inherit; font: inherit; font-weight: 600; cursor: pointer; }
 .toast-annuler:disabled { opacity: 0.6; cursor: default; }
 .toast-fermer { flex: none; display: inline-flex; padding: 4px; border: 0; background: none; color: inherit; cursor: pointer; opacity: 0.8; }
