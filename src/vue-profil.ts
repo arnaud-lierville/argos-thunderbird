@@ -1,5 +1,5 @@
 // Mon profil : identité, rôles (fonction, lieu, résidence administrative, domaines couverts, principal)
-// et lieu de résidence personnelle (sur cet ordinateur seulement). Carte d'Options (groupe Démarrage)
+// et lieu de résidence personnelle (sur cet ordinateur seulement). Carte d'Options (onglet Profil et comptes)
 // et étape des premiers pas. Stockage : background.ts (réglage `profil`, réglage local `deplacementDomicile`).
 // Sert aux déplacements (départ par défaut selon le domaine du dossier).
 

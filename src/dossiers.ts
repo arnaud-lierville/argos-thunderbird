@@ -1301,7 +1301,7 @@ function noeudDossier(d: Dossier, avecDomaine = false, recent = false, sousDomai
 
 
 function afficherArbre(): void {
-  if (selection === OPTIONS) return; // le sommaire des options est dessiné par la vue elle-même
+  if (selection === OPTIONS) return; // Options : vue pleine largeur, l'arbre est masqué (gardé tel quel)
   const t = q.value.trim().toLowerCase();
   const items: HTMLElement[] = [];
 
@@ -1514,8 +1514,10 @@ async function afficherContenu(): Promise<void> {
     await dessinerContenu();
   } finally {
     poserCroquis(contenu);
-    if (selection === OPTIONS) poserCroquis(arbre); // remplacé par le sommaire : retire les traits
+    // Options : vue seule, pleine largeur (onglets en haut), sans l'arbre.
+    document.body.classList.toggle("vue-seule", selection === OPTIONS);
     document.getElementById("statistiques")?.setAttribute("aria-pressed", String(selection === STATISTIQUES));
+    document.getElementById("options")?.setAttribute("aria-pressed", String(selection === OPTIONS));
   }
 }
 
@@ -1539,7 +1541,7 @@ async function dessinerContenu(): Promise<void> {
   if (selection === OPTIONS) {
     // Retour sur l'onglet : la vue reste telle quelle (saisies, défilement), seules les mises à jour sont relues.
     if (optionsAffichees() && !carteOptions) return void rafraichirMisesAJour().catch(console.error);
-    afficherOptions(arbre, contenu, {
+    afficherOptions(contenu, {
       retour: () => choisir(avantOptions),
       premiersPas: () => revoirPremiersPas(),
       nouveautes: () => choisir(NOUVEAUTES),
@@ -7007,8 +7009,8 @@ if (boutonStatistiques) {
   });
 }
 
-// Options : une vue de cet onglet (le sommaire remplace l'arbre).
-document.getElementById("options")?.addEventListener("click", () => choisir(OPTIONS));
+// Options : une vue de cet onglet, pleine largeur ; un second clic ramène à la vue d'avant.
+document.getElementById("options")?.addEventListener("click", () => choisir(selection === OPTIONS ? avantOptions : OPTIONS));
 
 // Fiche demandée depuis le bandeau d'un mail.
 async function afficherFicheDemandee(): Promise<void> {

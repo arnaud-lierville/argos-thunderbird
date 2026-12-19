@@ -8,6 +8,9 @@ Rubriques : **Ajouté**, **Modifié**, **Corrigé**, **Retiré**, **Données** (
 
 ## [Non publié]
 
+### Modifié
+- **Options réorganisées** : la vue prend toute la largeur (l'arbre est masqué), avec cinq onglets en haut, chacun avec son icône : **Profil et comptes** (Mon profil, Comptes, Messageries web), **Classement** (À classer, Dossiers Thunderbird, Règles, Diffusion large), **Rappels et agendas**, **Données** (Sauvegarde, Stockage, Assistant, Itinéraires IGN), **Apparence et aide** (Apparence, Premiers pas, Un problème, une idée ?, Version et mises à jour). L'onglet Annuaire disparaît : son seul réglage, la diffusion large, passe dans Classement. La barre d'onglets reste visible quand la page défile ; les flèches ← → passent d'un onglet à l'autre ; sur un écran étroit, seules les icônes restent. Un second clic sur « Options » ramène à la vue d'avant.
+
 ## [1.6.0-rc.9] — 2026-12-19 (manifest 1.5.99.9)
 
 ### En bref

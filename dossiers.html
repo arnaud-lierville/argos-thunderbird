@@ -15,75 +15,53 @@
     </label>
     <button id="actualiser" type="button" class="secondaire options" title="Relire tout de suite les mails reçus par Thunderbird (pour en relever de nouveaux : bouton « Relever » de Thunderbird)">Actualiser</button>
     <button id="statistiques" type="button" class="secondaire options" title="Statistiques : vos dossiers, votre activité des 12 dernières semaines, le classement, les délais de réponse" aria-pressed="false"><span>Statistiques</span></button>
-    <button id="options" type="button" class="secondaire options" title="Délai de relance, sauvegarde des données">Options</button>
+    <button id="options" type="button" class="secondaire options" title="Réglages d'Argos : profil et comptes, classement, rappels, données, apparence (un second clic ramène à la vue d'avant)" aria-pressed="false">Options</button>
   </header>
   <div class="cadre">
     <nav id="arbre" class="arbre" aria-label="Domaines et dossiers"></nav>
     <main id="contenu" class="contenu"></main>
   </div>
   <template id="tpl-options">
-    <nav class="options-sommaire" aria-label="Onglets des options">
-      <h1>Options d'Argos</h1>
-      <div class="mode-options" role="group" aria-label="Niveau de détail">
-        <button type="button" data-mode="simple" aria-pressed="true">Simple</button>
-        <button type="button" data-mode="expert" aria-pressed="false">Expert</button>
+    <div class="options-entete">
+      <div class="options-titre">
+        <h1>Options d'Argos</h1>
+        <div class="mode-options" role="group" aria-label="Niveau de détail">
+          <button type="button" data-mode="simple" aria-pressed="true">Simple</button>
+          <button type="button" data-mode="expert" aria-pressed="false">Expert</button>
+        </div>
+        <p class="mode-temporaire" hidden>Affiché en mode expert pour cette carte.</p>
       </div>
-      <p class="mode-temporaire" hidden>Affiché en mode expert pour cette carte.</p>
-      <ul class="onglets-options">
-        <li data-groupe="demarrage"><button type="button" class="onglet-options" aria-controls="g-demarrage">Démarrage</button>
-          <ul><li><a href="#t-premiers-pas">Premiers pas</a></li><li><a href="#t-profil">Mon profil</a></li><li><a href="#t-apparence">Apparence</a></li><li><a href="#t-messageries">Messageries web</a></li><li><a href="#t-retours">Un problème, une idée ?</a></li></ul></li>
-        <li data-groupe="classement"><button type="button" class="onglet-options" aria-controls="g-classement">Classement</button>
-          <ul><li><a href="#t-comptes">Comptes</a></li><li><a href="#t-a-classer">À classer</a></li><li><a href="#t-dossiers-tb">Dossiers Thunderbird</a></li><li><a href="#t-regles">Règles</a></li></ul></li>
-        <li data-groupe="rappels"><button type="button" class="onglet-options" aria-controls="g-rappels">Rappels et agendas</button>
-          <ul><li><a href="#t-relance">Relances</a></li><li><a href="#t-echeance">Échéances</a></li><li><a href="#t-agendas">Agendas</a></li></ul></li>
-        <li data-groupe="annuaire" data-expert><button type="button" class="onglet-options" aria-controls="g-annuaire">Annuaire</button>
-          <ul><li><a href="#t-annuaire">Diffusion large</a></li></ul></li>
-        <li data-groupe="donnees"><button type="button" class="onglet-options" aria-controls="g-donnees">Données</button>
-          <ul><li><a href="#t-sauvegarde">Sauvegarde</a></li><li data-expert><a href="#t-stockage">Stockage</a></li><li data-expert><a href="#t-assistant">Assistant (Albert)</a></li><li><a href="#t-ign">Itinéraires (IGN)</a></li><li><a href="#t-maj">Version et mises à jour</a></li></ul></li>
-      </ul>
-    </nav>
-    <main class="page-options">
-      <div class="groupe-options" id="g-demarrage" data-groupe="demarrage" aria-labelledby="tg-demarrage" role="group">
-        <h2 id="tg-demarrage" class="titre-groupe">Démarrage</h2>
+      <div class="onglets-options" role="tablist" aria-label="Groupes de réglages">
+        <button type="button" role="tab" class="onglet-options" id="tg-profil" data-groupe="profil" data-icone="profil" aria-controls="g-profil" aria-selected="false">Profil et comptes</button>
+        <button type="button" role="tab" class="onglet-options" id="tg-classement" data-groupe="classement" data-icone="dossierEntrant" aria-controls="g-classement" aria-selected="false">Classement</button>
+        <button type="button" role="tab" class="onglet-options" id="tg-rappels" data-groupe="rappels" data-icone="cloche" aria-controls="g-rappels" aria-selected="false">Rappels et agendas</button>
+        <button type="button" role="tab" class="onglet-options" id="tg-donnees" data-groupe="donnees" data-icone="base" aria-controls="g-donnees" aria-selected="false">Données</button>
+        <button type="button" role="tab" class="onglet-options" id="tg-apparence" data-groupe="apparence" data-icone="palette" aria-controls="g-apparence" aria-selected="false">Apparence et aide</button>
+      </div>
+    </div>
+    <div class="page-options">
+      <div class="groupe-options" id="g-profil" data-groupe="profil" role="tabpanel" aria-labelledby="tg-profil">
         <div class="cartes">
-        <section class="carte-options large" aria-labelledby="t-premiers-pas" data-icone="drapeau">
-          <h3 id="t-premiers-pas">Premiers pas</h3>
-          <div class="ligne-premiers-pas">
-            <p>Présentation d'Argos et de la confidentialité de vos données, choix de l'apparence, votre profil, création de domaines à partir des modèles.</p>
-            <button id="premiers-pas" type="button" class="secondaire">Revoir les premiers pas</button>
-          </div>
-        </section>
         <section class="carte-options large" aria-labelledby="t-profil" data-icone="personne">
           <h3 id="t-profil">Mon profil</h3>
           <p>Vous, vos rôles et vos lieux de résidence. Ils servent de points de départ aux déplacements (dans les domaines qui les ont activés : Modifier le domaine) ; les km sont estimés sans connexion, à vol d'oiseau × 1,3.</p>
           <div id="zone-profil"></div>
         </section>
-        <section class="carte-options large" aria-labelledby="t-apparence" data-icone="palette">
-          <h3 id="t-apparence">Apparence</h3>
-          <p>Le style des pages d'Argos et du bandeau des mails. Le changement s'applique tout de suite, partout.</p>
-          <fieldset id="apparences" class="apparences" aria-labelledby="t-apparence"></fieldset>
-          <span id="statut-apparence" class="statut" aria-live="polite"></span>
-        </section>
-        <section class="carte-options large" aria-labelledby="t-messageries" data-icone="bulle">
-          <h3 id="t-messageries">Messageries web</h3>
-          <p>Consulter une messagerie web (Zulip…) dans un onglet de Thunderbird, ouvert depuis l'arbre d'Argos ou par un bouton de la barre des espaces. Argos n'envoie rien : l'onglet charge le site comme un navigateur, et un lien vers un autre site s'ouvre dans votre navigateur habituel. Réglage gardé sur cet ordinateur (hors sauvegardes). WhatsApp Web refuse Thunderbird.</p>
-          <div id="zone-messageries"></div>
-        </section>
-        <section class="carte-options large" aria-labelledby="t-retours" data-icone="bulle">
-          <h3 id="t-retours">Un problème, une idée ?</h3>
-          <div id="zone-retours"></div>
-        </section>
-        </div>
-      </div>
-      <div class="groupe-options" id="g-classement" data-groupe="classement" aria-labelledby="tg-classement" role="group">
-        <h2 id="tg-classement" class="titre-groupe">Classement</h2>
-        <div class="cartes">
         <section class="carte-options large" aria-labelledby="t-comptes" data-icone="personnes">
           <h3 id="t-comptes">Comptes</h3>
           <p>Les comptes de Thunderbird. Un compte non suivi n'apparaît plus dans « À classer » ; les conversations déjà rattachées restent suivies sur tous les comptes. <span data-expert>Le nom court et la couleur servent aux pastilles et au filtre par compte.</span></p>
           <ul id="liste-comptes" class="liste-comptes"></ul>
           <span id="statut-comptes" class="statut" aria-live="polite"></span>
         </section>
+        <section class="carte-options large" aria-labelledby="t-messageries" data-icone="bulle">
+          <h3 id="t-messageries">Messageries web</h3>
+          <p>Consulter une messagerie web (Zulip…) dans un onglet de Thunderbird, ouvert depuis l'arbre d'Argos ou par un bouton de la barre des espaces. Argos n'envoie rien : l'onglet charge le site comme un navigateur, et un lien vers un autre site s'ouvre dans votre navigateur habituel. Réglage gardé sur cet ordinateur (hors sauvegardes). WhatsApp Web refuse Thunderbird.</p>
+          <div id="zone-messageries"></div>
+        </section>
+        </div>
+      </div>
+      <div class="groupe-options" id="g-classement" data-groupe="classement" role="tabpanel" aria-labelledby="tg-classement">
+        <div class="cartes">
         <section class="carte-options large" aria-labelledby="t-a-classer" data-icone="boite">
           <h3 id="t-a-classer">À classer</h3>
           <p>La vue « À classer » montre les mails des boîtes de réception et des dossiers Envoyés qui ne sont dans aucun dossier, sur cette période. Plus elle est longue, plus la lecture des mails prend du temps.</p>
@@ -129,10 +107,24 @@
           <ul id="suggestions-ecartees" class="liste-regles"></ul>
           </div>
         </section>
+        <section class="carte-options large" data-expert aria-labelledby="t-annuaire" data-icone="personnes">
+          <h3 id="t-annuaire">Diffusion large</h3>
+          <p>Les adresses des mails rattachés alimentent l'annuaire. Pour une diffusion large (liste de diffusion, ou plus de destinataires que ce seuil), seul l'expéditeur est retenu.</p>
+          <div class="ligne-reglage">
+            <label for="seuil">Diffusion large au-delà de</label>
+            <input id="seuil" type="number" min="2" max="500" step="1" inputmode="numeric">
+            <span>destinataires</span>
+            <span id="statut-seuil" class="statut" aria-live="polite"></span>
+          </div>
+          <p class="aide-options">Un nouveau seuil s'applique aux mails suivis à partir de maintenant. Pour l'appliquer aussi aux mails déjà collectés :</p>
+          <div class="boutons">
+            <button id="recalculer" type="button" class="secondaire">Recalculer les interlocuteurs</button>
+            <span id="statut-recalcul" class="statut" aria-live="polite"></span>
+          </div>
+        </section>
         </div>
       </div>
-      <div class="groupe-options" id="g-rappels" data-groupe="rappels" aria-labelledby="tg-rappels" role="group">
-        <h2 id="tg-rappels" class="titre-groupe">Rappels et agendas</h2>
+      <div class="groupe-options" id="g-rappels" data-groupe="rappels" role="tabpanel" aria-labelledby="tg-rappels">
         <div class="cartes">
         <section class="carte-options" aria-labelledby="t-relance" data-icone="horloge">
           <h3 id="t-relance">Relances</h3>
@@ -173,28 +165,7 @@
         </section>
         </div>
       </div>
-      <div class="groupe-options" id="g-annuaire" data-groupe="annuaire" data-expert aria-labelledby="tg-annuaire" role="group">
-        <h2 id="tg-annuaire" class="titre-groupe">Annuaire</h2>
-        <div class="cartes">
-        <section class="carte-options large" aria-labelledby="t-annuaire" data-icone="personnes">
-          <h3 id="t-annuaire">Diffusion large</h3>
-          <p>Les adresses des mails rattachés alimentent l'annuaire. Pour une diffusion large (liste de diffusion, ou plus de destinataires que ce seuil), seul l'expéditeur est retenu.</p>
-          <div class="ligne-reglage">
-            <label for="seuil">Diffusion large au-delà de</label>
-            <input id="seuil" type="number" min="2" max="500" step="1" inputmode="numeric">
-            <span>destinataires</span>
-            <span id="statut-seuil" class="statut" aria-live="polite"></span>
-          </div>
-          <p class="aide-options">Un nouveau seuil s'applique aux mails suivis à partir de maintenant. Pour l'appliquer aussi aux mails déjà collectés :</p>
-          <div class="boutons">
-            <button id="recalculer" type="button" class="secondaire">Recalculer les interlocuteurs</button>
-            <span id="statut-recalcul" class="statut" aria-live="polite"></span>
-          </div>
-        </section>
-        </div>
-      </div>
-      <div class="groupe-options" id="g-donnees" data-groupe="donnees" aria-labelledby="tg-donnees" role="group">
-        <h2 id="tg-donnees" class="titre-groupe">Données</h2>
+      <div class="groupe-options" id="g-donnees" data-groupe="donnees" role="tabpanel" aria-labelledby="tg-donnees">
         <div class="cartes">
         <section class="carte-options large" aria-labelledby="t-sauvegarde" data-icone="telecharger">
           <h3 id="t-sauvegarde">Sauvegarde</h3>
@@ -252,6 +223,27 @@
           <p>Pour les déplacements : km par la route et adresses localisées, avec le service public de l'IGN (Géoplateforme, data.geopf.fr). <strong>Désactivé par défaut</strong> (proposé à la première saisie d'un déplacement). Une fois activé, la fenêtre d'un déplacement envoie automatiquement les coordonnées des points du parcours (ni noms, ni dossier, ni objet) et calcule les km ; « Localiser (IGN) » envoie, à votre clic, le texte de l'adresse tapée. Sans l'IGN, les km sont estimés sur votre ordinateur (vol d'oiseau × 1,3).</p>
           <div id="zone-ign"></div>
         </section>
+        </div>
+      </div>
+      <div class="groupe-options" id="g-apparence" data-groupe="apparence" role="tabpanel" aria-labelledby="tg-apparence">
+        <div class="cartes">
+        <section class="carte-options large" aria-labelledby="t-apparence" data-icone="palette">
+          <h3 id="t-apparence">Apparence</h3>
+          <p>Le style des pages d'Argos et du bandeau des mails. Le changement s'applique tout de suite, partout.</p>
+          <fieldset id="apparences" class="apparences" aria-labelledby="t-apparence"></fieldset>
+          <span id="statut-apparence" class="statut" aria-live="polite"></span>
+        </section>
+        <section class="carte-options large" aria-labelledby="t-premiers-pas" data-icone="drapeau">
+          <h3 id="t-premiers-pas">Premiers pas</h3>
+          <div class="ligne-premiers-pas">
+            <p>Présentation d'Argos et de la confidentialité de vos données, choix de l'apparence, votre profil, création de domaines à partir des modèles.</p>
+            <button id="premiers-pas" type="button" class="secondaire">Revoir les premiers pas</button>
+          </div>
+        </section>
+        <section class="carte-options large" aria-labelledby="t-retours" data-icone="bulle">
+          <h3 id="t-retours">Un problème, une idée ?</h3>
+          <div id="zone-retours"></div>
+        </section>
         <section class="carte-options large" aria-labelledby="t-maj" data-icone="actualiser">
           <h3 id="t-maj">Version et mises à jour</h3>
           <div id="maj-faite" class="maj-en-attente" hidden>
@@ -278,7 +270,7 @@
         </section>
         </div>
       </div>
-    </main>
+    </div>
   </template>
   <dialog id="dlg-nouveau" class="dialogue" aria-labelledby="nv-titre">
     <form id="form-nouveau">
