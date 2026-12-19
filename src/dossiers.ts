@@ -5399,7 +5399,6 @@ function afficherAClasser(): void {
     ligneDebutAClasser(vue),
     ...[encartDossiersTb(vue)].filter((x): x is HTMLElement => !!x),
     ...barreComptes(redessiner),
-    ...(total >= SEUIL_FILTRES || filtresActifs(fa) ? [barreFiltres(fa, { cle: "aClasser", total, affiches, aClasser: true, changer: redessiner })] : []),
   ];
   const avis = el("p", "message", avisAClasser);
   avis.setAttribute("role", "status");
@@ -5426,16 +5425,26 @@ function afficherAClasser(): void {
   }
   regleProposee = null;
   elements.push(avis, ...encartApprentissage(vue));
-  if (!fils.length) {
-    elements.push(el("p", "vide", tousFils.length ? "Aucun fil à classer avec ces filtres." : "Rien à classer : tous les mails récents sont dans un dossier ou écartés."));
-  }
+  if (!tousFils.length) elements.push(el("p", "vide", "Rien à classer : tous les mails récents sont dans un dossier ou écartés."));
 
-  /** Corps d'une section : barre, liste (ou message si vide), aide éventuelle. */
+  // Filtres : un seul pour toute la vue, montré en tête de la section ouverte (en tuiles, chaque section
+  // a sa copie de la barre, seule celle de la tuile choisie est visible ; en liste, la première seulement).
+  const avecFiltres = total >= SEUIL_FILTRES || filtresActifs(fa);
+  const filtrees = filtresActifs(fa);
+  let barreFiltresPosee = false;
+  const barreDeSection = (l: GroupeAClasser[]) => {
+    if (!avecFiltres || (!l.length && !filtrees) || (!tuiles && barreFiltresPosee)) return [];
+    barreFiltresPosee = true;
+    return [barreFiltres(fa, { cle: "aClasser", total, affiches, aClasser: true, changer: redessiner })];
+  };
+
+  /** Corps d'une section : filtres, barre, liste (ou message si vide), aide éventuelle. */
   const corps = (cle: string, l: GroupeAClasser[], vide: string, opts: { avant?: HTMLElement[]; barre?: boolean; tete?: HTMLElement | null } = {}) => {
     const div = el("div");
     if (opts.tete) div.append(opts.tete);
+    div.append(...barreDeSection(l));
     if (!l.length) {
-      div.append(el("p", "vide", vide));
+      div.append(el("p", "vide", filtrees ? "Aucun fil avec ces filtres." : vide));
       return div;
     }
     if (opts.barre !== false) div.append(barreSectionAClasser(l, redessiner, opts.avant));
@@ -5498,7 +5507,8 @@ function afficherAClasser(): void {
     // En liste, une section vide facultative n'est pas montrée (en tuiles, sa tuile reste, grisée).
     if (!tuiles && !l.length && !["prets", "aDecider"].includes(cle)) sec.hidden = true;
     sections.push(sec);
-    defs.push({ cle, titre, vide: () => !l.length, aide: AIDES[cle]?.texte, ...def });
+    const resume = def.resume;
+    defs.push({ cle, titre, vide: () => !l.length, aide: AIDES[cle]?.texte, ...def, ...(filtrees ? { resume: () => `${resume()} · filtré` } : {}) });
   };
 
   ajouter("prets", "Prêts à classer", prets, corps("prets", prets, "Aucun fil avec une suggestion sûre.", { avant: [tout] }), {

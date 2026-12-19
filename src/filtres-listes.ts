@@ -218,7 +218,8 @@ export function barreFiltres(f: FiltresListe, o: OptionsBarre): HTMLElement {
 /** Après un redessin complet de la vue : le focus revient dans la saisie du filtre, curseur à la fin. */
 export function rendreFocusFiltre(cle: string, avant: Element | null): void {
   if (!(avant instanceof HTMLInputElement) || avant.dataset.filtreCle !== cle) return;
-  const saisie = document.querySelector<HTMLInputElement>(`input[data-filtre-cle="${CSS.escape(cle)}"]`);
+  // Plusieurs copies de la barre (une par section en tuiles) : celle qui est visible.
+  const saisie = [...document.querySelectorAll<HTMLInputElement>(`input[data-filtre-cle="${CSS.escape(cle)}"]`)].find((x) => x.offsetParent !== null);
   if (!saisie) return;
   saisie.focus({ preventScroll: true });
   saisie.setSelectionRange(saisie.value.length, saisie.value.length);
