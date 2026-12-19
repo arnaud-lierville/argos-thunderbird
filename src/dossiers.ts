@@ -1970,7 +1970,8 @@ function afficherDomaine(domaineId: string, resume: ResumeDossier[], aAttribuer:
     entete,
     ...(resume.length || aAttribuer.length ? [] : [pourCommencer()]),
     // Sans dossier, les conversations à attribuer sont tout le domaine : la section s'ouvre d'office.
-    blocAAttribuer(aAttribuer, !lignesTriees.length && aAttribuer.length > 0),
+    // Rien à attribuer : pas de section.
+    ...(aAttribuer.length ? [blocAAttribuer(aAttribuer, !lignesTriees.length)] : []),
     el("h2", "", `Dossiers (${lignesTriees.length})`),
     zoneDossiers,
     el("h2", "", "Description"),

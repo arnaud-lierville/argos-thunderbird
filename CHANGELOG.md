@@ -8,6 +8,9 @@ Rubriques : **Ajouté**, **Modifié**, **Corrigé**, **Retiré**, **Données** (
 
 ## [Non publié]
 
+### Modifié
+- **Page du domaine** : la section « À attribuer à un dossier » n'apparaît plus quand il n'y a rien à attribuer.
+
 ## [1.6.0-rc.12] — 2026-12-19 (manifest 1.5.99.12)
 
 ### En bref
