@@ -554,6 +554,8 @@ div.accueil-modele { cursor: default; }
 .suggestion:hover { background: var(--accent); color: var(--sur-accent); }
 .repli { margin-top: 16px; }
 .repli summary { cursor: pointer; font-weight: 600; color: var(--gris); margin-bottom: 8px; }
+.stats-domaines > summary { color: inherit; }
+.stats-domaines > summary h2 { display: inline; }
 .boutons-bas { margin-top: 16px; }
 .choix-dossier { display: flex; align-items: center; gap: 8px; }
 .choix-dossier .aide { margin-left: auto; }

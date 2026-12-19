@@ -9,6 +9,7 @@ Rubriques : **Ajouté**, **Modifié**, **Corrigé**, **Retiré**, **Données** (
 ## [Non publié]
 
 ### Ajouté
+- **Statistiques : échéances** : tuile « échéances faites en 90 jours » (avec celles à venir et dépassées) et graphique « Échéances faites » par semaine. La section « Par domaine » est repliée par défaut.
 - **Échéance « Faite »** : une échéance (date du rendez-vous PPCR, prochaine visite…) se valide à tout moment, avant, le jour même ou après, dans Aujourd'hui ou sous le champ dans la fiche (« Faite le … », « Annuler »). Elle n'est plus rappelée ; une nouvelle date dans le champ l'est de nouveau. Ensuite, selon le champ (réglage « Une fois faite » du domaine), Argos demande la date suivante (visites, séances) ou propose de clore le dossier (rendez-vous unique) ; jamais imposé. Les modèles sont réglés d'office.
 
 ### Retiré

@@ -185,6 +185,8 @@ function barres(titre: string, valeurs: { lundi: string; n: number }[]): HTMLEle
   return bloc;
 }
 
+const CLE_DOMAINES_OUVERT = "argos.statsDomainesOuvert";
+
 export async function afficherStatistiques(
   zone: HTMLElement,
   actions: { ouvrirDossier: (id: string) => void; estAJour: () => boolean },
@@ -198,6 +200,7 @@ export async function afficherStatistiques(
     tuile(nombre(s.dossiers.actif + s.dossiers.veille), "dossiers ouverts", `${s.dossiers.actif} actifs · ${s.dossiers.veille} en veille · ${s.dossiers.clos} clos · ${s.dossiers.archive} archivés`),
     tuile(nombre(s.conversationsSuivies), "conversations suivies", `${s.conversations.a_traiter} à traiter · ${s.conversations.en_attente} en attente · ${s.conversations.pour_info} pour info · ${s.conversations.fait} faites`),
     tuile(nombre(s.taches.aFaire), "tâches à faire", `${s.taches.enRetard} en retard · ${s.taches.faites} faites`),
+    tuile(nombre(s.echeances.faites), "échéances faites en 90 jours", `${s.echeances.aVenir} à venir dans les ${s.echeances.delai} jours · ${s.echeances.depassees} dépassée${s.echeances.depassees > 1 ? "s" : ""}`),
     tuile(nombre(s.rendezVous), "rendez-vous rattachés"),
     tuile(nombre(s.contacts), "personnes dans l'annuaire"),
   );
@@ -217,6 +220,13 @@ export async function afficherStatistiques(
     tbody.append(tr);
   }
   table.append(thead, tbody);
+  // Repliée par défaut ; l'état choisi est retenu.
+  const parDomaine = el("details", "repli stats-domaines");
+  parDomaine.open = localStorage.getItem(CLE_DOMAINES_OUVERT) === "1";
+  parDomaine.addEventListener("toggle", () => localStorage.setItem(CLE_DOMAINES_OUVERT, parDomaine.open ? "1" : "0"));
+  const resume = el("summary");
+  resume.append(el("h2", "", `Par domaine (${s.domaines.length})`));
+  parDomaine.append(resume, table);
 
   // Activité : un graphique par mesure (même échelle de temps), chiffres en tableau.
   const graphes = el("div", "graphes-semaines");
@@ -224,16 +234,17 @@ export async function afficherStatistiques(
     barres("Conversations classées", s.semaines.map((w) => ({ lundi: w.lundi, n: w.classees }))),
     barres("Conversations passées à Fait", s.semaines.map((w) => ({ lundi: w.lundi, n: w.faites }))),
     barres("Tâches faites", s.semaines.map((w) => ({ lundi: w.lundi, n: w.tachesFaites }))),
+    barres("Échéances faites", s.semaines.map((w) => ({ lundi: w.lundi, n: w.echeancesFaites }))),
   );
   const chiffres = el("details", "aide-options");
   chiffres.append(el("summary", "", "Voir les chiffres"));
   const tc = el("table", "table-stats");
   const tch = el("tr");
-  for (const t of ["Semaine du", "Classées", "Passées à Fait", "Tâches faites"]) tch.append(el("th", t === "Semaine du" ? "" : "nombre", t));
+  for (const t of ["Semaine du", "Classées", "Passées à Fait", "Tâches faites", "Échéances faites"]) tch.append(el("th", t === "Semaine du" ? "" : "nombre", t));
   const tcb = el("tbody");
   for (const w of [...s.semaines].reverse()) {
     const tr = el("tr");
-    tr.append(el("th", "", semaineDu(w.lundi)), el("td", "nombre", String(w.classees)), el("td", "nombre", String(w.faites)), el("td", "nombre", String(w.tachesFaites)));
+    tr.append(el("th", "", semaineDu(w.lundi)), el("td", "nombre", String(w.classees)), el("td", "nombre", String(w.faites)), el("td", "nombre", String(w.tachesFaites)), el("td", "nombre", String(w.echeancesFaites)));
     tcb.append(tr);
   }
   const tchead = el("thead");
@@ -243,7 +254,7 @@ export async function afficherStatistiques(
   const noteActivite = el(
     "p",
     "aide",
-    "Classées : d'après le journal des classements (90 jours). Passées à Fait : seulement les conversations encore à Fait, à la date de leur passage (un retour à un autre état efface la trace).",
+    "Classées : d'après le journal des classements (90 jours). Passées à Fait : seulement les conversations encore à Fait, à la date de leur passage (un retour à un autre état efface la trace). Échéances faites : au jour où « Faite » a été cliqué (la dernière de chaque champ).",
   );
 
   // Classement automatique.
@@ -287,8 +298,7 @@ export async function afficherStatistiques(
     el("h1", "", "Statistiques"),
     el("p", "aide", "Calculées sur cet ordinateur, à partir des données d'Argos ; rien n'est envoyé."),
     ensemble,
-    el("h2", "", "Par domaine"),
-    table,
+    parDomaine,
     el("h2", "", "Activité — 12 dernières semaines"),
     graphes,
     noteActivite,

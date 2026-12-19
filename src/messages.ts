@@ -899,11 +899,13 @@ export interface Statistiques {
   conversations: Record<EtatRattachement, number>;
   conversationsSuivies: number;
   taches: { aFaire: number; enRetard: number; faites: number };
+  /** Échéances des champs (dossiers ni clos ni archivés) : à venir dans le délai, dépassées non faites, faites en 90 jours. */
+  echeances: { aVenir: number; depassees: number; faites: number; delai: number };
   rendezVous: number;
   contacts: number;
   domaines: { domaine: Domaine; dossiers: number; aTraiter: number; enAttente: number; taches: number }[];
   /** 12 dernières semaines, de la plus ancienne à la plus récente (lundi). */
-  semaines: { lundi: string; classees: number; faites: number; tachesFaites: number }[];
+  semaines: { lundi: string; classees: number; faites: number; tachesFaites: number; echeancesFaites: number }[];
   classement: {
     aLaMain: number;
     parRegle: number;

@@ -5593,11 +5593,27 @@ async function statistiques(): Promise<Statistiques> {
   // 12 semaines : classements (journal, 90 jours), passages à Fait (état actuel seulement), tâches faites.
   const journal = await lireJournal();
   const lundis = Array.from({ length: 12 }, (_, i) => lundiDe(new Date(Date.now() - (11 - i) * 7 * JOUR_MS)));
-  const semaines = lundis.map((lundi) => ({ lundi, classees: 0, faites: 0, tachesFaites: 0 }));
+  const semaines = lundis.map((lundi) => ({ lundi, classees: 0, faites: 0, tachesFaites: 0, echeancesFaites: 0 }));
   const semaine = (iso: string) => semaines.find((s) => s.lundi === lundiDe(new Date(iso)));
   for (const e of journal) if (e.type === "classement") semaine(e.le) && semaine(e.le)!.classees++;
   for (const r of rattachements) if (r.etat === "fait") semaine(r.etatDepuis) && semaine(r.etatDepuis)!.faites++;
   for (const d of dossiers) for (const t of d.taches ?? []) if (t.faiteLe) semaine(t.faiteLe) && semaine(t.faiteLe)!.tachesFaites++;
+
+  // Échéances : à venir et dépassées comme dans Aujourd'hui ; faites (jour de la validation) en 90 jours.
+  const delai = (await get("reglages", "delaiEcheanceJours"))?.valeur;
+  const delaiEcheance = typeof delai === "number" && delai >= 1 ? delai : DELAI_ECHEANCE_JOURS_DEFAUT;
+  const lignesEcheances = await echeances(delaiEcheance);
+  const ilYa90 = jourLocalIso(new Date(Date.now() - 90 * JOUR_MS));
+  let echeancesFaites = 0;
+  for (const d of dossiers) {
+    if (d.etat === "archive") continue;
+    for (const f of Object.values(d.echeancesFaites ?? {})) {
+      if (f.faiteLe < ilYa90) continue;
+      echeancesFaites++;
+      const w = semaine(`${f.faiteLe}T12:00`);
+      if (w) w.echeancesFaites++;
+    }
+  }
 
   const regles = await lireRegles();
   const classements = journal.filter((e) => e.type === "classement");
@@ -5629,6 +5645,12 @@ async function statistiques(): Promise<Statistiques> {
     conversations: convs,
     conversationsSuivies: new Set(rattachements.map((r) => r.conversationId)).size,
     taches,
+    echeances: {
+      aVenir: lignesEcheances.filter((l) => l.jours >= 0).length,
+      depassees: lignesEcheances.filter((l) => l.jours < 0).length,
+      faites: echeancesFaites,
+      delai: delaiEcheance,
+    },
     rendezVous,
     contacts: (await getAll("contacts")).filter((c) => !c.ignore).length,
     domaines: parDomaine,
