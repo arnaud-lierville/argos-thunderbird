@@ -8,6 +8,15 @@ Rubriques : **Ajouté**, **Modifié**, **Corrigé**, **Retiré**, **Données** (
 
 ## [Non publié]
 
+## [1.6.0-rc.11] — 2026-12-19 (manifest 1.5.99.11)
+
+### En bref
+- [liste] **Filtrer pour classer** : « À classer », les conversations à attribuer et celles d'un dossier se filtrent par texte, période, état ou compte.
+- [dossier] **Classer… plus malin** : la fenêtre cherche aussi dans les champs (établissement, commune, personne) et propose d'abord les dossiers suggérés et récents.
+- [tuiles] **Tous les dossiers** : barre plus compacte, domaines en puces, filtre dans les champs.
+- [reglages] **Options sur toute la largeur**, sans trou entre les cartes, et un onglet pour « Un problème, une idée ? ».
+- [bulle] **Messages moins gênants** : ils s'affichent en bas de la colonne de gauche et se ferment avec Échap.
+
 ### Ajouté
 - **Filtres des listes de classement** : « À attribuer » (page du domaine), conversations d'un dossier et « À classer » ont une barre de filtres (à partir de 4 éléments) : texte (objet, noms et adresses, sans accents), période du dernier mail (7 jours, 30 jours, 3 mois), état et compte (conversations), dernier mail reçu ou écrit par moi et non lus (À classer, « Plus de filtres »), ordre (récents ou anciens d'abord). « 12 sur 40 » et « Effacer les filtres » ; dans À classer, la barre est en tête de la section ouverte (un seul filtre pour toute la vue, les tuiles disent « filtré ») ; avec un filtre, « Tout classer » devient « Classer les N fils affichés » et la sélection ne garde que les fils visibles. Les filtres durent le temps de l'onglet.
 - **Fenêtre « Attribuer… », « Déplacer… », « Classer… »** : la recherche porte aussi sur les champs des dossiers (établissement et sa commune, personnes, textes ; la ligne dit quel champ correspond) ; sans recherche, « Suggérés pour ce fil » (même calcul qu'À classer, avec « sûre ») et « Récents » viennent en tête ; filtre par domaine et case « Inclure les dossiers clos » ; ↑ ↓ pour parcourir la liste.
