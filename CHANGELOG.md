@@ -8,6 +8,10 @@ Rubriques : **Ajouté**, **Modifié**, **Corrigé**, **Retiré**, **Données** (
 
 ## [Non publié]
 
+### Modifié
+- **Options sur toute la largeur** : les cartes se rangent sur autant de colonnes que la largeur de la fenêtre le permet (une seule sur un écran étroit).
+- **« Un problème, une idée ? » a son onglet** dans Options. L'onglet « Apparence et aide » devient « Apparence et version » (Apparence, Premiers pas, Version et mises à jour).
+
 ## [1.6.0-rc.10] — 2026-12-19 (manifest 1.5.99.10)
 
 ### En bref

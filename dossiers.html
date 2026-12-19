@@ -36,7 +36,8 @@
         <button type="button" role="tab" class="onglet-options" id="tg-classement" data-groupe="classement" data-icone="dossierEntrant" aria-controls="g-classement" aria-selected="false">Classement</button>
         <button type="button" role="tab" class="onglet-options" id="tg-rappels" data-groupe="rappels" data-icone="cloche" aria-controls="g-rappels" aria-selected="false">Rappels et agendas</button>
         <button type="button" role="tab" class="onglet-options" id="tg-donnees" data-groupe="donnees" data-icone="base" aria-controls="g-donnees" aria-selected="false">Données</button>
-        <button type="button" role="tab" class="onglet-options" id="tg-apparence" data-groupe="apparence" data-icone="palette" aria-controls="g-apparence" aria-selected="false">Apparence et aide</button>
+        <button type="button" role="tab" class="onglet-options" id="tg-apparence" data-groupe="apparence" data-icone="palette" aria-controls="g-apparence" aria-selected="false">Apparence et version</button>
+        <button type="button" role="tab" class="onglet-options" id="tg-retours" data-groupe="retours" data-icone="question" aria-controls="g-retours" aria-selected="false">Un problème, une idée ?</button>
       </div>
     </div>
     <div class="page-options">
@@ -240,10 +241,6 @@
             <button id="premiers-pas" type="button" class="secondaire">Revoir les premiers pas</button>
           </div>
         </section>
-        <section class="carte-options large" aria-labelledby="t-retours" data-icone="bulle">
-          <h3 id="t-retours">Un problème, une idée ?</h3>
-          <div id="zone-retours"></div>
-        </section>
         <section class="carte-options large" aria-labelledby="t-maj" data-icone="actualiser">
           <h3 id="t-maj">Version et mises à jour</h3>
           <div id="maj-faite" class="maj-en-attente" hidden>
@@ -267,6 +264,14 @@
           <p class="aide-options">Prises avant chaque mise à jour et avant toute réorganisation des données. Les cinq dernières sont gardées dans Thunderbird.</p>
           <ul id="instantanes" class="instantanes"></ul>
           </div>
+        </section>
+        </div>
+      </div>
+      <div class="groupe-options" id="g-retours" data-groupe="retours" role="tabpanel" aria-labelledby="tg-retours">
+        <div class="cartes">
+        <section class="carte-options large" aria-labelledby="t-retours" data-icone="bulle">
+          <h3 id="t-retours">Un problème, une idée ?</h3>
+          <div id="zone-retours"></div>
         </section>
         </div>
       </div>
